@@ -1165,7 +1165,9 @@ namespace shino
                 {
                     const uint32_t takeOver = g_stoppedAt;
                     native3d::batch(v, takeOver, nativeMode != native3d::Mode::Verify);
-                    if (nativeMode == native3d::Mode::Verify)
+                    if (native3d::declined())
+                        compiledFrom(takeOver); // the VU's variant draws it
+                    else if (nativeMode == native3d::Mode::Verify)
                     {
                         compiledFrom(takeOver); // the variant, as without native drawing
                         native3d::compare(v);
@@ -1498,7 +1500,9 @@ namespace shino
             static const char *t = std::getenv("SHINO_TRACE_KICK");
             if (t && gs::flips() == static_cast<uint64_t>(std::atoll(t)))
             {
-                std::printf("[shino:vu1] kick at %03x from program %x (pc %x)\n", address & 0x3FFu, g_programStart, pc);
+                // (the setup's variant in 1023.y; held: a native batch's variant run for its memory, the kick dropped)
+                std::printf("[shino:vu1] kick at %03x from program %x (pc %x), variant %u%s\n", address & 0x3FFu, g_programStart, pc,
+                            vu::memWord(v, 1023, 1) & 0xFFFFu, g_noKick ? ", held" : "");
                 for (uint32_t q = 0; q < 20; ++q)
                 {
                     const uint32_t *m = &vu::memWord(v, address + q, 0);

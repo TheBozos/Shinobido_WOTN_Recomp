@@ -53,6 +53,14 @@ namespace shino::gs
     // next register other than a sprite's, or the packet's end).
     void clearBegin();
     void clearEnd();
+    // The GIF path the packets being read came by (SHINO_TRACE_PACKET_DRAWS: what is still drawn from packets).
+    enum class Path : uint8_t
+    {
+        Vu1 = 1,    // PATH1, a VU1 XGKICK the native paths did not take
+        Direct = 2, // PATH2, VIF1 DIRECT
+        Gif = 3,    // PATH3, the GIF channel
+    };
+    void setPath(Path path);
     // A GS register written with its raw value (PRIM 0x00 ... LABEL 0x62): A+D, REGLIST, a tag's PRE.
     void writeRegister(uint32_t address, uint64_t value);
     // A PACKED quadword for register descriptor `r` (0x0 PRIM ... 0xe A+D, 0xf NOP).

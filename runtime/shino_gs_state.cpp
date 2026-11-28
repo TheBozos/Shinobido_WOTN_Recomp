@@ -833,12 +833,40 @@ namespace shino::gs
         }
 
         void noteDraw(); // widescreen: a draw of the widened main view makes the frame a 16:9 one (below)
+        // SHINO_TRACE_PACKET_DRAWS=<n>: every n flips, the primitives drawn from the game's packets (not by a native
+        // path: the 3D's batches, the 2D programs, the clears), by GIF path, with a sample of each kind.
+        Path g_path = Path::Gif;
+        bool g_nativeDraw = false; // a native path is drawing (screenPrimitives, a clear, a native strip's packets)
+        struct PacketDraws
+        {
+            uint64_t prims[4] = {};
+            std::map<uint64_t, std::string> kinds; // (path, type, attributes) -> a sample
+        } g_packetDraws;
+        void notePacketDraw(const GsVertex *v, uint32_t count, uint32_t type, uint64_t attrs)
+        {
+            static const int every = std::getenv("SHINO_TRACE_PACKET_DRAWS") ? std::atoi(std::getenv("SHINO_TRACE_PACKET_DRAWS")) : 0;
+            if (!every || g_nativeDraw)
+                return;
+            ++g_packetDraws.prims[int(g_path) & 3];
+            const uint64_t key = (uint64_t(g_path) << 40) | (uint64_t(type) << 32) | (attrs & 0x7FFu);
+            if (g_packetDraws.kinds.size() < 24 && !g_packetDraws.kinds.count(key))
+            {
+                float x0 = v[0].x, x1 = v[0].x, y0 = v[0].y, y1 = v[0].y;
+                for (uint32_t i = 0; i < count; ++i)
+                    x0 = std::min(x0, v[i].x), x1 = std::max(x1, v[i].x), y0 = std::min(y0, v[i].y), y1 = std::max(y1, v[i].y);
+                char text[160];
+                std::snprintf(text, sizeof(text), "path %d prim %03llx (type %u) x %.0f..%.0f y %.0f..%.0f rgba %08x",
+                              int(g_path), (unsigned long long)(attrs & 0x7FFu), type, x0, x1, y0, y1, v[0].rgba);
+                g_packetDraws.kinds[key] = text;
+            }
+        }
 
         void emit(const GsVertex *v, uint32_t count, uint32_t type, uint64_t attrs)
         {
             if (type == 0 || type == 7)
                 return; // points, the undefined type: not drawn
             noteDraw();
+            notePacketDraw(v, count, type, attrs);
             const Maker make = makerFor(attrs);
             const Context &c = *make.c;
             const bool textured = make.textured, fst = make.fst, gouraud = make.gouraud;
@@ -1073,6 +1101,7 @@ namespace shino::gs
                             make = makerFor(attrs);
                             drawn = targetFor(make, into, alsoInto);
                             placed = true;
+                            notePacketDraw(g_queue.data() + g_queue.size() - 3, 3, attrs & 7u, attrs);
                             noteDraw();
                         }
                         ++g_prims;
@@ -1139,8 +1168,16 @@ namespace shino::gs
         float anchorFor(float x, float width) { return x < width / 3.0f ? 0.0f : x > width * 2.0f / 3.0f ? width : width * 0.5f; }
     }
 
+    void setPath(Path path) { g_path = path; }
+
     void screenPrimitives(uint64_t prim, const ScreenVertex *vertices, uint32_t count, Place place)
     {
+        struct Native
+        {
+            bool was = g_nativeDraw;
+            Native() { g_nativeDraw = true; }
+            ~Native() { g_nativeDraw = was; }
+        } native;
         writeRegister(0x00, prim);
         const uint64_t attrs = (g_s.prmodecont & 1u) ? g_s.prim : (g_s.prmode & ~7ull) | (g_s.prim & 7u);
         const Context &c = g_s.ctx[(attrs >> 9) & 1u];
@@ -1276,6 +1313,13 @@ namespace shino::gs
             Clear &c = g_clear;
             if (c.sprites.empty())
                 return;
+            const bool was = g_nativeDraw;
+            g_nativeDraw = true;
+            struct Restore
+            {
+                bool was;
+                ~Restore() { g_nativeDraw = was; }
+            } restore{was};
             const uint64_t attrs = (g_s.prmodecont & 1u) ? g_s.prim : (g_s.prmode & ~7ull) | (g_s.prim & 7u);
             float x0 = c.sprites[0].x0, y0 = c.sprites[0].y0, x1 = c.sprites[0].x1, y1 = c.sprites[0].y1, area = 0.0f;
             bool alike = true;
@@ -1652,6 +1696,17 @@ namespace shino::gs
             if (static const bool trace = std::getenv("SHINO_TRACE_WIDE") != nullptr; trace && g_flips % 50 == 0)
                 std::printf("[shino:wide] flip %llu main view widened %d drew %d\n", static_cast<unsigned long long>(g_flips),
                             g_frameWide, g_frameHad3D);
+            if (static const int every = std::getenv("SHINO_TRACE_PACKET_DRAWS") ? std::atoi(std::getenv("SHINO_TRACE_PACKET_DRAWS")) : 0;
+                every > 0 && g_flips % every == 0)
+            {
+                const PacketDraws &p = g_packetDraws;
+                std::printf("[shino:packets] flip %llu drawn from packets: VU1 %llu, DIRECT %llu, GIF %llu\n",
+                            static_cast<unsigned long long>(g_flips), (unsigned long long)p.prims[1], (unsigned long long)p.prims[2],
+                            (unsigned long long)p.prims[3]);
+                for (const auto &k : p.kinds)
+                    std::printf("[shino:packets]   %s\n", k.second.c_str());
+                g_packetDraws = {};
+            }
             g_lastWide = g_frameWide && g_frameHad3D;
             if (widescreenShown)
                 widescreenShown(g_lastWide);

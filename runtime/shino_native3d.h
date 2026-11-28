@@ -34,6 +34,9 @@ namespace shino::native3d
     // The batch the VU program stopped for at the variant entered at `pc`: drawn (submit) and remembered for compare().
     // In skip mode its buffer is left as the variant's first pass leaves it.
     void batch(vu::Unit &v, uint32_t pc, bool submit);
+    // batch() handed the batch back: a case it does not draw (a clipper's batch of a variant drawn natively only when
+    // nothing is clipped); the VU's variant draws it, as without native drawing.
+    bool declined();
     // Verify: the VU program having run the variant on the same batch, its clip positions (slot 0) and cull flags
     // (slot 1's w) against the native batch's.
     void compare(const vu::Unit &v);

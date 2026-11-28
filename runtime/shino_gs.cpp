@@ -108,6 +108,7 @@ namespace shino
     void gs::packets(const uint8_t *data, uint32_t bytes)
     {
         prof::Scope timed(prof::Gs);
+        gs::setPath(gs::Path::Gif);
         for (uint32_t at = 0; at + 16 <= bytes;)
         {
             if (g_gif.inTag && g_gif.flg == 2 && g_gif.loops) // a run of IMAGE data at once
@@ -130,6 +131,7 @@ namespace shino
     {
         // A VU1 XGKICK: GIF packets from VU1 data memory (1024 quadwords, wrapping) up to the tag with EOP.
         prof::Scope timed(prof::Gs);
+        gs::setPath(gs::Path::Vu1);
         for (int packets = 0; packets < 64; ++packets)
         {
             const uint8_t *tag = vuMemory + 16 * (address & 0x3FFu);
@@ -163,7 +165,11 @@ namespace shino
         }
     }
 
-    void gs::directQuadword(const uint8_t *quadword) { gifQuadword(g_gif, quadword); }
+    void gs::directQuadword(const uint8_t *quadword)
+    {
+        gs::setPath(gs::Path::Direct);
+        gifQuadword(g_gif, quadword);
+    }
 
     void gs::report()
     {

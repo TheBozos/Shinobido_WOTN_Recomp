@@ -446,7 +446,34 @@ used: it clears alpha to 0, the game's clear writes 0x40.
 Checked: every clear one rectangle (the boot 302, the final fight 5,816, the Hideout 2,596, the town 196); the
 pictures identical byte for byte with them native and from the packets (the town 4:3 and 16:9, the Hideout, a mission,
 the final fight). In those scenes the packets the GS translator still reads draw nothing themselves: the material
-and view registers, and the texture uploads (menus without 3D not surveyed).
+and view registers, and the texture uploads (the menus: Stage 2i).
+
+## Stage 2i: the menus' text, and what is still drawn from packets (2026-11-28)
+
+`SHINO_TRACE_PACKET_DRAWS=<n>` counts, every n flips, the primitives the GS translator drew from the game's packets
+rather than for a native path (the 3D's batches, the 2D programs, the clears), by GIF path, with a sample of each kind.
+Surveyed: the boot (the memory card check, the logos, the title), the title's Game Data screens with a card holding
+saves, the Hideout with its menus opened, the town, the final fight into the ending and the credits.
+
+**Set `0x5c0120`: the menus' text.** Everything drawn from packets in the menus came from one more VU1 microcode set
+(MPG from `0x5c0130`, 1,089 pairs): the memory card dialogs' text and frames, the Game Data screens' lines and help
+bar, the Hideout's text. Its setup at pair 0 has the 3D sets' layout (the camera block, the variant from 1023.x:
+158, 198, 237, 290 or 691) and lays out glyphs: each record at itop becomes six vertices of three quadwords
+(position, ST, colour; the font's metrics at 975-980). Two variants draw them, now natively (the setup stays on the VU):
+- **198** (flags 2): the rows applied without a divide by w (x y z the GS's, Q 1, ST and colour as given); each vertex's
+  CLIP against the guard band and depth range (x 1021.y, y 1022.y, 1021.z + 1022.z w, against 1), ADC when it or one
+  of the two before is outside (FCAND of the last three), F 0xff (0 with ADC). One strip with 1018's tag.
+- **290** (flags 2 and 8): the same rows, F the fog (1014.z w - 1014.w 1014.z, 0 to 255), no ADC. A batch with a
+  vertex outside goes to its clipper; native drawing declines it (`native3d::declined()`: the VU's variant draws it,
+  as before).
+
+Verify: every packet field identical, 12,933 batches through the boot and the Game Data screens, 53,614 in the
+Hideout's menus (191 declined to 290's clipper); captures alike (0.009% of the pixels differ, at glyph edges); the 3D
+scenes byte for byte as before. After it the survey finds nothing drawn from packets in the menus.
+
+**Left:** in the final fight, a few strips a second from set `0x599510`'s batches whose setup chose its clipped variant
+(1149 in 1023.y), with the two-pass environment map (kicks at `0x3bb8`-`0x3d28`, the subroutine 657 uses). The only
+other packet draws seen: the clear already built when a save state is loaded (one frame).
 
 
 ## Widescreen (2026-11-27)

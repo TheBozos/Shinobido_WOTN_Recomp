@@ -39,6 +39,7 @@ namespace shino::native3d
             bool list = false;   // a clipper's triangle list (three vertices a triangle) rather than strips
             bool twoPass = false; // set 0x599510's 657: the strip again with an environment map (see batch())
             bool ortho = false;   // set 0x59d290's 520: the rows applied as they are, no divide by w (see batch())
+            bool text = false;    // set 0x5c0120's 198: the menus' text, three quadwords a vertex (see textBatch())
         };
         constexpr Kind kKinds[] = {
             {0x539c30u, 1023u, 0x72du, true},  // the main renderer (next batches: MSCNT at 0x3968), flags 0xa / 0xb
@@ -58,6 +59,10 @@ namespace shino::native3d
             // Set 0x59d290 (MSCAL 0x2f88): 520 is 657's two passes (the same subroutine, 0x30d8) of a strip made without
             // the divide by w
             {0x59d290u, 520u, 0x5f1u, false, false, false, true, true},
+            // Set 0x5c0120: the menus' text and frames (the memory card's screens). Its setup lays out the glyphs (six
+            // vertices each from the records at itop, the font's metrics at 975-980); 198 draws them.
+            {0x5c0120u, 198u, 0u, false, false, false, false, false, true},
+            {0x5c0120u, 290u, 0u, false, false, false, false, false, true}, // fogged; its clipper's batches declined
         };
         constexpr uint32_t kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
         uint32_t g_kind = 0;   // the kind of the batch drawn last
@@ -633,13 +638,151 @@ namespace shino::native3d
         return nullptr;
     }
 
+    // Set 0x5c0120's variants 198 (pairs 198-236) and 290 (290-390): the setup's vertices at vi1 (vi9 of them, three
+    // quadwords each: position, ST, colour), the rows applied as they are (no divide by w: the GS's x y z; Q 1), each
+    // vertex's CLIP of x 1021.y, y 1022.y, 1021.z + 1022.z w against 1 (the guard band, the depth range). 198: ADC on a
+    // vertex when it or one of the two before is outside (FCAND of the last three), F 0xff (0 with ADC). 290: F the fog,
+    // 1014.z w - 1014.w 1014.z from 0 to 255, no ADC; a batch with a vertex outside goes to its clipper (declined here,
+    // the VU draws it) or, every vertex outside one plane, is not drawn. One strip kicked with 1018's tag.
+    namespace
+    {
+        bool g_declined = false;
+        struct TextStats
+        {
+            uint64_t batches = 0, vertices = 0, triangles = 0, compared = 0, comparedVertices = 0, differs = 0, declined = 0;
+        } g_text;
+    }
+
+    bool declined() { return g_declined; }
+
+    bool textBatch(vu::Unit &v, bool submit, bool fogged)
+    {
+        const uint32_t base = v.vi[1], count = v.vi[9];
+        // The rows as the setup leaves them in vf28-vf31 (x y z times 1015, row 3's x y less 0.5 first), vf2 = 1016 with
+        // 1017's x y added
+        const float sx = lane(v, 1015, 0), sy = lane(v, 1015, 1), sz = lane(v, 1015, 2);
+        __m128 rows[4];
+        for (uint32_t c = 0; c < 4; ++c)
+        {
+            float x = lane(v, 1008 + c, 0), y = lane(v, 1008 + c, 1);
+            if (c == 3)
+                x = vu::clampF(x - 0.5f), y = vu::clampF(y - 0.5f);
+            rows[c] = _mm_setr_ps(vu::clampF(x * sx), vu::clampF(y * sy), vu::clampF(lane(v, 1008 + c, 2) * sz), lane(v, 1008 + c, 3));
+        }
+        const float ox = vu::clampF(lane(v, 1016, 0) + lane(v, 1017, 0)), oy = vu::clampF(lane(v, 1016, 1) + lane(v, 1017, 1));
+        const float oz = lane(v, 1016, 2);
+        const float gx = lane(v, 1021, 1), gy = lane(v, 1022, 1), d0 = lane(v, 1021, 2), d1 = lane(v, 1022, 2);
+        static std::vector<std::array<float, 4>> screen;
+        static std::vector<uint8_t> outside;
+        static std::vector<uint16_t> adc;
+        static std::vector<bozo::render::Vertex> corner;
+        screen.resize(count);
+        outside.assign(count, 0);
+        adc.assign(count, 0);
+        corner.resize(count);
+        const __m128 r3 = cl(rows[3]);
+        for (uint32_t k = 0; k < count; ++k)
+        {
+            const uint32_t q = base + 3u * k;
+            const __m128 pv = ldq(v.data, q);
+            alignas(16) float t[4];
+            _mm_store_ps(t, madd4(madd4(madd4(r3, rows[0], bc<0>(pv)), rows[1], bc<1>(pv)), rows[2], bc<2>(pv)));
+            const float cx = vu::clampF(t[0] * gx), cy = vu::clampF(t[1] * gy), cz = vu::clampF(d0 + vu::clampF(d1 * t[3]));
+            outside[k] = std::fabs(cx) > 1.0f || std::fabs(cy) > 1.0f || std::fabs(cz) > 1.0f;
+            if (fogged && outside[k]) // 290's clipper (or nothing drawn): the VU's
+            {
+                ++g_text.declined;
+                return false;
+            }
+            float fog = 255.0f;
+            if (fogged) // ACC = -(1014.w kz), + w kz; MINIi 255, MAX 0
+            {
+                const float kz = lane(v, 1014, 2);
+                fog = vu::clampF(vu::clampF(0.0f - vu::clampF(lane(v, 1014, 3) * kz)) + vu::clampF(t[3] * kz));
+                fog = std::max(std::min(fog, 255.0f), 0.0f);
+            }
+            screen[k] = {vu::clampF(t[0] + ox), vu::clampF(t[1] + oy), vu::clampF(t[2] + oz), fog};
+            adc[k] = !fogged && (outside[k] || (k >= 1 && outside[k - 1]) || (k >= 2 && outside[k - 2])) ? 0x8000u : 0u;
+            bozo::render::Vertex &out = corner[k];
+            out.x = lane(v, q, 0);
+            out.y = lane(v, q, 1);
+            out.z = lane(v, q, 2);
+            out.u = lane(v, q + 1, 0);
+            out.v = lane(v, q + 1, 1);
+            uint32_t rgba = 0;
+            for (int i = 0; i < 4; ++i)
+                rgba |= (static_cast<uint32_t>(ftoi(lane(v, q + 2, i), 1.0f)) & 0xFFu) << (8 * i);
+            out.rgba = rgba;
+            // F: 198's 0xff (0x7fff), 0 with ADC (0x8000); 290's the fog
+            out.fog = fogged ? float(static_cast<uint32_t>(ftoi(fog, 16.0f) >> 4) & 0xFFu) / 255.0f : adc[k] ? 0.0f : 1.0f;
+            out.q = 1.0f;
+        }
+        ++g_text.batches;
+        g_text.vertices += count;
+        if (mode() == Mode::Verify)
+        {
+            g_last.out.assign(count, {});
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                const uint32_t q = base + 3u * k;
+                Out &o = g_last.out[k];
+                o.s = bitsOf(lane(v, q + 1, 0));
+                o.t = bitsOf(lane(v, q + 1, 1));
+                o.q = bitsOf(1.0f);
+                o.rgba = corner[k].rgba;
+                o.x = static_cast<uint32_t>(ftoi(screen[k][0], 16.0f)) & 0xFFFFu;
+                o.y = static_cast<uint32_t>(ftoi(screen[k][1], 16.0f)) & 0xFFFFu;
+                o.z = static_cast<uint32_t>(ftoi(screen[k][2], 16.0f) >> 4) & 0xFFFFFFu;
+                o.f = fogged ? static_cast<uint32_t>(ftoi(screen[k][3], 16.0f) >> 4) & 0xFFu : adc[k] ? 0x00u : 0xFFu;
+                o.adc = adc[k] ? 1u : 0u;
+            }
+            g_kicked.clear();
+            g_capturing = true;
+            g_fastPath = true;
+            g_last.base = base;
+            g_last.count = count;
+            g_last.adc = adc;
+        }
+        if (!submit)
+            return true;
+        static std::vector<bozo::render::Vertex> triangles;
+        triangles.clear();
+        for (uint32_t k = 2; k < count; ++k)
+            if (!adc[k])
+                for (uint32_t j = k - 2; j <= k; ++j)
+                    triangles.push_back(corner[j]);
+        g_text.triangles += triangles.size() / 3;
+        if (triangles.empty())
+            return true;
+        float matrix[16];
+        for (uint32_t c = 0; c < 4; ++c)
+        {
+            alignas(16) float r[4];
+            _mm_store_ps(r, rows[c]);
+            matrix[4 * c + 0] = r[0] + (c == 3 ? ox : 0.0f);
+            matrix[4 * c + 1] = r[1] + (c == 3 ? oy : 0.0f);
+            matrix[4 * c + 2] = r[2] + (c == 3 ? oz : 0.0f);
+            matrix[4 * c + 3] = c == 3 ? 1.0f : 0.0f;
+        }
+        const uint32_t tag1 = word(v, 1018, 1);
+        const uint64_t prim = (tag1 >> 14) & 1u ? uint64_t((tag1 >> 15) & 0x7FFu) : ~0ull;
+        gs::nativeTriangles(prim, matrix, triangles.data(), static_cast<uint32_t>(triangles.size()));
+        return true;
+    }
+
     void batch(vu::Unit &v, uint32_t pc, bool submit)
     {
+        g_declined = false;
         const uint32_t base = v.vi[1], count = v.vi[9];
         for (uint32_t i = 0; i < kKindCount; ++i)
             if (kKinds[i].packet == g_packet && kKinds[i].variant == pc / 8u)
                 g_kind = i;
         const Kind &kind = kKinds[g_kind];
+        if (kind.text)
+        {
+            g_declined = !textBatch(v, submit, kind.variant == 290u);
+            return;
+        }
         const ObjectRenderer *setupOf = objectRenderer(kind.packet);
         const bool skin = setupOf && setupOf->characters, uvOut = skin || (setupOf && setupOf->uvTransform);
         if (g_rawValid && setupOf && g_rawTop == base && g_rawCount == count)
@@ -1115,13 +1258,15 @@ namespace shino::native3d
     void compare(const vu::Unit &v)
     {
         g_capturing = false;
-        const bool ortho = kKinds[g_kind].ortho;
+        const bool ortho = kKinds[g_kind].ortho, text = kKinds[g_kind].text;
         g_ortho.batches += ortho;
         if (g_fastPath && g_kicked.size() == g_last.out.size() && !g_kicked.empty()) // the fast path: a GS vertex a batch vertex
         {
             ++g_out.batches;
             g_ortho.compared += ortho;
             g_ortho.vertices += ortho ? g_kicked.size() : 0;
+            g_text.compared += text;
+            g_text.comparedVertices += text ? g_kicked.size() : 0;
             for (size_t k = 0; k < g_kicked.size(); ++k)
             {
                 const Out &a = g_last.out[k], &b = g_kicked[k];
@@ -1136,6 +1281,7 @@ namespace shino::native3d
                         any = true;
                     }
                 g_ortho.differs += ortho && any;
+                g_text.differs += text && any;
                 if (any && g_out.differs++ < 12)
                     std::printf("[shino:native3d] packet vertex %zu: native st %08x %08x q %08x rgba %08x xy %x %x z %x f %x adc %u; the VU's "
                                 "st %08x %08x q %08x rgba %08x xy %x %x z %x f %x adc %u%c", k, a.s, a.t, a.q, a.rgba, a.x, a.y, a.z, a.f, a.adc,
@@ -1930,10 +2076,14 @@ namespace shino::native3d
                 std::printf("; %s programs compared %llu: memory differs in %llu (%llu words), TPC in %llu", name, (unsigned long long)o.compared,
                             (unsigned long long)o.differs, (unsigned long long)o.words, (unsigned long long)o.tpcDiffers);
         }
+        if (g_text.batches)
+            std::printf("; set 0x5c0120's 198 (the menus' text) %llu batches, %llu vertices, %llu triangles natively (%llu to 290's clipper on the VU); compared %llu (%llu vertices): %llu differ",
+                        (unsigned long long)g_text.batches, (unsigned long long)g_text.vertices, (unsigned long long)g_text.triangles,
+                        (unsigned long long)g_text.declined, (unsigned long long)g_text.compared, (unsigned long long)g_text.comparedVertices, (unsigned long long)g_text.differs);
+        if (g_ortho.batches)
+            std::printf("; set 0x59d290's 520 %llu batches, %llu compared (%llu vertices): %llu differ", (unsigned long long)g_ortho.batches,
+                        (unsigned long long)g_ortho.compared, (unsigned long long)g_ortho.vertices, (unsigned long long)g_ortho.differs);
         if (g_screen.programs)
-            if (g_ortho.batches)
-                std::printf("; set 0x59d290's 520 %llu batches, %llu compared (%llu vertices): %llu differ", (unsigned long long)g_ortho.batches,
-                            (unsigned long long)g_ortho.compared, (unsigned long long)g_ortho.vertices, (unsigned long long)g_ortho.differs);
             std::printf("; 2D (0x4f3f60) %llu programs, %llu triangles natively", (unsigned long long)g_screen.programs,
                         (unsigned long long)g_screen.triangles);
         if (g_screen.compared)
