@@ -886,6 +886,18 @@ first, and where the distance squared or a lane's result is not finite, the vert
 r94 and the final fight, every slot of every vertex the same (colours 0 different), 49,759 of r94's point-lit vertices
 done again clamped (the final fight's none).
 
+The point light then took about 410 of the setup's 972 samples in r94's stretch (the loop around its SQRTSS and DIVSS:
+an exact 1/sqrt a vertex, and the three channels one after the other). It now goes four vertices at a time: their
+positions, normals and colours gathered by _MM_TRANSPOSE4_PS into a register per axis, each step the same IEEE
+operation lane by lane (SQRTPS and DIVPS round as SQRTSS and DIVSS; the multiply by 1 left out, exact; std::max(nd, 0)
+as MAXPS(0, nd) and std::max(r, c) as MAXPS(c, r), the same operand order for equal and NaN lanes), the colours put
+back with w as it was. A lane whose distance or result is not finite is done clamped as before; a light whose own
+values are not (its radius 0: 1/radius infinite) has every vertex clamped, the unclamped -1/radius not the VU's; the
+batch's last vertices (past a multiple of four) one by one. `SHINO_NATIVE_3D=verify`: r94 and the final fight every
+slot the same, r94's clamped vertices the same 49,759. Back to back against the build before (two pairs): the setup
+995 and 966 samples to 786 and 771 (20% less), the point light's loop about half what it was; the stretch's flips/s
+within the noise.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is

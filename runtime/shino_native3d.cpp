@@ -325,7 +325,9 @@ namespace shino::native3d
                     // DIV the RSQRT after it waits for (shino_vu.h divideV): without that wait, a stale Q.
                     // Each vertex unclamped first; where that comes out not finite (a vertex on the light: RSQRT of 0,
                     // the largest finite on the VU, infinite here, and 0 x infinite a NaN) again with every step as
-                    // the VU's (clamped; DIV and RSQRT by divideResult), as the skinning does.
+                    // the VU's (clamped; DIV and RSQRT by divideResult), as the skinning does. Four vertices at a time
+                    // (their x y z gathered into a register each): the same IEEE operations lane by lane (SQRTPS and
+                    // DIVPS round as SQRTSS and DIVSS), so the same bits; the batch's last vertices one by one.
                     const float radius = rec1[3] * rows[0][3];
                     V4 light, lightC;
                     for (int i = 0; i < 3; ++i)
@@ -335,8 +337,87 @@ namespace shino::native3d
                     }
                     const float q0 = 1.0f / radius, minus = 0.0f - q0;
                     const float minusC = C(0.0f - vu::divideResult(0, 1.0f, C(radius)));
-                    for (uint32_t k = 0; k < count; ++k)
+                    // (the light's own values not finite: its every vertex clamped, the unclamped minus not the VU's)
+                    const bool exact = std::isfinite(radius) && std::isfinite(minus) && std::isfinite(light[0]) &&
+                                       std::isfinite(light[1]) && std::isfinite(light[2]);
+                    auto clampedVertex = [&](uint32_t k) {
+                        ++g_pointClamped;
+                        const V4 &p = out.position[k], &n = out.normal[k];
+                        V4 &c = out.colour[k];
+                        float d[3], dd[3], dn[3];
+                        for (int i = 0; i < 3; ++i)
+                        {
+                            d[i] = C(lp[i] - p[i]);
+                            dd[i] = C(d[i] * d[i]);
+                            dn[i] = C(d[i] * n[i]);
+                        }
+                        const float dist2C = C(C(dd[0] + dd[2]) + 1.0f * dd[1]);
+                        const float ndC = std::max(C(C(dn[0] + dn[2]) + 1.0f * dn[1]), 0.0f);
+                        const float q1C = vu::divideResult(2, 1.0f, dist2C);
+                        for (int i = 0; i < 3; ++i)
+                        {
+                            const float lc = C(lightC[i] * ndC);
+                            float acc = C(c[i] + 0.0f);
+                            acc = C(acc + lc * minusC);
+                            c[i] = std::max(C(acc + lc * q1C), c[i]);
+                        }
+                    };
+                    uint32_t k = 0;
+                    if (exact)
                     {
+                        const __m128 LX = _mm_set1_ps(lp[0]), LY = _mm_set1_ps(lp[1]), LZ = _mm_set1_ps(lp[2]);
+                        const __m128 L0 = _mm_set1_ps(light[0]), L1 = _mm_set1_ps(light[1]), L2 = _mm_set1_ps(light[2]);
+                        const __m128 M = _mm_set1_ps(minus), zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);
+                        const __m128 inf = _mm_set1_ps(std::numeric_limits<float>::infinity()), sign = _mm_set1_ps(-0.0f);
+                        auto finite = [&](__m128 x) { return _mm_cmplt_ps(_mm_andnot_ps(sign, x), inf); };
+                        for (; k + 4 <= count; k += 4)
+                        {
+                            __m128 px = ld4(out.position[k]), py = ld4(out.position[k + 1]), pz = ld4(out.position[k + 2]),
+                                   pw = ld4(out.position[k + 3]);
+                            _MM_TRANSPOSE4_PS(px, py, pz, pw);
+                            __m128 nx = ld4(out.normal[k]), ny = ld4(out.normal[k + 1]), nz = ld4(out.normal[k + 2]),
+                                   nw = ld4(out.normal[k + 3]);
+                            _MM_TRANSPOSE4_PS(nx, ny, nz, nw);
+                            __m128 cx = ld4(out.colour[k]), cy = ld4(out.colour[k + 1]), cz = ld4(out.colour[k + 2]),
+                                   cw = ld4(out.colour[k + 3]);
+                            _MM_TRANSPOSE4_PS(cx, cy, cz, cw);
+                            const __m128 dx = _mm_sub_ps(LX, px), dy = _mm_sub_ps(LY, py), dz = _mm_sub_ps(LZ, pz);
+                            // (dx dx + dz dz) + 1 (dy dy), (dx nx + dz nz) + 1 (dy ny): 1 x is exact, left out
+                            const __m128 dist2 = _mm_add_ps(_mm_add_ps(_mm_mul_ps(dx, dx), _mm_mul_ps(dz, dz)), _mm_mul_ps(dy, dy));
+                            __m128 nd = _mm_add_ps(_mm_add_ps(_mm_mul_ps(dx, nx), _mm_mul_ps(dz, nz)), _mm_mul_ps(dy, ny));
+                            nd = _mm_max_ps(zero, nd); // std::max(nd, 0): 0 where 0 > nd, else nd
+                            const __m128 q1 = _mm_div_ps(one, _mm_sqrt_ps(dist2));
+                            auto lit = [&](__m128 c, __m128 L) {
+                                const __m128 lc = _mm_mul_ps(L, nd);
+                                __m128 acc = _mm_add_ps(c, zero);
+                                acc = _mm_add_ps(acc, _mm_mul_ps(lc, M));
+                                return _mm_add_ps(acc, _mm_mul_ps(lc, q1));
+                            };
+                            const __m128 rx = lit(cx, L0), ry = lit(cy, L1), rz = lit(cz, L2);
+                            const int ok = _mm_movemask_ps(_mm_and_ps(_mm_and_ps(finite(dist2), finite(rx)),
+                                                                      _mm_and_ps(finite(ry), finite(rz))));
+                            // std::max(r, c): c where r < c, else r (MAXPS(c, r): c where c > r, else r)
+                            cx = _mm_max_ps(cx, rx);
+                            cy = _mm_max_ps(cy, ry);
+                            cz = _mm_max_ps(cz, rz);
+                            _MM_TRANSPOSE4_PS(cx, cy, cz, cw);
+                            const __m128 lanes[4] = {cx, cy, cz, cw};
+                            for (uint32_t j = 0; j < 4; ++j)
+                            {
+                                if (ok >> j & 1) [[likely]]
+                                    st4(out.colour[k + j], lanes[j]);
+                                else
+                                    clampedVertex(k + j);
+                            }
+                        }
+                    }
+                    for (; k < count; ++k)
+                    {
+                        if (!exact)
+                        {
+                            clampedVertex(k);
+                            continue;
+                        }
                         const V4 &p = out.position[k], &n = out.normal[k];
                         const float dx = lp[0] - p[0], dy = lp[1] - p[1], dz = lp[2] - p[2];
                         // ACC.x = d.x d.x + d.z d.z (addaz), then + 1 d.y d.y (maddy by vf25 = 1)
@@ -355,24 +436,8 @@ namespace shino::native3d
                         }
                         if (!std::isfinite(dist2) || !std::isfinite(r[0]) || !std::isfinite(r[1]) || !std::isfinite(r[2])) [[unlikely]]
                         {
-                            ++g_pointClamped;
-                            float d[3], dd[3], dn[3];
-                            for (int i = 0; i < 3; ++i)
-                            {
-                                d[i] = C(lp[i] - p[i]);
-                                dd[i] = C(d[i] * d[i]);
-                                dn[i] = C(d[i] * n[i]);
-                            }
-                            const float dist2C = C(C(dd[0] + dd[2]) + 1.0f * dd[1]);
-                            const float ndC = std::max(C(C(dn[0] + dn[2]) + 1.0f * dn[1]), 0.0f);
-                            const float q1C = vu::divideResult(2, 1.0f, dist2C);
-                            for (int i = 0; i < 3; ++i)
-                            {
-                                const float lc = C(lightC[i] * ndC);
-                                float acc = C(c[i] + 0.0f);
-                                acc = C(acc + lc * minusC);
-                                r[i] = C(acc + lc * q1C);
-                            }
+                            clampedVertex(k);
+                            continue;
                         }
                         for (int i = 0; i < 3; ++i)
                             c[i] = std::max(r[i], c[i]);
