@@ -282,10 +282,11 @@ class Image:
             out.append(('s', n) if n is not None else EXIT)
         return out
 
-    def analyse(self):
+    def analyse(self, entry=None):
         # Every pair can be entered (a program's start, a JR's target, where the interpreter hands a program back),
         # with what the code there assumes checked at the entry: Q's countdown no longer than the code counts down.
-        entries = [('s', p) for p in self.pairs]
+        # With `entry`: that pair alone (a VU0 program's own function, emit_image).
+        entries = [('s', entry)] if entry is not None else [('s', p) for p in self.pairs]
         reach, todo = set(), list(entries)
         while todo:
             n = todo.pop()
@@ -511,17 +512,52 @@ def segment_check(img, p, ret):
     return f'    if (!segmentOk({img.id}, {p // SEGMENT})) return {ret};'
 
 
-def emit_image(img):
-    img.analyse()
+# The registers' locals a function's code names, and the ones it assigns
+VF_NAME = re.compile(r'\b(f(?:[1-9]|[12][0-9]|3[01])|fa)\b')
+VI_NAME = re.compile(r'\bi([1-9]|1[0-5])\b')
+ASSIGNED = re.compile(r'\b(f(?:[1-9]|[12][0-9]|3[01])|fa|i(?:[1-9]|1[0-5])) = ')
+
+
+def registers_code(body):
+    """SHINO_LOAD / SHINO_STORE for the registers `body` names (the others stay in the unit, untouched), and the store
+    on the way out for the ones it assigns: a short program no longer moves the 32 vectors and 15 integers each run."""
+    text = '\n'.join(body)
+    vf = sorted(set(VF_NAME.findall(text)), key=lambda r: (r == 'fa', int(r[1:]) if r != 'fa' else 0))
+    vi = sorted(set(int(r) for r in VI_NAME.findall(text)))
+    assigned = set(ASSIGNED.findall(text))
+
+    def src(r):
+        return 'v.acc.f' if r == 'fa' else f'v.vf[{r[1:]}].f'
+    load = [f'{r} = _mm_loadu_ps({src(r)});' for r in vf] + [f'i{r} = v.vi[{r}];' for r in vi]
+    load += ['qd = v.qDelay; qv = v.q; qp = v.pendingQ; iv = v.i;']
+
+    def store(only):
+        out = [f'_mm_storeu_ps({src(r)}, {r});' for r in vf if not only or r in assigned]
+        out += [f'v.vi[{r}] = static_cast<uint16_t>(i{r});' for r in vi if not only or f'i{r}' in assigned]
+        return out + ['v.qDelay = qd; v.q = qv; v.pendingQ = qp; v.i = iv;']
+    decl = []
+    if vf:
+        decl.append('    __m128 ' + ', '.join(vf) + ';')
+    if vi:
+        decl.append('    uint32_t ' + ', '.join(f'i{r}' for r in vi) + ';')
+    return decl, ' '.join(load), ' '.join(store(False)), ' '.join(store(True))
+
+
+def emit_image(img, entry=None):
+    """The image as one function running a program from any of its pairs; with `entry`, the code reachable from that
+    pair alone (a VU0 program: tools/shino_vcallms.py's VCALLMS entries), its own function."""
+    img.analyse(entry)
     out = []
     w = out.append
-    name = f'shino_vu1_image_{img.id}'
-    w(f'// From the packet at 0x{img.address:x}: pairs 0x{img.first:03x} to 0x{img.last:03x}.')
+    name = f'shino_vu1_image_{img.id}' + (f'_at_{entry:03x}' if entry is not None else '')
+    if entry is None:
+        w(f'// From the packet at 0x{img.address:x}: pairs 0x{img.first:03x} to 0x{img.last:03x}.')
+    else:
+        w(f'// The packet at 0x{img.address:x}\'s program at pair 0x{entry:03x}.')
     w(f'uint32_t {name}(Unit &v, uint32_t pc)')
     w('{')
     w('    uint32_t guard = 0, n = 0, ret = 0; // n: the pairs run (v.pairs, on the way out)')
-    w('    __m128 ' + ', '.join(f'f{r}' for r in range(1, 32)) + ', fa;')
-    w('    uint32_t ' + ', '.join(f'i{r}' for r in range(1, 16)) + ';')
+    w('@DECL')
     w('    int qd; // Q: its countdown, its value, the value pending; I')
     w('    float qv, qp, iv;')
     w('    SHINO_LOAD;')
@@ -571,9 +607,12 @@ def emit_image(img):
             w('    return kEnd;')
         elif x.lk in ('JR', 'JALR'):
             w(f'    pc = to & 0x{MASK:04x}u;')
-            w('    if (v.stopPairs && v.stopPairs[pc >> 3]) return pc; // a native draw takes over there (runtime/shino_native3d.cpp)')
-            w(f'    if (pc < 0x{img.first * 8:04x}u || pc > 0x{img.last * 8:04x}u || !segmentOk({img.id}, pc / {SEGMENT * 8})) return pc;')
-            w('    goto dispatch;')
+            if entry is not None: # a program's own function: the image's goes on from there
+                w('    return pc;')
+            else:
+                w('    if (v.stopPairs && v.stopPairs[pc >> 3]) return pc; // a native draw takes over there (runtime/shino_native3d.cpp)')
+                w(f'    if (pc < 0x{img.first * 8:04x}u || pc > 0x{img.last * 8:04x}u || !segmentOk({img.id}, pc / {SEGMENT * 8})) return pc;')
+                w('    goto dispatch;')
         else:
             t = x.target // 8
             if img.has(t):
@@ -595,12 +634,38 @@ def emit_image(img):
                     w(f'    goto L{n:03x};')
         w('    }')
     w('out:')
-    w('    SHINO_STORE;')
+    w('    SHINO_STORE_OUT;')
     w('    v.pairs += n;')
     w('    return ret;')
     w('}')
-    # every way out goes through `out`: the registers stored back to the unit, the pairs run counted (RET)
-    return [line if line.strip() == 'return ret;' else re.sub(r'\breturn ([^;]+);', r'RET(\1);', line) for line in out]
+    decl, load, store, store_out = registers_code(out)
+    final = []
+    for line in out:
+        if line == '@DECL':
+            final.extend(decl)
+            continue
+        # every way out goes through `out`: the registers stored back to the unit, the pairs run counted (RET)
+        if line.strip() != 'return ret;':
+            line = re.sub(r'\breturn ([^;]+);', r'RET(\1);', line)
+        line = line.replace('SHINO_STORE_OUT;', store_out).replace('SHINO_LOAD;', load).replace('SHINO_STORE;', store)
+        final.append(line)
+    return final
+
+
+# VU0's programs: every VCALLMS in the executable (tools/shino_vcallms.py; runtime/shino_render.cpp registers them), in
+# pairs. Each gets a function of its own in the images of the VU0 microcode: the chains 0x1ec118 and 0x21c8a0 send
+# (0x4f1500, 0x4f1a80) and the one the loader 0x231ec8 sends (0x4f2a70) (docs/RECOMP_NOTES.md, "VIF0").
+VU0_ENTRIES = [0x000, 0x002, 0x009, 0x010, 0x017, 0x01e, 0x025, 0x027, 0x033, 0x03a, 0x07e, 0x096, 0x09d, 0x0a4, 0x181,
+               0x18b, 0x1ba, 0x1be, 0x1cd]
+VU0_PACKETS = {0x4f1500, 0x4f1a80, 0x4f2a70}
+
+
+def vu0_entries(img):
+    if img.address not in VU0_PACKETS:
+        return []
+    whole = Image(img.id, img.address, img.first, img.code)
+    whole.analyse()
+    return [e for e in VU0_ENTRIES if img.has(e) and ('s', e) not in whole.bails]
 
 
 def main():
@@ -624,10 +689,8 @@ def main():
         sizes[k] += len(img.code)
     head = ['// Generated by tools/shino_vu1_recomp.py from the player\'s SCES_539.31: do not edit, do not commit.',
             '#include "shino_vu.h"', '',
-            '// The VU registers in the function\'s locals: loaded from the unit on the way in, stored back on the way out',
-            '// and around the interpreter\'s functions.',
-            '#define SHINO_LOAD do { f1 = _mm_loadu_ps(v.vf[1].f); f2 = _mm_loadu_ps(v.vf[2].f); f3 = _mm_loadu_ps(v.vf[3].f); f4 = _mm_loadu_ps(v.vf[4].f); f5 = _mm_loadu_ps(v.vf[5].f); f6 = _mm_loadu_ps(v.vf[6].f); f7 = _mm_loadu_ps(v.vf[7].f); f8 = _mm_loadu_ps(v.vf[8].f); f9 = _mm_loadu_ps(v.vf[9].f); f10 = _mm_loadu_ps(v.vf[10].f); f11 = _mm_loadu_ps(v.vf[11].f); f12 = _mm_loadu_ps(v.vf[12].f); f13 = _mm_loadu_ps(v.vf[13].f); f14 = _mm_loadu_ps(v.vf[14].f); f15 = _mm_loadu_ps(v.vf[15].f); f16 = _mm_loadu_ps(v.vf[16].f); f17 = _mm_loadu_ps(v.vf[17].f); f18 = _mm_loadu_ps(v.vf[18].f); f19 = _mm_loadu_ps(v.vf[19].f); f20 = _mm_loadu_ps(v.vf[20].f); f21 = _mm_loadu_ps(v.vf[21].f); f22 = _mm_loadu_ps(v.vf[22].f); f23 = _mm_loadu_ps(v.vf[23].f); f24 = _mm_loadu_ps(v.vf[24].f); f25 = _mm_loadu_ps(v.vf[25].f); f26 = _mm_loadu_ps(v.vf[26].f); f27 = _mm_loadu_ps(v.vf[27].f); f28 = _mm_loadu_ps(v.vf[28].f); f29 = _mm_loadu_ps(v.vf[29].f); f30 = _mm_loadu_ps(v.vf[30].f); f31 = _mm_loadu_ps(v.vf[31].f); fa = _mm_loadu_ps(v.acc.f); i1 = v.vi[1]; i2 = v.vi[2]; i3 = v.vi[3]; i4 = v.vi[4]; i5 = v.vi[5]; i6 = v.vi[6]; i7 = v.vi[7]; i8 = v.vi[8]; i9 = v.vi[9]; i10 = v.vi[10]; i11 = v.vi[11]; i12 = v.vi[12]; i13 = v.vi[13]; i14 = v.vi[14]; i15 = v.vi[15]; qd = v.qDelay; qv = v.q; qp = v.pendingQ; iv = v.i; } while (0)',
-            '#define SHINO_STORE do { _mm_storeu_ps(v.vf[1].f, f1); _mm_storeu_ps(v.vf[2].f, f2); _mm_storeu_ps(v.vf[3].f, f3); _mm_storeu_ps(v.vf[4].f, f4); _mm_storeu_ps(v.vf[5].f, f5); _mm_storeu_ps(v.vf[6].f, f6); _mm_storeu_ps(v.vf[7].f, f7); _mm_storeu_ps(v.vf[8].f, f8); _mm_storeu_ps(v.vf[9].f, f9); _mm_storeu_ps(v.vf[10].f, f10); _mm_storeu_ps(v.vf[11].f, f11); _mm_storeu_ps(v.vf[12].f, f12); _mm_storeu_ps(v.vf[13].f, f13); _mm_storeu_ps(v.vf[14].f, f14); _mm_storeu_ps(v.vf[15].f, f15); _mm_storeu_ps(v.vf[16].f, f16); _mm_storeu_ps(v.vf[17].f, f17); _mm_storeu_ps(v.vf[18].f, f18); _mm_storeu_ps(v.vf[19].f, f19); _mm_storeu_ps(v.vf[20].f, f20); _mm_storeu_ps(v.vf[21].f, f21); _mm_storeu_ps(v.vf[22].f, f22); _mm_storeu_ps(v.vf[23].f, f23); _mm_storeu_ps(v.vf[24].f, f24); _mm_storeu_ps(v.vf[25].f, f25); _mm_storeu_ps(v.vf[26].f, f26); _mm_storeu_ps(v.vf[27].f, f27); _mm_storeu_ps(v.vf[28].f, f28); _mm_storeu_ps(v.vf[29].f, f29); _mm_storeu_ps(v.vf[30].f, f30); _mm_storeu_ps(v.vf[31].f, f31); _mm_storeu_ps(v.acc.f, fa); v.vi[1] = static_cast<uint16_t>(i1); v.vi[2] = static_cast<uint16_t>(i2); v.vi[3] = static_cast<uint16_t>(i3); v.vi[4] = static_cast<uint16_t>(i4); v.vi[5] = static_cast<uint16_t>(i5); v.vi[6] = static_cast<uint16_t>(i6); v.vi[7] = static_cast<uint16_t>(i7); v.vi[8] = static_cast<uint16_t>(i8); v.vi[9] = static_cast<uint16_t>(i9); v.vi[10] = static_cast<uint16_t>(i10); v.vi[11] = static_cast<uint16_t>(i11); v.vi[12] = static_cast<uint16_t>(i12); v.vi[13] = static_cast<uint16_t>(i13); v.vi[14] = static_cast<uint16_t>(i14); v.vi[15] = static_cast<uint16_t>(i15); v.qDelay = qd; v.q = qv; v.pendingQ = qp; v.i = iv; } while (0)',
+            '// The VU registers in the function\'s locals (those its code names): loaded from the unit on the way in,',
+            '// stored back on the way out (those it assigns) and around the interpreter\'s functions.',
             '#define RET(x) do { ret = (x); goto out; } while (0)', '',
             'namespace shino::vu', '{']
     stats = {'pairs': 0, 'bails': 0}
@@ -637,6 +700,8 @@ def main():
             words = ', '.join(f'0x{lo:08x}u, 0x{up:08x}u' for lo, up in img.code)
             lines.append(f'extern const uint32_t shino_vu1_code_{img.id}[] = {{{words}}};')
             lines.extend(emit_image(img))
+            for e in vu0_entries(img):
+                lines.extend(emit_image(Image(img.id, img.address, img.first, img.code), e))
             stats['pairs'] += len(img.code)
             stats['bails'] += len(img.bails)
         lines.append('} // namespace shino::vu')
@@ -645,6 +710,14 @@ def main():
     for img in imgs:
         table.append(f'extern const uint32_t shino_vu1_code_{img.id}[];')
         table.append(f'uint32_t shino_vu1_image_{img.id}(Unit &v, uint32_t pc);')
+    entries = [(img, e) for img in imgs for e in vu0_entries(img)]
+    for img, e in entries:
+        table.append(f'uint32_t shino_vu1_image_{img.id}_at_{e:03x}(Unit &v, uint32_t pc);')
+    table.append('const Entry kEntries[] = {')
+    for img, e in entries:
+        table.append(f'    {{{img.id}u, 0x{e:03x}u, shino_vu1_image_{img.id}_at_{e:03x}}},')
+    table.append('};')
+    table.append(f'const uint32_t kEntryCount = {len(entries)};')
     table.append('const Image kImages[] = {')
     for img in imgs:
         table.append(f'    {{0x{img.first:03x}u, {len(img.code)}u, shino_vu1_code_{img.id}, shino_vu1_image_{img.id}, 0x{img.address:x}u}},')

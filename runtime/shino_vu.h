@@ -430,6 +430,15 @@ namespace shino::vu
     };
     extern const Image kImages[];
     extern const uint32_t kImageCount;
+    // VU0's programs, each its own function (the image's code reachable from its VCALLMS entry): only the registers
+    // it names loaded and stored, where the image's function moves all of those its 171 pairs name.
+    struct Entry
+    {
+        uint32_t image, pair;
+        ImageFn run;
+    };
+    extern const Entry kEntries[];
+    extern const uint32_t kEntryCount;
 
     // Whether an image's code is still what is loaded in a segment (64 pairs) of code memory: checked again only
     // after an MPG changed the segment.

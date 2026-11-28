@@ -639,6 +639,9 @@ namespace shino
         std::map<std::array<uint32_t, 1>, uint64_t> g_unpackForms;
 
         int g_inFlip = 0; // the program's index in its flip (SHINO_TRACE_PROGRAM's <n>)
+        // VU0's code memory changed (an MPG wrote other code): bumped with g_segmentVersion0, it ends the function each
+        // VU0 entry found last (runVu0Compiled).
+        uint32_t g_vu0Code = 0;
         uint32_t interpret(uint32_t pc, bool rejoin = false);
         uint64_t g_interpreted = 0; // pairs the interpreter ran (SHINO_VU_REPORT: of the compiled programs)
 
@@ -702,6 +705,27 @@ namespace shino
             vu::g_segmentChecksCur = v.vu0 ? vu::g_segmentChecks0 : vu::g_segmentChecks;
         }
 
+        // An image's function at pc, or (VU0) the program's own function where the pc is one of its entries
+        // (SHINO_VU0_WHOLE=1: the image's, for comparison).
+        vu::ImageFn imageAt(const Vu1 &v, int image, uint32_t pc)
+        {
+            static const bool own = !std::getenv("SHINO_VU0_WHOLE");
+            if (v.vu0 && own)
+            {
+                static const std::vector<std::array<vu::ImageFn, 512>> table = [] {
+                    std::vector<std::array<vu::ImageFn, 512>> t(vu::kImageCount);
+                    for (auto &a : t)
+                        a.fill(nullptr);
+                    for (uint32_t k = 0; k < vu::kEntryCount; ++k)
+                        t[vu::kEntries[k].image][vu::kEntries[k].pair & 511u] = vu::kEntries[k].run;
+                    return t;
+                }();
+                if (const vu::ImageFn own = table[image][(pc >> 3) & 511u])
+                    return own;
+            }
+            return vu::kImages[image].run;
+        }
+
         void compiledFrom(uint32_t pc)
         {
             Vu1 &v = *g_cur;
@@ -718,7 +742,7 @@ namespace shino
                 }
                 else
                 {
-                    r = vu::kImages[image].run(v, pc);
+                    r = imageAt(v, image, pc)(v, pc);
                     if (r != vu::kEnd && (r & vu::kInterpret))
                     {
                         ++g_compiled.handed;
@@ -1425,7 +1449,10 @@ namespace shino
                     const uint32_t pair = (imm + k) & (g_cur->pcMask >> 3);
                     uint32_t *to = &g_cur->micro[pair * 2];
                     if (std::memcmp(to, data + 8 * k, 8) != 0) // the compiled code there to be checked again
+                    {
                         ++(g_cur->vu0 ? vu::g_segmentVersion0 : vu::g_segmentVersion)[pair / vu::kSegmentPairs];
+                        g_vu0Code += g_cur->vu0;
+                    }
                     std::memcpy(to, data + 8 * k, 8);
                 }
                 break;
@@ -1635,22 +1662,35 @@ namespace shino
             static const bool on = compiledOn() && !std::getenv("SHINO_VU0_INTERP") && !std::getenv("SHINO_VU_VERIFY");
             return on;
         }
-        void runVu0Compiled(uint32_t pcBytes)
+        // The function each entry ran last, while VU0's code is the same (g_vu0Code): one small lookup a call, where the
+        // image's table, its segment's check and the entries' table each took a cache line.
+        struct Vu0Entry
         {
-            Vu1 &v = *g_cur;
-            prof::Scope timed(prof::Vu0);
+            uint32_t code = ~0u;
+            vu::ImageFn run = nullptr;
+        };
+        std::array<Vu0Entry, 512> g_vu0Entries;
+
+        void runVu0Body(Vu1 &v, uint32_t pcBytes)
+        {
             g_programStart = pcBytes;
             ++v.programs;
             v.vi[0] = 0;
             selectUnit(v);
-            const uint32_t pc = pcBytes & v.pcMask, pair = pc >> 3;
-            const int last = g_lastImage0[pair];
-            if (last < 0 || !vu::segmentOk(static_cast<uint32_t>(last), pair / vu::kSegmentPairs))
+            const uint32_t pc = pcBytes & v.pcMask;
+            Vu0Entry &e = g_vu0Entries[pc >> 3];
+            if (e.code != g_vu0Code)
             {
-                compiledFrom(pc);
-                return;
+                const int image = findImage(pc);
+                if (image < 0)
+                {
+                    compiledFrom(pc);
+                    return;
+                }
+                e.run = imageAt(v, image, pc);
+                e.code = g_vu0Code;
             }
-            uint32_t r = vu::kImages[last].run(v, pc);
+            uint32_t r = e.run(v, pc);
             if (r != vu::kEnd && (r & vu::kInterpret))
             {
                 ++g_compiled.handed;
@@ -1662,6 +1702,17 @@ namespace shino
             else
                 compiledFrom(r & v.pcMask);
         }
+        void runVu0Compiled(uint32_t pcBytes)
+        {
+            static const bool profiling = prof::on();
+            if (profiling)
+            {
+                prof::Scope timed(prof::Vu0);
+                runVu0Body(*g_cur, pcBytes);
+            }
+            else
+                runVu0Body(*g_cur, pcBytes);
+        }
     }
 
     // The registers copied one by one, not vectorized: the EE code and the compiled program write them one at a time
@@ -1672,7 +1723,14 @@ namespace shino
     void vu0::run(Runtime *rt, R5900Context *ctx, uint32_t pcBytes)
     {
         Vu1 &v = g_vu0;
-        v.data = bozo_vu0_memory(rt);
+        static Runtime *memoryOf = nullptr; // (the runtime's VU0 memory: asked once)
+        static uint8_t *memory = nullptr;
+        if (rt != memoryOf)
+        {
+            memoryOf = rt;
+            memory = bozo_vu0_memory(rt);
+        }
+        v.data = memory;
         v.qwMask = 0xFFu;
         v.pcMask = 0xFF8u;
         v.vu0 = true;

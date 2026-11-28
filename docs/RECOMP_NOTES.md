@@ -820,6 +820,28 @@ At 60 frames a second the game's own work a frame is about the same, so the busi
 at the lowest above) would fall under 60 there; the final fight has room to spare (60.0 in the window, 2026-11-27).
 What would help most: VU0's microprograms (or the EE code calling them natively), then the setup.
 
+## VU0's programs, faster (2026-11-28)
+
+The VU0 programs (about 10,000 calls a frame in r94, of about 7 pairs) ran in their image's function: `0x4f1500`'s 171
+pairs, one function from any pair, which loaded and stored every register its code names (31 vectors, ACC, 15
+integers) around each call; and `runVu0Compiled` looked up the image, its segment's check and the function each call,
+each a cache line apart.
+- **A function per program.** `tools/shino_vu1_recomp.py` writes, for each of the 19 VCALLMS entries in the VU0
+  microcode's images (the packets `0x4f1500`, `0x4f1a80`, `0x4f2a70`), a function of the code reachable from that entry
+  alone (`shino_vu1_image_0_at_09d`...; `vu::kEntries`). Every function, these and the images', now loads only the
+  registers its code names and stores back only those it assigns: `0x09d`'s loads 4 vectors, ACC and 3 integers. A
+  computed jump leaves a program's function for its image's. `SHINO_VU0_WHOLE=1` runs the images' functions.
+- **The call.** Each entry keeps the function it ran last while VU0's code is the same (a count bumped with VU0's
+  segment versions, when an MPG writes other code): one small lookup a call.
+
+`SHINO_VU_VERIFY=1` over the whole r94 replay: 105.5M programs (93.9M of VU0), none different from the interpreter;
+the VU0 program and pair counts the same. Sampled over r94's stretch (flips 6,250-8,750), against the build before,
+back to back: VU0's part (its code, `vu0::run`, the engine's call) from 2,875 samples to 1,818, the stretch from 14,128
+to 12,883 (9% less CPU). `SHINO_PROFILE`'s VU0 bucket from 2.25-2.37 ms a flip to 1.58; flips a second at the lowest
+from 54.5-56.5 to 62.3-64.1 (this machine's runs vary by 10%). What is left of VU0 is mostly `vu0::run` (4.75%: the
+copies of vi, ACC and the rest in and out, spread) and the engine's call (2.4%); a program's function on the EE
+context's registers in place would take most of it.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
