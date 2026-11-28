@@ -209,6 +209,11 @@ correlates 1.000 every second at one lag (77 s); headless, the intro and New Gam
 Play at 60 in the window drifts 0.1% against game time (the pacer's integer 60 against the fields' 59.94), which
 BozoEngine's hold resamples (TheBozos/BozoEngine#164).
 
+The ending, replayed from `build/final1.state` (the final fight) with `build/cyc/final2`'s inputs (`pad.txt`, `tp.txt`:
+the kill loop; `SHINO_CHEAT_KILLS`, `_HEALTH`, `_UNSEEN`, `SHINO_60FPS=0`): the fight won at the same vblank as when it
+was played, then `S500` (62 s), the credits `STAFF.PSS` (232 s) and `S510` (58 s). Each correlates 1.000 with the
+disc's PCM every second it has sound, at one lag a movie, headless and in the window in real time alike.
+
 The Acquire logo (`ACQUIRE.PSS`) is silent on the disc: its sound track (48 kHz stereo, 512-byte interleave, as
 `NINJA.PSS`'s) is 895K samples of zero. The port feeds it to the SPU2's input like the others (core 0's input, its
 volume 0x7fff, the master 0x3332); `NINJA.PSS`'s track peaks at 32387 and plays.
