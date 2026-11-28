@@ -98,6 +98,7 @@ namespace shino::native3d
         };
         std::array<SetupStats, 5> g_setup; // by kObjectRenderers
         uint64_t g_setupClamped = 0;       // skinned vertices whose unclamped chain was not finite (nativeSetupCore)
+        uint64_t g_pointClamped = 0;       // point-lit vertices whose unclamped light was not finite (nativeSetupCore)
 
         // What the setup leaves in the batch (four quadwords a vertex: position, UV, colour, normal), from the raw batch:
         // the colours and normals converted (itof0, the normals over 128), the positions and normals blended towards the
@@ -322,10 +323,18 @@ namespace shino::native3d
                     // A point light (VU 0x6b8): its colour times nd (the normal against the way to the light), times
                     // 1/distance - 1/radius (the radius rec1.w times 976.w), added where positive. The 1/radius is the
                     // DIV the RSQRT after it waits for (shino_vu.h divideV): without that wait, a stale Q.
+                    // Each vertex unclamped first; where that comes out not finite (a vertex on the light: RSQRT of 0,
+                    // the largest finite on the VU, infinite here, and 0 x infinite a NaN) again with every step as
+                    // the VU's (clamped; DIV and RSQRT by divideResult), as the skinning does.
                     const float radius = rec1[3] * rows[0][3];
+                    V4 light, lightC;
                     for (int i = 0; i < 3; ++i)
-                        rec0[i] = rec0[i] * c1020[2];
+                    {
+                        light[i] = rec0[i] * c1020[2];
+                        lightC[i] = C(rec0[i] * c1020[2]);
+                    }
                     const float q0 = 1.0f / radius, minus = 0.0f - q0;
+                    const float minusC = C(0.0f - vu::divideResult(0, 1.0f, C(radius)));
                     for (uint32_t k = 0; k < count; ++k)
                     {
                         const V4 &p = out.position[k], &n = out.normal[k];
@@ -336,14 +345,37 @@ namespace shino::native3d
                         nd = std::max(nd, 0.0f);
                         const float q1 = 1.0f / std::sqrt(dist2);
                         V4 &c = out.colour[k];
+                        float r[3];
                         for (int i = 0; i < 3; ++i)
                         {
-                            const float lc = rec0[i] * nd;
+                            const float lc = light[i] * nd;
                             float acc = c[i] + 0.0f;
                             acc = acc + lc * minus;
-                            const float r = acc + lc * q1;
-                            c[i] = std::max(r, c[i]);
+                            r[i] = acc + lc * q1;
                         }
+                        if (!std::isfinite(dist2) || !std::isfinite(r[0]) || !std::isfinite(r[1]) || !std::isfinite(r[2])) [[unlikely]]
+                        {
+                            ++g_pointClamped;
+                            float d[3], dd[3], dn[3];
+                            for (int i = 0; i < 3; ++i)
+                            {
+                                d[i] = C(lp[i] - p[i]);
+                                dd[i] = C(d[i] * d[i]);
+                                dn[i] = C(d[i] * n[i]);
+                            }
+                            const float dist2C = C(C(dd[0] + dd[2]) + 1.0f * dd[1]);
+                            const float ndC = std::max(C(C(dn[0] + dn[2]) + 1.0f * dn[1]), 0.0f);
+                            const float q1C = vu::divideResult(2, 1.0f, dist2C);
+                            for (int i = 0; i < 3; ++i)
+                            {
+                                const float lc = C(lightC[i] * ndC);
+                                float acc = C(c[i] + 0.0f);
+                                acc = C(acc + lc * minusC);
+                                r[i] = C(acc + lc * q1C);
+                            }
+                        }
+                        for (int i = 0; i < 3; ++i)
+                            c[i] = std::max(r[i], c[i]);
                     }
                     at += 2;
                     continue;
@@ -2137,6 +2169,8 @@ namespace shino::native3d
                             (unsigned long long)st.normalDiffers, (unsigned long long)st.colourDiffers);
         if (g_setupClamped)
             std::printf("; skinned vertices clamped step by step %llu", (unsigned long long)g_setupClamped);
+        if (g_pointClamped)
+            std::printf("; point-lit vertices clamped step by step %llu", (unsigned long long)g_pointClamped);
         for (uint32_t r = 0; r < kObjectRendererCount; ++r)
         {
             const ObjectStats &o = g_objects[r];

@@ -870,10 +870,21 @@ no longer zero-filled before being written in full.
 
 `SHINO_NATIVE_3D=verify` (each batch's setup natively, compared bit by bit with what the VU's leaves): r94 482M vertices
 and the final fight 43M, positions, UVs and normals none different; colours the same as before the change (r94: 17,572
-of the main renderer's and 729 of the characters' differ, the native colour 0 where the VU's is lit: there before, not
-looked into yet). Sampled back to back against the build before (r94's stretch, four pairs): the setup from 835-1,023
+of the main renderer's and 729 of the characters' differ, the native colour 0 where the VU's is lit: there before; see
+below). Sampled back to back against the build before (r94's stretch, four pairs): the setup from 835-1,023
 samples to 721-813, 14 to 21% less. Left in it: the point lights' exact 1/sqrt (a square root and a divide a vertex)
 and the colour passes.
+
+Those colours were the point light's (type 128), the one light written without the VU's clamps (unchanged since it was
+first read). On the VU, DIV by 0 and RSQRT of 0 give the largest finite float (shino_vu.h divideResult), and 0 times it
+is 0; natively, 1/0 is infinite and 0 times infinite a NaN, which the clamp before the material multiply makes 0: the
+vertex black where the VU leaves the colour as the other lights made it. The samples printed fit a light whose radius
+is 0 (1/radius infinite: every vertex of the batch, the VU's colour the ambient alone) more than a vertex on the light
+(the distance 0), but which it was is not checked; both are covered. The light now runs as the skinning does: unclamped
+first, and where the distance squared or a lane's result is not finite, the vertex again with every step as the VU's
+(clamped; DIV and RSQRT by divideResult); a finite result is the clamped chain's bits, as above. `SHINO_NATIVE_3D=verify`:
+r94 and the final fight, every slot of every vertex the same (colours 0 different), 49,759 of r94's point-lit vertices
+done again clamped (the final fight's none).
 
 ## Next
 
