@@ -856,6 +856,25 @@ memory, TPC, the MAC history): r94 93.9M programs and the final fight 2.8M, none
 13,915 to 13,424 and 12,854. What is left: the call itself (the engine's dispatch, `vu0InPlace`'s lookup of the entry,
 a cache miss most calls) and the programs' own work.
 
+## The native setup, faster (2026-11-28)
+
+`nativeSetupCore` (the lights and the characters' skinning, 7% of r94's stretch) clamped each multiply and add as the
+VU's arithmetic does (NaN 0, nothing past the largest finite): four more operations a step, and each bone row's blend a
+long chain of them. The skinning (the four bones' rows blended, the position and the normal through them) now runs
+unclamped first and keeps the result where the position and the normal come out finite: an infinity or a NaN at any step
+of a chain of multiplies and adds leaves the result one or the other, so a finite result means every step was finite
+and its clamp changed nothing; the bits are the clamped chain's (the build targets SSE2: no FMA to fuse a multiply and
+an add). A vertex whose result is not finite is done again clamped step by step (none in r94). Each row is taken into
+the position and the normal as it is made (the same steps, in the same order, fewer registers held), and the outputs are
+no longer zero-filled before being written in full.
+
+`SHINO_NATIVE_3D=verify` (each batch's setup natively, compared bit by bit with what the VU's leaves): r94 482M vertices
+and the final fight 43M, positions, UVs and normals none different; colours the same as before the change (r94: 17,572
+of the main renderer's and 729 of the characters' differ, the native colour 0 where the VU's is lit: there before, not
+looked into yet). Sampled back to back against the build before (r94's stretch, four pairs): the setup from 835-1,023
+samples to 721-813, 14 to 21% less. Left in it: the point lights' exact 1/sqrt (a square root and a divide a vertex)
+and the colour passes.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
