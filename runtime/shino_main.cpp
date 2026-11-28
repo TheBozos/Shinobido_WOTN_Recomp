@@ -258,9 +258,12 @@ int main(int argc, char **argv)
         const uint64_t now = d.now();
         if (!capFromEnvironment && lastFrameCycles && now > lastFrameCycles)
         {
-            const double fields = double(now - lastFrameCycles) / double(options.framePeriodCycles);
+            // the fields at the kernel's own rate: 60 a second in play at 60, but PAL's 50 while a movie plays (a
+            // fixed 60 ran the movies a fifth fast in the window, and a fifth of their sound was cut to keep up)
+            const uint64_t field = d.kernel().field() ? d.kernel().field() : options.framePeriodCycles;
+            const double fields = double(now - lastFrameCycles) / double(field);
             const uint32_t spanned = static_cast<uint32_t>(std::clamp(fields + 0.5, 1.0, 10.0));
-            pacer.setCap(fieldsPerSecond / spanned);
+            pacer.setCap(static_cast<uint32_t>(294912000.0 / double(spanned * field) + 0.5));
         }
         lastFrameCycles = now;
         // SHINO_DUMP_RAM_AT=<frame>,<frame>...: the EE's RAM at each of those frames' end, as build/ram_<frame>.bin (the

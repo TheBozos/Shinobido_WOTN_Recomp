@@ -199,6 +199,16 @@ a refusal now costs 0.2 ms of EE time (BozoEngine `kRefusedDemuxCycles`, TheBozo
 field, 1.4 ms of host time, 25 pictures a second in the window, the pictures' EE timing unchanged (30 every 60
 vblanks), the intro's sound without a gap. The fight into the ending and the credits: 27 s headless.
 
+**In the window at 60 (2026-11-28).** While a movie plays the kernel runs PAL's fields (50 a second, 20 ms of game
+time and 960 samples a frame), but the window's pacer held every one-field frame to 60 a second: the movies ran a fifth
+fast and the real-time sound hold (FreeHost `holdToHostTime`) cut a fifth of their sound, about 10 s of the intro's
+69. The pacer now counts each frame's fields at the kernel's own field length (`Kernel::field()`) and caps at the rate
+that makes (50 in a movie, 60 in play at 60, 25 in play at 25). Checked against the disc's own PCM (the PSS's
+private stream 1: `SShd` / `SSbd`, 48 kHz stereo, 512-byte interleave): the intro recorded from the window in real time
+correlates 1.000 every second at one lag (77 s); headless, the intro and New Game's `S110` (174 s of it) likewise.
+Play at 60 in the window drifts 0.1% against game time (the pacer's integer 60 against the fields' 59.94), which
+BozoEngine's hold resamples (TheBozos/BozoEngine#164).
+
 The Acquire logo (`ACQUIRE.PSS`) is silent on the disc: its sound track (48 kHz stereo, 512-byte interleave, as
 `NINJA.PSS`'s) is 895K samples of zero. The port feeds it to the SPU2's input like the others (core 0's input, its
 volume 0x7fff, the master 0x3332); `NINJA.PSS`'s track peaks at 32387 and plays.
