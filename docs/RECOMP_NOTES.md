@@ -793,6 +793,33 @@ compass needle (drawn with the 3D camera: it leaves its 2D ring), floor pieces m
 game's culling at the 4:3 frustum: its planes or VU0 box tests to widen), and the picture shown at 16:9
 (`setPictureAspect`). All done since: the camera's own tangent widened (docs/NATIVE_3D.md, "Widescreen").
 
+## The native renderer, profiled (2026-11-28)
+
+Everything drawn natively (the 3D's renderers, the 2D, the menus' text, the clears). Headless, uncapped, at 25 game
+frames a second (the pad scripts' rate), `SHINO_PROFILE=1` (milliseconds of the game thread a flip), the native path
+against the GS translator's (`SHINO_NATIVE_3D=0`):
+
+| Scene | Path | Flips a second (lowest) | CPU a flip | EE code | VU1 | VU0 | GS | VIF | Upload |
+|---|---|---|---|---|---|---|---|---|---|
+| r94, the town at night, a fight (`q93.state`, flips 6,250-8,750) | native | 78.9 (54.5) | 13.2 ms | 7.4 | 1.7 | 2.4 | 0.2 | 1.0 | 0.3 |
+| | GS path | 66.3 (48.2) | 15.6 ms | 7.5 | 3.5 | 2.4 | 0.7 | 1.0 | 0.3 |
+| the final fight (`final1.state`, flips 500-1,750) | native | 188.1 (152.7) | 5.4 ms | 2.6 | 1.6 | 0.1 | 0.1 | 0.7 | 0.1 |
+| | GS path | 134.3 (116.4) | 7.5 ms | 2.6 | 3.3 | 0.1 | 0.6 | 0.7 | 0.1 |
+
+The whole r94 replay: 3 min 16 s natively, 4 min 9 s on the GS path. VU1 runs no pairs natively (0.00M a flip against
+1.8M); its bucket is the native renderer's own work, about 1.6 ms a flip in both scenes.
+
+Sampled (`SHINO_SAMPLE`, r94's stretch, 14,730 samples): VU0 is the largest single part, about 19% (its compiled
+microcode `shino_vu1_image_0`, the set from `0x4f1500`, 11.2%; `vu0::run` 5.6%; the call path 2.3%: the collision and
+culling helpers, some 10,000 calls a frame); the native renderer about 13% (the setup, `nativeSetupCore`: the lights
+and skinning, 6.4%; `batch` 5.8%; whole objects' dispatch 0.6%); textures 4.6% (`writeUpload` 2.3%, `lookUpTexture`
+2.3%: the game's uploads hashed and compared); VIF 5% (codes, unpacks); the recompiled EE code the rest, spread (the
+largest functions 4.2% and 3.3%: `0x2c4878`, `0x1eb528`), and the sound mixer 2.2%.
+
+At 60 frames a second the game's own work a frame is about the same, so the busiest moments of r94 (54.5 flips a second
+at the lowest above) would fall under 60 there; the final fight has room to spare (60.0 in the window, 2026-11-27).
+What would help most: VU0's microprograms (or the EE code calling them natively), then the setup.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
