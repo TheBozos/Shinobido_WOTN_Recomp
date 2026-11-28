@@ -1303,7 +1303,8 @@ namespace shino::gs
             float pending[2] = {};
             uint32_t pendingZ = 0;
             bool half = false; // a sprite's first corner kept
-            uint64_t clears = 0, merged = 0, rectangles = 0;
+            int candidate = -1; // clearMaybe: the registers of 0x447d00's order seen so far (-1: none)
+            uint64_t clears = 0, merged = 0, rectangles = 0, unmarked = 0;
         } g_clear;
 
         // The clear's sprites drawn: one rectangle when they share their colour and Z and tile it (each column side by
@@ -1354,8 +1355,11 @@ namespace shino::gs
         }
     }
 
+    void clearMaybe() { g_clear.candidate = 0; }
+
     void clearBegin()
     {
+        g_clear.candidate = -1;
         g_clear.active = true;
         g_clear.half = false;
         g_clear.sprites.clear();
@@ -1366,11 +1370,31 @@ namespace shino::gs
     {
         clearFlush();
         g_clear.active = false;
+        g_clear.candidate = -1;
     }
 
     void writeRegister(uint32_t address, uint64_t value)
     {
         State &s = g_s;
+        if (g_clear.candidate >= 0) // an unmarked packet that may be the clear: its registers in 0x447d00's order
+        {
+            static const uint32_t order[7] = {0x4C, 0x4E, 0x45, 0x47, 0x18, 0x40, 0x00};
+            const int at = g_clear.candidate;
+            const bool fits = address == order[at] && (address != 0x47 || ((value >> 16) & 7u) == 3u) // ZTE, ZTST always
+                              && (address != 0x00 || (value & 0x7FFu) == 6u);                         // a flat sprite
+            g_clear.candidate = fits ? at + 1 : -1;
+            if (g_clear.candidate == 7)
+            {
+                clearBegin();
+                ++g_clear.unmarked;
+            }
+            if (g_clear.active && address == 0x00) // (the PRIM itself, set as it comes)
+            {
+                s.prim = value;
+                g_queue.clear();
+                return;
+            }
+        }
         if (g_clear.active) // the screen clear: its sprites kept (PRIM sprite, RGBAQ, XYZ2 / XYZF2), drawn at its end
         {
             if (address == 0x04 || address == 0x05 || address == 0x0C || address == 0x0D)
@@ -1829,9 +1853,9 @@ namespace shino::gs
     void reportState()
     {
         if (g_clear.clears)
-            std::printf("[shino:gs] screen clears %llu natively: %llu rectangles (%llu columns merged)\n",
-                        (unsigned long long)g_clear.clears, (unsigned long long)g_clear.rectangles,
-                        (unsigned long long)g_clear.merged);
+            std::printf("[shino:gs] screen clears %llu natively (%llu found unmarked): %llu rectangles (%llu columns merged)\n",
+                        (unsigned long long)g_clear.clears, (unsigned long long)g_clear.unmarked,
+                        (unsigned long long)g_clear.rectangles, (unsigned long long)g_clear.merged);
         std::printf("[shino:upload] written by block %llu, by row %llu, by pixel %llu\n",(unsigned long long)g_uploadsByBlock,
                     (unsigned long long)g_uploadsByRow, (unsigned long long)g_uploadsByPixel);
         for (uint32_t psm = 0; psm < 64; ++psm)

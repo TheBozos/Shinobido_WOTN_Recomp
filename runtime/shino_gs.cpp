@@ -51,6 +51,14 @@ namespace shino
                     g.clearing = true;
                     gs::clearBegin();
                 }
+                // One the port did not mark (built before a save state was loaded, its packets still in the DMA buffers):
+                // an A+D packet of 0x447d00's length (11 + 3 a column, EOP), confirmed register by register (clearMaybe)
+                else if (nativeClears && g.inTag && g.flg == 0 && g.nreg == 1 && (g.regs & 0xFu) == 0xEu && (lo >> 15) & 1u &&
+                         g.loops >= 14 && (g.loops - 11) % 3 == 0)
+                {
+                    g.clearing = true;
+                    gs::clearMaybe();
+                }
                 if ((lo >> 46) & 1u)
                     gs::writeRegister(0x00, (lo >> 47) & 0x7FFu); // PRE: PRIM from the tag
                 if (g.flg == 2) // IMAGE: NLOOP quadwords of HWREG data

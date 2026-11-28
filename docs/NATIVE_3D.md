@@ -481,8 +481,17 @@ fast-path batches, every field of both strips identical but fog on 43 vertices, 
 1149's tail adds its ADC term to w before `ftoi4`); its first pass's memory is its own layout (lane 2, the ADC word),
 so the clip-buffer compare leaves it out (the VU's variant still runs and writes it). The strips are slivers the
 clipper cut at the screen's left edge: the pictures with them native and on the VU identical. After it the survey finds
-nothing drawn from packets in the fight, the ending or the credits but the clear already built when a save state is
-loaded.
+nothing drawn from packets in the fight, the ending or the credits.
+
+**The clears a save state brings.** A save state's DMA buffers hold the frame the game had built before it was saved,
+its clears unmarked (made before the port marked them, or by the port's older builds). The GS translator now also
+takes an unmarked A+D packet of `0x447d00`'s length (11 + 3 a column, EOP) as a candidate and makes it a clear when its
+registers come in that function's order before any vertex (FRAME, ZBUF, DTHE, TEST with depth always, XYOFFSET,
+SCISSOR, PRIM a flat sprite); anything else ends the candidate and the packet is drawn as it is. After loading the town,
+the Hideout or the final fight: the first frame's two clears found so (`[shino:gs] screen clears ... found unmarked`),
+nothing drawn from packets; a whole boot finds none unmarked (4,329 clears, all marked); the frames after a load the
+same with the clears native or from packets. In every scene surveyed, nothing of the game's drawing is read from
+packets now.
 
 
 ## Widescreen (2026-11-27)

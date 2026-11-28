@@ -53,6 +53,9 @@ namespace shino::gs
     // next register other than a sprite's, or the packet's end).
     void clearBegin();
     void clearEnd();
+    // A packet that may be one the port did not mark (a save state's first frame): a clear when its registers come in
+    // 0x447d00's order (FRAME, ZBUF, DTHE, TEST with depth always, XYOFFSET, SCISSOR, PRIM a sprite) before a vertex.
+    void clearMaybe();
     // The GIF path the packets being read came by (SHINO_TRACE_PACKET_DRAWS: what is still drawn from packets).
     enum class Path : uint8_t
     {
