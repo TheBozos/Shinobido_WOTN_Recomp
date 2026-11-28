@@ -23,6 +23,7 @@
 #include <immintrin.h>
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -642,6 +643,7 @@ namespace shino
         // VU0's code memory changed (an MPG wrote other code): bumped with g_segmentVersion0, it ends the function each
         // VU0 entry found last (runVu0Compiled).
         uint32_t g_vu0Code = 0;
+        uint64_t g_vu0Left = 0; // VU0 programs that left their function run in place (vu0::run)
         uint32_t interpret(uint32_t pc, bool rejoin = false);
         uint64_t g_interpreted = 0; // pairs the interpreter ran (SHINO_VU_REPORT: of the compiled programs)
 
@@ -707,21 +709,28 @@ namespace shino
 
         // An image's function at pc, or (VU0) the program's own function where the pc is one of its entries
         // (SHINO_VU0_WHOLE=1: the image's, for comparison).
-        vu::ImageFn imageAt(const Vu1 &v, int image, uint32_t pc)
+        // direct: set to the program's function on the EE's registers in place where it has one (vu0::run).
+        vu::ImageFn imageAt(const Vu1 &v, int image, uint32_t pc, vu::DirectFn *direct = nullptr)
         {
             static const bool own = !std::getenv("SHINO_VU0_WHOLE");
+            if (direct)
+                *direct = nullptr;
             if (v.vu0 && own)
             {
-                static const std::vector<std::array<vu::ImageFn, 512>> table = [] {
-                    std::vector<std::array<vu::ImageFn, 512>> t(vu::kImageCount);
+                static const std::vector<std::array<const vu::Entry *, 512>> table = [] {
+                    std::vector<std::array<const vu::Entry *, 512>> t(vu::kImageCount);
                     for (auto &a : t)
                         a.fill(nullptr);
                     for (uint32_t k = 0; k < vu::kEntryCount; ++k)
-                        t[vu::kEntries[k].image][vu::kEntries[k].pair & 511u] = vu::kEntries[k].run;
+                        t[vu::kEntries[k].image][vu::kEntries[k].pair & 511u] = &vu::kEntries[k];
                     return t;
                 }();
-                if (const vu::ImageFn own = table[image][(pc >> 3) & 511u])
-                    return own;
+                if (const vu::Entry *e = table[image][(pc >> 3) & 511u])
+                {
+                    if (direct)
+                        *direct = e->direct;
+                    return e->run;
+                }
             }
             return vu::kImages[image].run;
         }
@@ -1668,9 +1677,11 @@ namespace shino
         {
             uint32_t code = ~0u;
             vu::ImageFn run = nullptr;
+            vu::DirectFn direct = nullptr; // the same on the EE's registers (vu0::run)
         };
         std::array<Vu0Entry, 512> g_vu0Entries;
 
+        void vu0GoOn(Vu1 &v, uint32_t r);
         void runVu0Body(Vu1 &v, uint32_t pcBytes)
         {
             g_programStart = pcBytes;
@@ -1687,10 +1698,14 @@ namespace shino
                     compiledFrom(pc);
                     return;
                 }
-                e.run = imageAt(v, image, pc);
+                e.run = imageAt(v, image, pc, &e.direct);
                 e.code = g_vu0Code;
             }
-            uint32_t r = e.run(v, pc);
+            vu0GoOn(v, e.run(v, pc));
+        }
+        // After a VU0 program's function: its end, or where it goes on (the interpreter, another image)
+        void vu0GoOn(Vu1 &v, uint32_t r)
+        {
             if (r != vu::kEnd && (r & vu::kInterpret))
             {
                 ++g_compiled.handed;
@@ -1715,11 +1730,213 @@ namespace shino
         }
     }
 
-    // The registers copied one by one, not vectorized: the EE code and the compiled program write them one at a time
-    // (ctx->vi as words, the unit's vi as halfwords), and a 16-byte load of what narrower stores just wrote stalls.
+    namespace
+    {
+        // The registers copied one by one, not vectorized: the EE code and the compiled program write them one at a
+        // time (ctx->vi as words, the unit's vi as halfwords), and a 16-byte load of what narrower stores just wrote
+        // stalls.
 #if defined(__GNUC__) && !defined(__clang__)
-    __attribute__((optimize("no-tree-vectorize", "no-tree-slp-vectorize")))
+        __attribute__((optimize("no-tree-vectorize", "no-tree-slp-vectorize")))
 #endif
+        void vu0In(Vu1 &v, const R5900Context *ctx, int qDelay, float pendingQ)
+        {
+            std::memcpy(v.acc.f, ctx->vu0_acc.f, 16);
+            for (int r = 0; r < 16; ++r)
+                v.vi[r] = static_cast<uint16_t>(ctx->vi[r]);
+            v.q = ctx->vu0_q;
+            v.i = ctx->vu0_i;
+            v.p = ctx->vu0_p;
+            v.r = ctx->vu0_r | 0x3F800000u;
+            v.status = ctx->vu0_status;
+            v.mac = static_cast<uint16_t>(ctx->vu0_mac);
+            v.clip = ctx->vu0_clip_flags;
+            v.qDelay = qDelay;
+            v.pendingQ = pendingQ;
+        }
+#if defined(__GNUC__) && !defined(__clang__)
+        __attribute__((optimize("no-tree-vectorize", "no-tree-slp-vectorize")))
+#endif
+        void vu0Out(Vu1 &v, R5900Context *ctx)
+        {
+            if (v.qDelay)
+            {
+                v.q = v.pendingQ;
+                v.qDelay = 0;
+            }
+            std::memcpy(ctx->vu0_acc.f, v.acc.f, 16);
+            for (int r = 1; r < 16; ++r)
+                ctx->vi[r] = v.vi[r];
+            ctx->vu0_q = v.q;
+            ctx->vu0_i = v.i;
+            ctx->vu0_p = v.p;
+            ctx->vu0_r = v.r & 0x7FFFFFu;
+            ctx->vu0_status = v.status;
+            ctx->vu0_mac = v.mac;
+            ctx->vu0_clip_flags = v.clip;
+        }
+
+        // A VU0 program on the EE's registers in place (its function's Vu0View), nothing copied: the entry's function
+        // found before (runVu0Body), while VU0's code is the same. Where the program leaves its function (a computed
+        // jump, the interpreter), the rest runs on the unit, its registers copied. False: not run (the copying path).
+#if defined(__GNUC__) && !defined(__clang__)
+        __attribute__((optimize("no-tree-vectorize", "no-tree-slp-vectorize")))
+#endif
+        bool vu0InPlace(R5900Context *ctx, uint32_t pcBytes)
+        {
+            Vu1 &v = g_vu0;
+            const uint32_t pc = pcBytes & 0xFF8u;
+            const Vu0Entry &e = g_vu0Entries[pc >> 3];
+            if (e.code != g_vu0Code || !e.direct)
+                return false;
+            static const bool profiling = prof::on();
+            std::optional<prof::Scope> timed;
+            if (profiling)
+                timed.emplace(prof::Vu0);
+            g_programStart = pcBytes;
+            ++v.programs;
+            selectUnit(v);
+            vu::Vu0View w{reinterpret_cast<vu::Vec *>(ctx->vu0_vf), ctx->vi, *reinterpret_cast<vu::Vec *>(&ctx->vu0_acc),
+                          ctx->vu0_q, ctx->vu0_i, v.data};
+            w.status = ctx->vu0_status;
+            w.mac = ctx->vu0_mac;
+            w.clip = ctx->vu0_clip_flags;
+            for (int k = 0; k < 4; ++k)
+                w.macHistory[k] = v.macHistory[k];
+            w.macAt = v.macAt;
+            w.tpc = v.tpc;
+            const uint32_t r = e.direct(w, pc);
+            ctx->vu0_status = w.status;
+            ctx->vu0_mac = w.mac;
+            ctx->vu0_clip_flags = w.clip;
+            for (int k = 0; k < 4; ++k) // (one at a time: the program stored them one at a time, an 8-byte load would stall)
+                v.macHistory[k] = w.macHistory[k];
+            v.macAt = w.macAt;
+            v.tpc = w.tpc;
+            v.pairs += w.pairs;
+            const int qDelay = w.qDelay;
+            const float pendingQ = w.pendingQ;
+            if (r == vu::kEnd)
+            {
+                ++g_compiled.ended;
+                if (qDelay)
+                    ctx->vu0_q = pendingQ;
+                return true;
+            }
+            ++g_vu0Left;
+            Vu1 *unit = g_cur;
+            Vif *in = g_cv;
+            g_cur = &v;
+            g_cv = &g_vif0;
+            vu0In(v, ctx, qDelay, pendingQ);
+            vu0GoOn(v, r);
+            vu0Out(v, ctx);
+            g_cur = unit;
+            g_cv = in;
+            return true;
+        }
+
+        // SHINO_VU0_CHECK=1: each VU0 program run in place and then copied, from the same state, what they leave
+        // compared (the copied run's kept).
+        struct Vu0Check
+        {
+            uint64_t checked = 0, differed = 0;
+        } g_vu0Check;
+        void vu0Copied(Runtime *rt, R5900Context *ctx, uint32_t pcBytes);
+        void vu0Checked(Runtime *rt, R5900Context *ctx, uint32_t pcBytes)
+        {
+            Vu1 &v = g_vu0;
+            static R5900Context before, inPlace;
+            static uint8_t beforeData[4096], inPlaceData[4096];
+            static Vu1 beforeUnit, inPlaceUnit; // (the history, TPC, the counts)
+            before = *ctx;
+            std::memcpy(beforeData, v.data, 4096);
+            beforeUnit.macHistory = v.macHistory;
+            beforeUnit.macAt = v.macAt;
+            beforeUnit.tpc = v.tpc;
+            if (!vu0InPlace(ctx, pcBytes))
+            {
+                vu0Copied(rt, ctx, pcBytes);
+                return;
+            }
+            inPlace = *ctx;
+            std::memcpy(inPlaceData, v.data, 4096);
+            inPlaceUnit.macHistory = v.macHistory;
+            inPlaceUnit.macAt = v.macAt;
+            inPlaceUnit.tpc = v.tpc;
+            *ctx = before;
+            std::memcpy(v.data, beforeData, 4096);
+            v.macHistory = beforeUnit.macHistory;
+            v.macAt = beforeUnit.macAt;
+            v.tpc = beforeUnit.tpc;
+            --v.programs;
+            vu0Copied(rt, ctx, pcBytes);
+            ++g_vu0Check.checked;
+            std::string diff;
+            auto check = [&](const char *name, const void *x, const void *y, size_t n) {
+                if (std::memcmp(x, y, n) != 0)
+                    diff += std::string(" ") + name;
+            };
+            check("vf", inPlace.vu0_vf, ctx->vu0_vf, sizeof(ctx->vu0_vf));
+            check("acc", &inPlace.vu0_acc, &ctx->vu0_acc, sizeof(ctx->vu0_acc));
+            check("vi", inPlace.vi, ctx->vi, sizeof(ctx->vi));
+            check("q", &inPlace.vu0_q, &ctx->vu0_q, 4);
+            check("i", &inPlace.vu0_i, &ctx->vu0_i, 4);
+            check("p", &inPlace.vu0_p, &ctx->vu0_p, 4);
+            check("r", &inPlace.vu0_r, &ctx->vu0_r, 4);
+            check("status", &inPlace.vu0_status, &ctx->vu0_status, 4);
+            check("mac", &inPlace.vu0_mac, &ctx->vu0_mac, 4);
+            check("clip", &inPlace.vu0_clip_flags, &ctx->vu0_clip_flags, 4);
+            check("mem", inPlaceData, v.data, 4096);
+            check("tpc", &inPlaceUnit.tpc, &v.tpc, 4);
+            for (uint32_t k = 0; k < 4; ++k)
+                if (inPlaceUnit.macHistory[(inPlaceUnit.macAt + k) & 3u] != v.macHistory[(v.macAt + k) & 3u])
+                {
+                    diff += " macHistory";
+                    break;
+                }
+            if (!diff.empty() && g_vu0Check.differed++ < 40)
+                std::printf("[shino:vu0] program %03x in place differs:%s\n", pcBytes, diff.c_str());
+        }
+
+        // The copying path: the registers into the unit, the program, back
+        void vu0Copied(Runtime *rt, R5900Context *ctx, uint32_t pcBytes)
+        {
+            (void)rt;
+            Vu1 &v = g_vu0;
+            vu0In(v, ctx, 0, 0.0f);
+            Vu1 *unit = g_cur;
+            Vif *in = g_cv;
+            g_cur = &v;
+            g_cv = &g_vif0;
+            static long traceLeft = std::getenv("SHINO_TRACE_VU0") ? std::atol(std::getenv("SHINO_TRACE_VU0")) : 0;
+            const bool trace = traceLeft > 0;
+            if (trace)
+            {
+                --traceLeft;
+                std::printf("[shino:vu0] program %03x (ra %x) vi1-6 %x %x %x %x %x %x\n", pcBytes, ctx->r[31].uw[0], v.vi[1],
+                            v.vi[2], v.vi[3], v.vi[4], v.vi[5], v.vi[6]);
+                std::printf("  nonzero qw:");
+                for (uint32_t q = 0; q < 256; ++q)
+                {
+                    const uint32_t *m = reinterpret_cast<const uint32_t *>(v.data + 16 * q);
+                    if (m[0] | m[1] | m[2] | m[3])
+                        std::printf(" %02x", q);
+                }
+                std::printf("\n");
+            }
+            if (!trace && vu0Direct())
+                runVu0Compiled(pcBytes);
+            else
+                runProgram(pcBytes);
+            if (trace)
+                for (int r = 1; r < 12; ++r)
+                    std::printf("  vf%-2d %g %g %g %g\n", r, v.vf[r].f[0], v.vf[r].f[1], v.vf[r].f[2], v.vf[r].f[3]);
+            g_cur = unit;
+            g_cv = in;
+            vu0Out(v, ctx);
+        }
+    }
+
     void vu0::run(Runtime *rt, R5900Context *ctx, uint32_t pcBytes)
     {
         Vu1 &v = g_vu0;
@@ -1735,62 +1952,16 @@ namespace shino
         v.pcMask = 0xFF8u;
         v.vu0 = true;
         static_assert(sizeof(ctx->vu0_vf[0]) == sizeof(vu::Vec) && sizeof(ctx->vu0_vf) == 32 * sizeof(vu::Vec));
+        static_assert(sizeof(ctx->vu0_acc) == sizeof(vu::Vec));
         v.vf = reinterpret_cast<vu::Vec *>(ctx->vu0_vf); // used in place: 10k programs a frame, of about 7 pairs
-        std::memcpy(v.acc.f, ctx->vu0_acc.f, 16);
-        for (int r = 0; r < 16; ++r)
-            v.vi[r] = static_cast<uint16_t>(ctx->vi[r]);
-        v.q = ctx->vu0_q;
-        v.i = ctx->vu0_i;
-        v.p = ctx->vu0_p;
-        v.r = ctx->vu0_r | 0x3F800000u;
-        v.status = ctx->vu0_status;
-        v.mac = static_cast<uint16_t>(ctx->vu0_mac);
-        v.clip = ctx->vu0_clip_flags;
-        v.qDelay = 0;
-        Vu1 *unit = g_cur;
-        Vif *in = g_cv;
-        g_cur = &v;
-        g_cv = &g_vif0;
-        static long traceLeft = std::getenv("SHINO_TRACE_VU0") ? std::atol(std::getenv("SHINO_TRACE_VU0")) : 0;
-        const bool trace = traceLeft > 0;
-        if (trace)
-        {
-            --traceLeft;
-            std::printf("[shino:vu0] program %03x (ra %x) vi1-6 %x %x %x %x %x %x\n", pcBytes, ctx->r[31].uw[0], v.vi[1], v.vi[2],
-                        v.vi[3], v.vi[4], v.vi[5], v.vi[6]);
-            std::printf("  nonzero qw:");
-            for (uint32_t q = 0; q < 256; ++q)
-            {
-                const uint32_t *m = reinterpret_cast<const uint32_t *>(v.data + 16 * q);
-                if (m[0] | m[1] | m[2] | m[3])
-                    std::printf(" %02x", q);
-            }
-            std::printf("\n");
-        }
-        if (!trace && vu0Direct())
-            runVu0Compiled(pcBytes);
-        else
-            runProgram(pcBytes);
-        if (trace)
-            for (int r = 1; r < 12; ++r)
-                std::printf("  vf%-2d %g %g %g %g\n", r, v.vf[r].f[0], v.vf[r].f[1], v.vf[r].f[2], v.vf[r].f[3]);
-        g_cur = unit;
-        g_cv = in;
-        if (v.qDelay)
-        {
-            v.q = v.pendingQ;
-            v.qDelay = 0;
-        }
-        std::memcpy(ctx->vu0_acc.f, v.acc.f, 16);
-        for (int r = 1; r < 16; ++r)
-            ctx->vi[r] = v.vi[r];
-        ctx->vu0_q = v.q;
-        ctx->vu0_i = v.i;
-        ctx->vu0_p = v.p;
-        ctx->vu0_r = v.r & 0x7FFFFFu;
-        ctx->vu0_status = v.status;
-        ctx->vu0_mac = v.mac;
-        ctx->vu0_clip_flags = v.clip;
+        // SHINO_VU0_COPY=1: every program on the unit, its registers copied (the path before)
+        static const int mode = !vu0Direct() || std::getenv("SHINO_TRACE_VU0") || std::getenv("SHINO_VU0_COPY") ? 0
+                                : std::getenv("SHINO_VU0_CHECK")                                                 ? 2
+                                                                                                                 : 1;
+        if (mode == 2)
+            vu0Checked(rt, ctx, pcBytes);
+        else if (mode == 0 || !vu0InPlace(ctx, pcBytes))
+            vu0Copied(rt, ctx, pcBytes);
     }
 
     uint8_t *vu0::codeMemory() { return reinterpret_cast<uint8_t *>(g_vu0.micro); }
@@ -1807,8 +1978,13 @@ namespace shino
                 std::printf(" %02x:%llu", cmd, (unsigned long long)g_vif.counts[cmd]);
         std::printf("\n[shino:vu1] programs=%llu pairs=%llu kicks=%llu refused=%llu\n", (unsigned long long)g_vu.programs,
                     (unsigned long long)g_vu.pairs, (unsigned long long)g_vu.kicks, (unsigned long long)g_vu.refused);
-        std::printf("[shino:vu0] programs=%llu pairs=%llu refused=%llu\n", (unsigned long long)g_vu0.programs,
-                    (unsigned long long)g_vu0.pairs, (unsigned long long)g_vu0.refused);
+        std::printf("[shino:vu0] programs=%llu pairs=%llu refused=%llu; left their function in place %llu",
+                    (unsigned long long)g_vu0.programs, (unsigned long long)g_vu0.pairs, (unsigned long long)g_vu0.refused,
+                    (unsigned long long)g_vu0Left);
+        if (g_vu0Check.checked)
+            std::printf("; checked against the copies %llu, %llu differed", (unsigned long long)g_vu0Check.checked,
+                        (unsigned long long)g_vu0Check.differed);
+        std::printf("\n");
         std::printf("[shino:vu1] compiled: %u images; programs %llu, handed to the interpreter %llu times, no image %llu; "
                     "pairs interpreted %llu of %llu",
                     vu::kImageCount, (unsigned long long)g_compiled.ended, (unsigned long long)g_compiled.handed,

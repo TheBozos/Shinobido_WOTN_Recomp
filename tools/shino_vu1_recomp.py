@@ -210,6 +210,9 @@ class Pair:
         if op in (0x10, 0x11, 0x12, 0x13):
             self.imm = lo & 0xFFFFFF
             return {0x10: 'FCEQ', 0x11: 'FCSET', 0x12: 'FCAND', 0x13: 'FCOR'}[op]
+        if op in (0x14, 0x15, 0x16, 0x17):
+            self.imm = ((lo >> 10) & 0x800) | (lo & 0x7FF)
+            return {0x14: 'FSEQ', 0x15: 'FSSET', 0x16: 'FSAND', 0x17: 'FSOR'}[op]
         return {0x18: 'FMEQ', 0x1A: 'FMAND', 0x1B: 'FMOR', 0x1C: 'FCGET', 0x20: 'B', 0x21: 'BAL', 0x24: 'JR',
                 0x25: 'JALR', 0x28: 'IBEQ', 0x29: 'IBNE', 0x2C: 'IBLTZ', 0x2D: 'IBGTZ', 0x2E: 'IBLEZ',
                 0x2F: 'IBGEZ'}.get(op, 'SLOW')
@@ -458,6 +461,10 @@ def emit_pair(img, node, out):
         'FCAND': f'i1 = (v.clip & {x.imm}u) != 0;',
         'FCOR': f'i1 = ((v.clip | {x.imm}u) & 0xFFFFFFu) == 0xFFFFFFu;',
         'FCGET': set_vi(t_, 'v.clip & 0xFFFu'),
+        'FSEQ': set_vi(t_, f'(v.status & 0xFFFu) == {x.imm}u'),
+        'FSSET': f'v.status = (v.status & 0x3Fu) | {x.imm & 0xFC0}u;',
+        'FSAND': set_vi(t_, f'v.status & {x.imm}u'),
+        'FSOR': set_vi(t_, f'v.status | {x.imm}u'),
         'XGKICK': f'kick({I(s_)}, 0x{x.pc:04x}u);',
         'SLOW': f'SHINO_STORE; lowerSlow(0x{x.lo:08x}u, 0x{x.pc:04x}u); SHINO_LOAD;',
         'B': 'take = true;',
@@ -528,7 +535,7 @@ def registers_code(body):
 
     def src(r):
         return 'v.acc.f' if r == 'fa' else f'v.vf[{r[1:]}].f'
-    load = [f'{r} = _mm_loadu_ps({src(r)});' for r in vf] + [f'i{r} = v.vi[{r}];' for r in vi]
+    load = [f'{r} = _mm_loadu_ps({src(r)});' for r in vf] + [f'i{r} = static_cast<uint16_t>(v.vi[{r}]);' for r in vi]
     load += ['qd = v.qDelay; qv = v.q; qp = v.pendingQ; iv = v.i;']
 
     def store(only):
@@ -554,7 +561,10 @@ def emit_image(img, entry=None):
         w(f'// From the packet at 0x{img.address:x}: pairs 0x{img.first:03x} to 0x{img.last:03x}.')
     else:
         w(f'// The packet at 0x{img.address:x}\'s program at pair 0x{entry:03x}.')
-    w(f'uint32_t {name}(Unit &v, uint32_t pc)')
+    if entry is None:
+        w(f'uint32_t {name}(Unit &v, uint32_t pc)')
+    else:
+        w(f'template <class U> static uint32_t {name}_on(U &v, uint32_t pc)')
     w('{')
     w('    uint32_t guard = 0, n = 0, ret = 0; // n: the pairs run (v.pairs, on the way out)')
     w('@DECL')
@@ -649,7 +659,18 @@ def emit_image(img, entry=None):
             line = re.sub(r'\breturn ([^;]+);', r'RET(\1);', line)
         line = line.replace('SHINO_STORE_OUT;', store_out).replace('SHINO_LOAD;', load).replace('SHINO_STORE;', store)
         final.append(line)
+    if entry is not None:
+        final.append(f'uint32_t {name}(Unit &v, uint32_t pc) {{ return {name}_on(v, pc); }}')
+        if direct_ok(final):
+            final.append(f'uint32_t {name}_direct(Vu0View &v, uint32_t pc) {{ return {name}_on(v, pc); }}')
     return final
+
+
+def direct_ok(lines):
+    """Whether a program's function can run on the EE's registers in place: nothing of the interpreter's (which works on
+    the unit) in it."""
+    text = '\n'.join(lines)
+    return not any(k in text for k in ('upperSlow', 'lowerSlow', 'commitSlow', 'kick(', 'top()', 'stopPairs'))
 
 
 # VU0's programs: every VCALLMS in the executable (tools/shino_vcallms.py; runtime/shino_render.cpp registers them), in
@@ -710,12 +731,16 @@ def main():
     for img in imgs:
         table.append(f'extern const uint32_t shino_vu1_code_{img.id}[];')
         table.append(f'uint32_t shino_vu1_image_{img.id}(Unit &v, uint32_t pc);')
-    entries = [(img, e) for img in imgs for e in vu0_entries(img)]
-    for img, e in entries:
+    entries = [(img, e, direct_ok(emit_image(Image(img.id, img.address, img.first, img.code), e)))
+               for img in imgs for e in vu0_entries(img)]
+    for img, e, direct in entries:
         table.append(f'uint32_t shino_vu1_image_{img.id}_at_{e:03x}(Unit &v, uint32_t pc);')
+        if direct:
+            table.append(f'uint32_t shino_vu1_image_{img.id}_at_{e:03x}_direct(Vu0View &v, uint32_t pc);')
     table.append('const Entry kEntries[] = {')
-    for img, e in entries:
-        table.append(f'    {{{img.id}u, 0x{e:03x}u, shino_vu1_image_{img.id}_at_{e:03x}}},')
+    for img, e, direct in entries:
+        d = f'shino_vu1_image_{img.id}_at_{e:03x}_direct' if direct else 'nullptr'
+        table.append(f'    {{{img.id}u, 0x{e:03x}u, shino_vu1_image_{img.id}_at_{e:03x}, {d}}},')
     table.append('};')
     table.append(f'const uint32_t kEntryCount = {len(entries)};')
     table.append('const Image kImages[] = {')

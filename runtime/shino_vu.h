@@ -48,6 +48,25 @@ namespace shino::vu
         const uint8_t *stopPairs = nullptr;
     };
 
+    // A VU0 program's registers where the EE keeps them (its context's COP2 state: vf, vi as words, ACC, Q, I): what a
+    // VU0 program's function runs on directly (runtime/shino_vu1.cpp, vu0::run). The flags each pair may set (MAC,
+    // STATUS, the MAC history) are the view's own, copied in and out around the call: one pointer to them, not two.
+    struct Vu0View
+    {
+        Vec *vf;
+        uint32_t *vi;
+        Vec &acc;
+        float &q, &i;
+        uint8_t *data;
+        float pendingQ = 0;
+        int qDelay = 0;
+        uint32_t status = 0, mac = 0, clip = 0;
+        std::array<uint16_t, 4> macHistory{};
+        uint32_t macAt = 0, tpc = 0;
+        uint64_t pairs = 0;
+        static constexpr uint32_t qwMask = 0xFFu;
+    };
+
     constexpr float kFloatMax = 3.40282347e38f;
     SHINO_VU_INLINE float clampF(float v)
     {
@@ -157,8 +176,9 @@ namespace shino::vu
         }
         return clamped(r);
     }
-    // The MAC flags (and STATUS's two bits from them) of a result written to dest's lanes.
-    SHINO_VU_INLINE void setFlags(Unit &v, uint32_t dest, __m128 r)
+    // The MAC flags (and STATUS's two bits from them) of a result written to dest's lanes. (U: a Unit, or the EE
+    // context's VU0 registers in place, Vu0View, for a VU0 program's function.)
+    template <class U> SHINO_VU_INLINE void setFlags(U &v, uint32_t dest, __m128 r)
     {
         const uint32_t on = static_cast<uint32_t>(_mm_movemask_ps(destMask(dest)));
         const uint32_t zero = static_cast<uint32_t>(_mm_movemask_ps(_mm_cmpeq_ps(r, _mm_setzero_ps()))) & on;
@@ -352,11 +372,11 @@ namespace shino::vu
             v.q = v.pendingQ;
     }
     // At each pair's end: its MAC flags into the history FMAND / FMEQ / FMOR read 4 pairs later.
-    SHINO_VU_INLINE void macPush(Unit &v) { v.macHistory[v.macAt++ & 3u] = v.mac; }
+    template <class U> SHINO_VU_INLINE void macPush(U &v) { v.macHistory[v.macAt++ & 3u] = static_cast<uint16_t>(v.mac); }
 
     // The data memory for the compiled programs: the unit's (VU1's own 1024 quadwords, or VU0's 256, the runtime's).
-    SHINO_VU_INLINE float *mem1(Unit &v, uint32_t qw) { return reinterpret_cast<float *>(v.data + 16 * (qw & v.qwMask)); }
-    SHINO_VU_INLINE __m128 load1(Unit &v, uint32_t qw) { return _mm_load_ps(mem1(v, qw)); }
+    template <class U> SHINO_VU_INLINE float *mem1(U &v, uint32_t qw) { return reinterpret_cast<float *>(v.data + 16 * (qw & v.qwMask)); }
+    template <class U> SHINO_VU_INLINE __m128 load1(U &v, uint32_t qw) { return _mm_load_ps(mem1(v, qw)); }
     SHINO_VU_INLINE void store1(Unit &v, uint32_t qw, uint32_t r, uint32_t dest)
     {
         float *m = mem1(v, qw);
@@ -382,18 +402,18 @@ namespace shino::vu
                 std::memcpy(mem1(v, qw) + f, &x, 4);
     }
     // The same with the registers' values (the compiled programs' locals)
-    SHINO_VU_INLINE void store1V(Unit &v, uint32_t qw, __m128 value, uint32_t dest)
+    template <class U> SHINO_VU_INLINE void store1V(U &v, uint32_t qw, __m128 value, uint32_t dest)
     {
         float *m = mem1(v, qw);
         _mm_store_ps(m, blend(dest, value, _mm_load_ps(m)));
     }
-    SHINO_VU_INLINE uint32_t word1(Unit &v, uint32_t qw, int field)
+    template <class U> SHINO_VU_INLINE uint32_t word1(U &v, uint32_t qw, int field)
     {
         uint32_t x;
         std::memcpy(&x, mem1(v, qw) + field, 4);
         return x;
     }
-    SHINO_VU_INLINE void setWord1(Unit &v, uint32_t qw, int field, uint32_t x) { std::memcpy(mem1(v, qw) + field, &x, 4); }
+    template <class U> SHINO_VU_INLINE void setWord1(U &v, uint32_t qw, int field, uint32_t x) { std::memcpy(mem1(v, qw) + field, &x, 4); }
     SHINO_VU_INLINE __m128 mr32V(__m128 s) { return _mm_shuffle_ps(s, s, _MM_SHUFFLE(0, 3, 2, 1)); }
     SHINO_VU_INLINE __m128 mfirV(uint32_t vi) { return _mm_set1_ps(asF(static_cast<uint32_t>(static_cast<int32_t>(s16(vi))))); }
     // vf0, the constant (0, 0, 0, 1)
@@ -432,10 +452,12 @@ namespace shino::vu
     extern const uint32_t kImageCount;
     // VU0's programs, each its own function (the image's code reachable from its VCALLMS entry): only the registers
     // it names loaded and stored, where the image's function moves all of those its 171 pairs name.
+    using DirectFn = uint32_t (*)(Vu0View &v, uint32_t pc);
     struct Entry
     {
         uint32_t image, pair;
         ImageFn run;
+        DirectFn direct; // the same on the EE's registers in place (null: the program needs the interpreter's functions)
     };
     extern const Entry kEntries[];
     extern const uint32_t kEntryCount;

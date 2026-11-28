@@ -842,6 +842,20 @@ from 54.5-56.5 to 62.3-64.1 (this machine's runs vary by 10%). What is left of V
 copies of vi, ACC and the rest in and out, spread) and the engine's call (2.4%); a program's function on the EE
 context's registers in place would take most of it.
 
+**On the EE's registers in place.** Each program's function is now a template, written twice: on the unit, and on
+`vu::Vu0View`, the EE context's VU0 registers where they are (vf, vi as words, ACC, Q, I), with the flags a pair may set
+(MAC, STATUS, the MAC history) and TPC the view's own, copied once around the call. `vu0::run` runs the entry's
+function found before that way, nothing else copied (`vu0InPlace`); the first call of an entry, after VU0's code
+changed, and `SHINO_TRACE_VU0` take the copying path, and so does the rest of a program that leaves its function (a
+computed jump, the interpreter: 106,376 of 93.9M in r94), its registers copied from where the function left them.
+FSEQ, FSSET, FSAND and FSOR are compiled now (STATUS read and set as the interpreter does), so every one of the 52 VU0
+programs' functions has the form in place. `SHINO_VU0_COPY=1` copies as before; `SHINO_VU0_CHECK=1` runs each program in
+place and then copied, from the same state, and compares what they leave (the EE context's VU0 registers, the data
+memory, TPC, the MAC history): r94 93.9M programs and the final fight 2.8M, none different. Sampled back to back, twice
+(r94's stretch): VU0's part from 2,051 and 2,059 samples copied to 1,721 and 1,593 in place, the stretch from 14,084 and
+13,915 to 13,424 and 12,854. What is left: the call itself (the engine's dispatch, `vu0InPlace`'s lookup of the entry,
+a cache miss most calls) and the programs' own work.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
