@@ -1501,8 +1501,8 @@ namespace shino
             if (t && gs::flips() == static_cast<uint64_t>(std::atoll(t)))
             {
                 // (the setup's variant in 1023.y; held: a native batch's variant run for its memory, the kick dropped)
-                std::printf("[shino:vu1] kick at %03x from program %x (pc %x), variant %u%s\n", address & 0x3FFu, g_programStart, pc,
-                            vu::memWord(v, 1023, 1) & 0xFFFFu, g_noKick ? ", held" : "");
+                std::printf("[shino:vu1] kick at %03x from program %x (pc %x, its flip's program %d), variant %u%s\n", address & 0x3FFu,
+                            g_programStart, pc, g_inFlip, vu::memWord(v, 1023, 1) & 0xFFFFu, g_noKick ? ", held" : "");
                 for (uint32_t q = 0; q < 20; ++q)
                 {
                     const uint32_t *m = &vu::memWord(v, address + q, 0);

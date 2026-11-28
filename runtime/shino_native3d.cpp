@@ -56,6 +56,9 @@ namespace shino::native3d
             {0x5e7cd0u, 1134u, 0x79cu, true},              // = 1113
             // Set 0x599510 (the characters' code, its own variant table): 657 is 644 and the strip again, environment-mapped
             {0x599510u, 657u, 0x74du, false, false, false, true},
+            // ... and 1149 is the characters' 1113 (the clipper) with the same second pass (its tail 0x3a78 makes the
+            // first strip from the clipper's output, then the subroutine at 0x3bb8)
+            {0x599510u, 1149u, 0x74du, true, false, false, true},
             // Set 0x59d290 (MSCAL 0x2f88): 520 is 657's two passes (the same subroutine, 0x30d8) of a strip made without
             // the divide by w
             {0x59d290u, 520u, 0x5f1u, false, false, false, true, true},
@@ -1032,6 +1035,31 @@ namespace shino::native3d
         static std::vector<bozo::render::Vertex> triangles;
         triangles.clear();
         triangles.reserve(count * 3);
+        // A two-pass variant's second strip (657, 1149, 520: the subroutine at 0x3bb8 / 0x30d8): each vertex's again with
+        // the second pass's UVs and colour (the environment map from its normal), its triangles made (and cut) with the
+        // first strip's. Q as the first strip's: 1 / w for a clipper's, kz / (w kz) the characters', 1 without the divide.
+        static std::vector<bozo::render::Vertex> corner2, second;
+        second.clear();
+        const bool twoStrips = kind.twoPass && submit;
+        if (twoStrips)
+        {
+            corner2.assign(corner.begin(), corner.end());
+            const float kz = lane(v, 1014, 2);
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                const uint32_t q = base + 4u * k;
+                const float px = lane(v, q, 0), py = lane(v, q, 1), pz = lane(v, q, 2);
+                float wk = row[3][3] * kz;
+                wk = wk + (row[0][3] * kz) * px;
+                wk = wk + (row[1][3] * kz) * py;
+                wk = wk + (row[2][3] * kz) * pz;
+                const float Q = kind.ortho ? 1.0f : kind.clipper ? 1.0f / clip[k][3] : kz / wk;
+                const SecondPass sp = secondPass(v, q, Q);
+                corner2[k].u = sp.s / Q;
+                corner2[k].v = sp.t / Q;
+                corner2[k].rgba = sp.rgba;
+            }
+        }
         for (uint32_t k = 2; k < count && !allOutside; k += kind.list ? 3u : 1u)
         {
             if (adc[k])
@@ -1056,6 +1084,9 @@ namespace shino::native3d
                 triangles.push_back(corner[k - 2]);
                 triangles.push_back(corner[k - 1]);
                 triangles.push_back(corner[k]);
+                if (twoStrips)
+                    for (uint32_t j = k - 2; j <= k; ++j)
+                        second.push_back(corner2[j]);
                 continue;
             }
             ++g_stats.clipped;
@@ -1063,8 +1094,11 @@ namespace shino::native3d
             {
                 bozo::render::Vertex v;
                 float w;
+                bozo::render::Vertex v2; // the second strip's (two-pass)
             };
-            Corner poly[9] = {{corner[k - 2], clip[k - 2][3]}, {corner[k - 1], clip[k - 1][3]}, {corner[k], clip[k][3]}};
+            Corner poly[9] = {{corner[k - 2], clip[k - 2][3], twoStrips ? corner2[k - 2] : corner[k - 2]},
+                              {corner[k - 1], clip[k - 1][3], twoStrips ? corner2[k - 1] : corner[k - 1]},
+                              {corner[k], clip[k][3], twoStrips ? corner2[k] : corner[k]}};
             uint32_t n = 3;
             // inside: near, z >= -|w| (w >= 1); far, z <= |w| (w <= 2500), z = depth0 + depth1 w
             auto distance = [&](float w, int plane) {
@@ -1086,21 +1120,27 @@ namespace shino::native3d
                         const float t = da / (da - db);
                         Corner c;
                         auto mix = [t](float x, float y) { return x + (y - x) * t; };
+                        auto mixVertex = [&](const bozo::render::Vertex &p, const bozo::render::Vertex &r) {
+                            bozo::render::Vertex o;
+                            o.x = mix(p.x, r.x);
+                            o.y = mix(p.y, r.y);
+                            o.z = mix(p.z, r.z);
+                            o.u = mix(p.u, r.u);
+                            o.v = mix(p.v, r.v);
+                            o.fog = mix(p.fog, r.fog);
+                            o.q = 1.0f;
+                            uint32_t rgba = 0;
+                            for (int ch = 0; ch < 4; ++ch)
+                            {
+                                const float ca = float((p.rgba >> (8 * ch)) & 0xFFu), cb = float((r.rgba >> (8 * ch)) & 0xFFu);
+                                rgba |= (static_cast<uint32_t>(mix(ca, cb) + 0.5f) & 0xFFu) << (8 * ch);
+                            }
+                            o.rgba = rgba;
+                            return o;
+                        };
                         c.w = mix(a.w, b.w);
-                        c.v.x = mix(a.v.x, b.v.x);
-                        c.v.y = mix(a.v.y, b.v.y);
-                        c.v.z = mix(a.v.z, b.v.z);
-                        c.v.u = mix(a.v.u, b.v.u);
-                        c.v.v = mix(a.v.v, b.v.v);
-                        c.v.fog = mix(a.v.fog, b.v.fog);
-                        c.v.q = 1.0f;
-                        uint32_t rgba = 0;
-                        for (int ch = 0; ch < 4; ++ch)
-                        {
-                            const float ca = float((a.v.rgba >> (8 * ch)) & 0xFFu), cb = float((b.v.rgba >> (8 * ch)) & 0xFFu);
-                            rgba |= (static_cast<uint32_t>(mix(ca, cb) + 0.5f) & 0xFFu) << (8 * ch);
-                        }
-                        c.v.rgba = rgba;
+                        c.v = mixVertex(a.v, b.v);
+                        c.v2 = mixVertex(a.v2, b.v2);
                         out[m++] = c;
                     }
                 }
@@ -1112,6 +1152,12 @@ namespace shino::native3d
                 triangles.push_back(poly[0].v);
                 triangles.push_back(poly[i].v);
                 triangles.push_back(poly[i + 1].v);
+                if (twoStrips)
+                {
+                    second.push_back(poly[0].v2);
+                    second.push_back(poly[i].v2);
+                    second.push_back(poly[i + 1].v2);
+                }
             }
         }
         g_stats.triangles += triangles.size() / 3;
@@ -1217,31 +1263,9 @@ namespace shino::native3d
         };
         if (kind.twoPass)
         {
-            // Set 0x599510's 657 (its subroutine at 0x3bb8): the register packet at 959 (FOGCOL, TEX0_1), the strip; the one
-            // at 956 (FOGCOL, TEX0_2), the strip again with the second pass's UVs and colours (its own tag at 962).
-            static std::vector<bozo::render::Vertex> second;
-            second.clear();
-            static std::vector<bozo::render::Vertex> corner2;
-            corner2.assign(corner.begin(), corner.end());
-            const float kz = lane(v, 1014, 2);
-            for (uint32_t k = 0; k < count; ++k)
-            {
-                const uint32_t q = base + 4u * k;
-                const float px = lane(v, q, 0), py = lane(v, q, 1), pz = lane(v, q, 2);
-                float wk = row[3][3] * kz;
-                wk = wk + (row[0][3] * kz) * px;
-                wk = wk + (row[1][3] * kz) * py;
-                wk = wk + (row[2][3] * kz) * pz;
-                const float Q = kind.ortho ? 1.0f : kz / wk; // (520's first strip: Q 1)
-                const SecondPass sp = secondPass(v, q, Q);
-                corner2[k].u = sp.s / Q;
-                corner2[k].v = sp.t / Q;
-                corner2[k].rgba = sp.rgba;
-            }
-            for (uint32_t k = 2; k < count; ++k)
-                if (!adc[k])
-                    for (uint32_t j = k - 2; j <= k; ++j)
-                        second.push_back(corner2[j]);
+            // Set 0x599510's 657 and 1149 (its subroutine at 0x3bb8), 0x59d290's 520: the register packet at 959 (FOGCOL,
+            // TEX0_1), the strip; the one at 956 (FOGCOL, TEX0_2), the strip again with the second pass's UVs and colours
+            // (its own tag at 962), made with the first above.
             gs::path1(v.data, 959);
             if (!triangles.empty())
                 gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()));
@@ -1289,7 +1313,9 @@ namespace shino::native3d
             }
         }
         const Last &l = g_last;
-        if (!kKinds[g_kind].clipper)
+        // (0x599510's 1149 keeps its first pass in its own layout, lane 2 and the ADC word its own: its packets compared
+        // above; natively the VU's variant still runs and writes it)
+        if (!kKinds[g_kind].clipper || kKinds[g_kind].twoPass)
         {
             ++g_stats.compared;
             return;

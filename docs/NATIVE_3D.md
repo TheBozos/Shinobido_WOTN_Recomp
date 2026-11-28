@@ -471,9 +471,18 @@ Verify: every packet field identical, 12,933 batches through the boot and the Ga
 Hideout's menus (191 declined to 290's clipper); captures alike (0.009% of the pixels differ, at glyph edges); the 3D
 scenes byte for byte as before. After it the survey finds nothing drawn from packets in the menus.
 
-**Left:** in the final fight, a few strips a second from set `0x599510`'s batches whose setup chose its clipped variant
-(1149 in 1023.y), with the two-pass environment map (kicks at `0x3bb8`-`0x3d28`, the subroutine 657 uses). The only
-other packet draws seen: the clear already built when a save state is loaded (one frame).
+**And the final fight's.** The few strips a second still drawn from packets in the final fight were set `0x599510`'s
+batches on its clipped variant **1149**: the characters' 1113 (the clipper, already native) whose tail (`0x3a78`) makes
+the first strip from the clipper's output and goes on into the subroutine 657 uses (`0x3bb8`): the second strip with
+the environment map from the normals. Natively (a clipped two-pass kind): the second strip's corners made with the
+first's (Q 1 / w, as a clipper's first strip carries it) and cut at the near and far planes with them, their UVs and
+colours interpolated as the first's; 657 and 520 (nothing cut) unchanged. Verify: the fight into the ending, 749,771
+fast-path batches, every field of both strips identical but fog on 43 vertices, all of them with ADC set (not drawn;
+1149's tail adds its ADC term to w before `ftoi4`); its first pass's memory is its own layout (lane 2, the ADC word),
+so the clip-buffer compare leaves it out (the VU's variant still runs and writes it). The strips are slivers the
+clipper cut at the screen's left edge: the pictures with them native and on the VU identical. After it the survey finds
+nothing drawn from packets in the fight, the ending or the credits but the clear already built when a save state is
+loaded.
 
 
 ## Widescreen (2026-11-27)
