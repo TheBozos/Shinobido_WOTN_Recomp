@@ -1250,9 +1250,110 @@ namespace shino::gs
         }
     }
 
+    namespace
+    {
+        // The screen clear under way: its sprites (x0, y0, x1, y1 in the context's pixels, colour, Z), and how many
+        // clears and sprites were drawn so.
+        struct ClearSprite
+        {
+            float x0, y0, x1, y1;
+            uint32_t rgba, z;
+        };
+        struct Clear
+        {
+            bool active = false;
+            std::vector<ClearSprite> sprites;
+            float pending[2] = {};
+            uint32_t pendingZ = 0;
+            bool half = false; // a sprite's first corner kept
+            uint64_t clears = 0, merged = 0, rectangles = 0;
+        } g_clear;
+
+        // The clear's sprites drawn: one rectangle when they share their colour and Z and tile it (each column side by
+        // side, no overlap), each as it is otherwise; with the clear's own PRIM, FRAME (its colour mask), ZBUF and TEST.
+        void clearFlush()
+        {
+            Clear &c = g_clear;
+            if (c.sprites.empty())
+                return;
+            const uint64_t attrs = (g_s.prmodecont & 1u) ? g_s.prim : (g_s.prmode & ~7ull) | (g_s.prim & 7u);
+            float x0 = c.sprites[0].x0, y0 = c.sprites[0].y0, x1 = c.sprites[0].x1, y1 = c.sprites[0].y1, area = 0.0f;
+            bool alike = true;
+            for (const ClearSprite &p : c.sprites)
+            {
+                x0 = std::min(x0, p.x0), y0 = std::min(y0, p.y0), x1 = std::max(x1, p.x1), y1 = std::max(y1, p.y1);
+                area += (p.x1 - p.x0) * (p.y1 - p.y0);
+                alike &= p.rgba == c.sprites[0].rgba && p.z == c.sprites[0].z;
+            }
+            auto draw = [&](float a, float b, float e, float d, uint32_t rgba, uint32_t z) {
+                GsVertex g[2] = {};
+                g[0].x = a, g[0].y = b, g[1].x = e, g[1].y = d;
+                for (GsVertex &v : g)
+                {
+                    v.z = z;
+                    v.rgba = rgba;
+                    v.q = 1.0f;
+                    v.fog = 0xFFu;
+                }
+                emit(g, 2, 6, (attrs & ~7ull) | 6u);
+                ++c.rectangles;
+            };
+            if (alike && std::fabs(area - (x1 - x0) * (y1 - y0)) < 0.5f)
+            {
+                draw(x0, y0, x1, y1, c.sprites[0].rgba, c.sprites[0].z);
+                c.merged += c.sprites.size();
+            }
+            else
+                for (const ClearSprite &p : c.sprites)
+                    draw(p.x0, p.y0, p.x1, p.y1, p.rgba, p.z);
+            c.sprites.clear();
+        }
+    }
+
+    void clearBegin()
+    {
+        g_clear.active = true;
+        g_clear.half = false;
+        g_clear.sprites.clear();
+        ++g_clear.clears;
+    }
+
+    void clearEnd()
+    {
+        clearFlush();
+        g_clear.active = false;
+    }
+
     void writeRegister(uint32_t address, uint64_t value)
     {
         State &s = g_s;
+        if (g_clear.active) // the screen clear: its sprites kept (PRIM sprite, RGBAQ, XYZ2 / XYZF2), drawn at its end
+        {
+            if (address == 0x04 || address == 0x05 || address == 0x0C || address == 0x0D)
+            {
+                const uint64_t attrs = (s.prmodecont & 1u) ? s.prim : (s.prmode & ~7ull) | (s.prim & 7u);
+                const Context &c = s.ctx[(attrs >> 9) & 1u];
+                const float x = (float(value & 0xFFFFu) - float(c.xyoffset & 0xFFFFu)) / 16.0f;
+                const float y = (float((value >> 16) & 0xFFFFu) - float((c.xyoffset >> 32) & 0xFFFFu)) / 16.0f;
+                const uint32_t z = (address == 0x04 || address == 0x0C) ? static_cast<uint32_t>(value >> 32) & 0xFFFFFFu
+                                                                       : static_cast<uint32_t>(value >> 32);
+                if ((attrs & 7u) == 6u && !g_clear.half)
+                {
+                    g_clear.pending[0] = x, g_clear.pending[1] = y;
+                    g_clear.half = true;
+                }
+                else if ((attrs & 7u) == 6u)
+                {
+                    g_clear.sprites.push_back({std::min(g_clear.pending[0], x), std::min(g_clear.pending[1], y),
+                                               std::max(g_clear.pending[0], x), std::max(g_clear.pending[1], y),
+                                               static_cast<uint32_t>(s.rgbaq & 0xFFFFFFFFu), z});
+                    g_clear.half = false;
+                }
+                return;
+            }
+            if (address != 0x00 && address != 0x01)
+                clearFlush(); // the clear's state changes: its rectangle first
+        }
         switch (address)
         {
         case 0x00: s.prim = value; g_queue.clear(); break;
@@ -1672,6 +1773,10 @@ namespace shino::gs
 
     void reportState()
     {
+        if (g_clear.clears)
+            std::printf("[shino:gs] screen clears %llu natively: %llu rectangles (%llu columns merged)\n",
+                        (unsigned long long)g_clear.clears, (unsigned long long)g_clear.rectangles,
+                        (unsigned long long)g_clear.merged);
         std::printf("[shino:upload] written by block %llu, by row %llu, by pixel %llu\n",(unsigned long long)g_uploadsByBlock,
                     (unsigned long long)g_uploadsByRow, (unsigned long long)g_uploadsByPixel);
         for (uint32_t psm = 0; psm < 64; ++psm)

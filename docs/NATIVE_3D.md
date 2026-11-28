@@ -426,7 +426,27 @@ before; the variant at pair 520 (byte `0x1040`) is now made natively:
 Verify (`SHINO_NATIVE_3D=verify`): every packet of both strips identical, field by field: 2,495 batches (140,718
 vertices) in the town, 60 in the final fight. A capture of the town: 0.06% of the pixels differ from the GS path's (at
 edges); the needle in its ring in 4:3 and 16:9. The replay (Stage 1d) has no variant left to replay. What is left on
-the GS translator: the screen clears.
+the GS translator: the screen clears (since made native: "Stage 2h").
+
+## Stage 2h: the screen clears (2026-11-28)
+
+The last of the game's drawing the GS translator read from packets. `0x447d00` (view, ..., flags) clears a view's
+viewport in 32-pixel columns: one GIF A+D packet (VIF1 DIRECT) setting FRAME (bit 0 of the flags: colour, else FBMSK
+masks all of it), ZBUF (bit 1: depth, else ZMSK), DTHE, TEST (depth always), XYOFFSET 0 and SCISSOR, then a flat sprite
+a column (RGBAQ, two XYZ2, Z 0), then FRAME and ZBUF back. Two a frame in play: colour and depth at the frame's start
+(the fog colour, alpha 0x40), depth alone before the radar's view (its needle drawn over the scene).
+
+The port marks the clear's GIF tag where the game makes it (native site `0x447e3c`, the `pcpyld` that pairs it with
+A+D: bit 44, unused by the GIF). The GS translator sets the packet's registers as they come and keeps its sprites; at
+the clear's next register other than a sprite's (FRAME back) it draws them as one native rectangle with the clear's
+own PRIM, colour, Z, FRAME mask, ZBUF and TEST (when they share colour and Z and tile it, else each as it is).
+`SHINO_NATIVE_CLEARS=0` reads them as packets again. The renderer's own frame-start colour (`setClearColour`) is not
+used: it clears alpha to 0, the game's clear writes 0x40.
+
+Checked: every clear one rectangle (the boot 302, the final fight 5,816, the Hideout 2,596, the town 196); the
+pictures identical byte for byte with them native and from the packets (the town 4:3 and 16:9, the Hideout, a mission,
+the final fight). In those scenes the packets the GS translator still reads draw nothing themselves: the material
+and view registers, and the texture uploads (menus without 3D not surveyed).
 
 
 ## Widescreen (2026-11-27)
@@ -469,7 +489,7 @@ Checked (`SHINO_WIDESCREEN=1`, captures): the town, a mission, the Hideout and t
 (the ground at the bottom corners, the walls), the radar's needle centred in its ring (the town, a mission, the final
 fight); 4:3 is unchanged (the same picture, byte for byte).
 
-**The 2D in a 16:9 frame.** All of it but the screen clears (VIF1 DIRECT sprites) is the HUD's program, `0x4f3f60`:
+**The 2D in a 16:9 frame.** All of it but the screen clears (VIF1 DIRECT, drawn natively since: Stage 2h) is the HUD's program, `0x4f3f60`:
 the HUD, the pause menu, the Hideout's help pages (each one full-screen picture: its text, portrait and menu in one
 texture). `gs::screenPrimitives` narrows each primitive by its bounds, which a quad's two triangles share (by its
 triangle's centre, a quad could be torn in two: the town's vignette was, and the help pages):

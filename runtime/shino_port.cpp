@@ -172,6 +172,16 @@ namespace shino
                                 on ? (main ? " widened" : " widened, shifted right") : "");
                 return true;
             }
+            // The screen clears (0x447d00: a view's rectangle in 32-pixel columns, colour if its flags' bit 0, depth if
+            // bit 1): its GIF tag marked (bit 44, unused by the GIF) so the GS translator draws it natively (one
+            // rectangle, shino_gs_state.cpp's clearBegin).
+            case 0x00447e3cu: // native site: pcpyld v1,a0,a1: the clear's GIF tag (a1) and its A+D (a0)
+            {
+                const uint64_t tag = ctx->r[5].ud[0], ad = ctx->r[4].ud[0];
+                ctx->r[3].ud[0] = tag | (1ull << 44);
+                ctx->r[3].ud[1] = ad;
+                return true;
+            }
             case 0x0044735cu: // native site: pcpyld a1,v0,a0: a view's (s2) DTHE (a0) and its address (v0), its kind in bits 8-15
             {
                 const uint32_t view = ctx->r[18].uw[0], camera = mainCamera(rdram);

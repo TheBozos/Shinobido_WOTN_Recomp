@@ -22,6 +22,7 @@ namespace shino
             uint32_t loops = 0, nreg = 0, reg = 0, flg = 0;
             uint64_t regs = 0;
             bool inTag = false;
+            bool clearing = false; // a screen clear's packet (its tag marked by the port: gs::clearBegin)
             uint64_t prims = 0, images = 0, packets = 0;
         } g_gif, g_gifPath1;
 
@@ -44,6 +45,12 @@ namespace shino
                 g.reg = 0;
                 g.inTag = g.loops != 0;
                 ++g.packets;
+                static const bool nativeClears = !(std::getenv("SHINO_NATIVE_CLEARS") && *std::getenv("SHINO_NATIVE_CLEARS") == '0');
+                if ((lo >> 44) & 1u && g.inTag && nativeClears) // the game's screen clear (shino_port.cpp, 0x447d00)
+                {
+                    g.clearing = true;
+                    gs::clearBegin();
+                }
                 if ((lo >> 46) & 1u)
                     gs::writeRegister(0x00, (lo >> 47) & 0x7FFu); // PRE: PRIM from the tag
                 if (g.flg == 2) // IMAGE: NLOOP quadwords of HWREG data
@@ -86,7 +93,14 @@ namespace shino
                 break;
             }
             if (g.loops == 0)
+            {
                 g.inTag = false;
+                if (g.clearing)
+                {
+                    g.clearing = false;
+                    gs::clearEnd();
+                }
+            }
         }
 
     } // namespace

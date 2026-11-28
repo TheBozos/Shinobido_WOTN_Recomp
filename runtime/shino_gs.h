@@ -48,6 +48,11 @@ namespace shino::gs
         Main = 2,
         Other = 3,
     };
+    // The game's screen clear (0x447d00's packet, marked by the port): its registers set as they come, its sprites (32
+    // pixels wide columns) not drawn one by one but kept, then drawn as one rectangle when the clear's state ends (its
+    // next register other than a sprite's, or the packet's end).
+    void clearBegin();
+    void clearEnd();
     // A GS register written with its raw value (PRIM 0x00 ... LABEL 0x62): A+D, REGLIST, a tag's PRE.
     void writeRegister(uint32_t address, uint64_t value);
     // A PACKED quadword for register descriptor `r` (0x0 PRIM ... 0xe A+D, 0xf NOP).
