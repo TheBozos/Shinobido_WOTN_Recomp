@@ -231,6 +231,7 @@ namespace shino
             case 0x004125f0u: // native site: addiu v1,v1,1: Kabuto's fight's effect's frames (+8, 12 a cycle; its steps below)
             case 0x003f8760u: // native site: addiu v0,v0,1: the castle effect's frames (+0x3c)
             case 0x003f8784u: // native site: addiu v0,v0,1: the castle effect's frames (+0x40)
+            case 0x003e41d8u: // native site: addiu v1,v1,-5: a 2D sprite part's delay (+6, by 5 a frame)
             {
                 if (!otherRate())
                     return false;
@@ -282,7 +283,8 @@ namespace shino
             {0x003edf30u, 3, -1},
             {0x004125f0u, 3, 1},
             {0x003f8760u, 2, 1},
-            {0x003f8784u, 2, 1}};
+            {0x003f8784u, 2, 1},
+            {0x003e41d8u, 3, -5}};
                 for (const Timer &t : kTimers)
                     if (t.pc == pc)
                     {
@@ -393,6 +395,81 @@ namespace shino
                 if (!otherRate())
                     return false;
                 ctx->f[1] = 1.0f - std::pow(0.75f, consoleFrames(rdram));
+                return true;
+            // Steps by a rate field, a frame (build/scratch/ratescan.py, docs/RECOMP_NOTES.md "Steps by a rate"): by the
+            // frame's time in console frames at another rate.
+            // Two fades (0x293490: +0x54 and +0x58 by +0x5c / +0x60, 0.2 up or 0.3 down a frame between 0 and 1, a
+            // sound as each starts).
+            case 0x002935fcu: // native site: add.s f0,f0,f1: +0x54 + its rate
+            case 0x0029360cu: // native site: add.s f0,f0,f1: +0x58 + its rate
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            // A flame's flicker (0x1d6780 from the flame 0x1d79d0: its sizes and alpha by |sin| of two phases, each
+            // + a random rate a frame, wrapped at pi), the same in 0x3468a0, and Kabuto's fight's pieces' wobble
+            // (0x163730); the flame's fade in (0x1d79d0: +0x24c by 1 / its data's frames up to 1).
+            case 0x001d6948u: // native site: add.s f1,f1,f2: the flame's phase +4 + its rate
+            case 0x001d69fcu: // native site: add.s f1,f1,f2: the flame's phase +0xc + its rate
+            case 0x00346ac0u: // native site: add.s f1,f1,f2: a phase +0x2c + its rate
+            case 0x00346ae8u: // native site: add.s f1,f1,f2: a phase +0x34 + its rate
+            case 0x001638c0u: // native site: add.s f1,f1,f2: a piece's phase +0x64 + its rate
+            case 0x001639b4u: // native site: add.s f1,f1,f2: a piece's phase +0x5c + its rate
+            case 0x001d7a58u: // native site: add.s f1,f1,f2: the flame's fade in
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[1] + ctx->f[2] * consoleFrames(rdram);
+                return true;
+            // The flame's fade out, and a character's animation blend (0x115f10: the old pose's weight +0x58c from 1 by
+            // +0x590 a frame, 1/16 unless given, to 0; 0x1811f0 blends the two poses by it).
+            case 0x001d7a10u: // native site: sub.s f1,f1,f2: the flame's fade out
+            case 0x00115f98u: // native site: sub.s f1,f1,f2: the old pose's weight - its rate
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[1] - ctx->f[2] * consoleFrames(rdram);
+                return true;
+            // A particle (0x1d8b80, from 0x1d8ca0): a delay (+0x38) by -1 a frame, then a frame's move: the position by
+            // its velocity (sceVu0AddVector), +0x10 / +0x14 by +0x30 / +0x34, the velocity's y (+0x24) by -0.01, its
+            // age (+0x3c) by 1.0, its alpha (+0x18) from a table by the age, gone past 17.
+            case 0x001d8ba4u: // native site: addiu v1,v0,-1: the delay
+                if (!otherRate())
+                    return false;
+                ctx->r[3].sd[0] = static_cast<int32_t>(ctx->r[2].uw[0] - static_cast<uint32_t>(consoleTicks(rdram)));
+                return true;
+            case 0x001d8bfcu: // native site: lwc1 f4,0x30(s0): after the move, the position + velocity x (k - 1)
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t p = ctx->r[16].uw[0];
+                if (p >= 0x100000u && p < 0x1FFFF00u)
+                {
+                    const float k = consoleFrames(rdram) - 1.0f;
+                    for (uint32_t i = 0; i < 16; i += 4)
+                    {
+                        float x, v;
+                        std::memcpy(&x, rdram + p + i, 4);
+                        std::memcpy(&v, rdram + p + 0x20u + i, 4);
+                        x += v * k;
+                        std::memcpy(rdram + p + i, &x, 4);
+                    }
+                }
+                return false;
+            }
+            case 0x001d8c20u: // native site: add.s f3,f3,f4: +0x10 + its rate
+            case 0x001d8c30u: // native site: add.s f3,f3,f4: +0x14 + its rate
+                if (!otherRate())
+                    return false;
+                ctx->f[3] = ctx->f[3] + ctx->f[4] * consoleFrames(rdram);
+                return true;
+            case 0x001d8c3cu: // native site: sub.s f2,f3,f2: the velocity's y - 0.01
+                if (!otherRate())
+                    return false;
+                ctx->f[2] = ctx->f[3] - ctx->f[2] * consoleFrames(rdram);
+                return true;
+            case 0x001d8c48u: // native site: add.s f1,f2,f1: the age + 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
                 return true;
             // A marker's scale (+0x1c, 0x3fafc0): x 1.25 a frame up to 1 past 100 units from the ninja, x 0.8 down to 1e-4
             // within: by c^k at another rate.
@@ -649,6 +726,9 @@ namespace shino
             case 0x003feba0u: // native site: add.s f0,f1,f0: the wait + 1.0
             case 0x003fecc4u: // native site: add.s f0,f1,f0: the wait + 1.0
             case 0x003fed50u: // native site: add.s f0,f1,f0: the wait + 1.0
+            // A 2D sprite's part (0x3e4170, from the sprites' update 0x1510a0): a delay (+6, halfword) by -5 a frame to 0
+            // while +4 is clear (in the frame timers' table above), then a fade (+0x20) by 0.2 a frame up to 1.
+            case 0x003e41b8u: // native site: add.s f0,f1,f0: the fade + 0.2
                 if (!otherRate())
                     return false;
                 ctx->f[0] = ctx->f[1] + ctx->f[0] * consoleFrames(rdram);

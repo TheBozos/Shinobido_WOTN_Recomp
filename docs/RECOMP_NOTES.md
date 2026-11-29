@@ -1187,6 +1187,43 @@ ninja's distance (over or under 100; `0x3fafc0`): the factors made c^k (`0x3fb07
 Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace); missions 2 and 3,
 Kabuto's fight and the reconnaissance about a minute each at 60, no fault.
 
+### Steps by a rate (2026-11-29)
+
+Two more sweeps over the game's code, counted the same way from nine states (missions 2, 3, 4, 6, Kabuto's fight, the
+chieftain's, the final fight, the castle grounds, the reconnaissance):
+- `incscan2.py`: integer fields stepped by a constant other than +-1 (350 sites). The ones that ran are buffer cursors and
+  alignments (+4, +8, +0xf masked), the decoders at `0x469000`-`0x46d000`, and an animation's key pointer moved by time
+  (`0x17741c`). None a step in frames.
+- `ratescan.py`: float fields stepped by another field (`x += rate`; 184 sites, 162 counted). Most that ran are not
+  steps: vector sums on locals (`0x344ee0`, `0x3455c0`, `0x219858`, `0x174e80`, `0x1319f0`, `0x4122f0`, `0x3c3170`),
+  the sky placed by the camera (`0x1cc018`), the frame timer itself (`0x134010`), the animation frame by its rate (by
+  time, `0x183be0`), a countdown by the timer's step (`0x112104`), the shake's matrix (`0x3fb450`), colour differences
+  (`0x4bdb90`), the renderer's (`0x4318a0`) and sound's (`0x485f50`). Not judged: a value added to mesh data each call
+  (`0x2253b8`, `0x21f958`). Steps, fixed by the frame's time in console frames:
+  - **Two fades** (`0x293490`, objects of type 1 in `0x291c90`'s update, every frame in the missions): +0x54 and +0x58 by
+    +0x5c / +0x60, 0.2 up or 0.3 down a frame between 0 and 1, a sound as each starts (`0x2935fc`, `0x29360c`).
+  - **A flame** (`0x1d79d0`): its flicker (`0x1d6780`: sizes and alpha by |sin| of two phases, each + a random rate a
+    frame, wrapped at pi; `0x1d6948`, `0x1d69fc`) and its fades in and out by 1 / its data's frames (`0x1d7a58`,
+    `0x1d7a10`). The same flicker in `0x3468a0` (`0x346ac0`, `0x346ae8`) and Kabuto's fight's pieces' wobble
+    (`0x163730`: `0x1638c0`, `0x1639b4`). Traced in mission 2: a flame's phase +0.1101 a frame at 25 (0.04 s),
+    +0.0459 at 60 (the same a second).
+  - **A character's animation blend** (`0x115f10`: the old pose's weight +0x58c from 1 by +0x590 a frame, 1/16 unless
+    given, to 0, `0x1811f0` blending the two poses by it; `0x115f98`). At 60 a change of animation had blended in 0.27 s,
+    not 0.64.
+  - **A particle** (`0x1d8b80`, from `0x1d8ca0`): a delay by -1 a frame (`0x1d8ba4`, by console frames), then a frame's
+    move: the position by its velocity (`0x1d8bfc`, after the `sceVu0AddVector`: + velocity x (k - 1)), +0x10 / +0x14 by
+    their rates (`0x1d8c20`, `0x1d8c30`), gravity -0.01 (`0x1d8c3c`), its age + 1.0 (`0x1d8c48`), the alpha from a table
+    by the age.
+  - **A 2D sprite's part** (`0x3e4170`, from the sprites' update `0x1510a0`; not seen running): a delay by -5 a frame
+    (`0x3e41d8`, console frames) and a fade by 0.2 a frame (`0x3e41b8`).
+- `incscan3.py`: the +-1 updates through a second register (`addiu rB, rA, 1`, which `incscan.py` missed; the particle's
+  delay was one): 174 sites, 169 counted. What ran: a renderer's loop count (`0x48c63c`) and a count of requests around
+  the IOP interface (`0x49456c`) every frame, and four once or twice in the final fight (`0x42ff54`, `0x40000c`,
+  `0x3f9260`, `0x35784c`). None a timer.
+
+Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace); missions 2 and 3,
+Kabuto's fight, the chieftain's and the reconnaissance about a minute each at 60, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
