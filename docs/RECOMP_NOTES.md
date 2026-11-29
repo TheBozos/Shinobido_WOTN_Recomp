@@ -982,16 +982,30 @@ console's time, its limit in frames as the game wrote it. They are the character
 `0x168b80`, `0x16cc44`, `0x16f02c`, `0x16fa34`, `0x173b08`, `0x173ed4`, `0x390b00`), their countdowns (`0x16d89c`,
 `0x16f428`, `0x16f584`), the patrol routes' waits (`0x16d684`), enemies' and bosses' (`0x34e1a4`, `0x351198`, `0x354bf0`,
 `0x35f65c`, `0x35f6f0`, `0x374b98`, `0x37cd30`, `0x37ce20`, `0x37d524`, `0x37d5e0`, `0x37d618`, `0x37d748`, `0x37da20`,
-`0x37e684`, `0x3923c8`, `0x3c0f74`, `0x3c3980`, `0x3ec278`, `0x3edba8`, `0x3edf30`), effects' lengths (`0x3b1384`,
-`0x3b179c`, `0x3f8760`, `0x3f8784`), the pad's idle count and a button combination held (`0x1221e0`, `0x108a88`), the
-Hideout's (`0x24eb38`).
+`0x37e684`, `0x3923c8`, `0x3c0f74`, `0x3c3980`, `0x3ec278`), effects' lengths (`0x3b1384`, `0x3b179c`, `0x3f8760`,
+`0x3f8784`), the pad's idle count and a button combination held (`0x1221e0`, `0x108a88`), the Hideout's (`0x24eb38`), a
+menu's repeat delay (`0x389304`).
+
+A timer is only patched where nothing in its own update moves by a fixed amount a frame: an effect whose length is
+counted in frames and whose values step a frame would, with only its length in console time, last the console's time
+while moving 2.4 times as far. Left as they are for that (whole, the effect simply faster at 60): a boss effect
+(`0x3edb80`: its frames +0xe0, its countdown +0x40 at `0x3edf30`, +0x54 stepped a frame), Kabuto's fight's effect
+(`0x4125e0`: a byte counted to 12 while +0xc and +0x10 step by 0.1 and 0.01), the chieftain's fight's debris
+(`0x1560a0`, `0x1561f0`, `0x156390`: a delay (+0x48), then position + velocity, velocity + acceleration and drags, alpha
+-0.1, a frame) and an 8-frame cycle there (`0x163ccc`, in a function of 13 float steps).
+
+**A second sweep** with the counting build, 26 more states at 60 (Unseen off, Health on, a minute each:
+`build/scratch/count_more.py`): Kabuto's fight and its start, three Mosu encounters, the barbarian chieftain, the end's
+and the final evening's states, a reconnaissance, an assassination, Dandala Peak, missions' starts across the story
+(m49 to s126), a carry, a body; 464 sites ran, 23 of them newly in 60 frames or more: the menu's repeat delay above, the
+effects left as they are, and list and reference counts. Checked again: at 25 the paired run identical; Kabuto's
+fight, the chieftain's and the reconnaissance a minute each at 60 without a fault.
 
 Checked: mission 2's character state frames (+0xcc8) by game time, 25 / 60, were 93 / 259, 193 / 499, 288 / 726 and are
 93 / 94, 193 / 194, 288 / 291; the pairs ran at 60 through every scene without a fault; at 25 the castle grounds' paired
 run is identical in RAM and the ninja's trace.
 
-Not done: the counters these scenes did not run (2,058 of the 2,312 sites did not run at all: the other missions'
-enemies, the bosses but the last, the cutscenes) and timers of other shapes (a counter compared with a time computed
+Not done: the counters these scenes did not run (about 1,850 of the 2,312 sites never ran in the two sweeps) and timers of other shapes (a counter compared with a time computed
 elsewhere, a float accumulated a frame); three per-frame counters read but not judged (`0x183dcc`, `0x2002a4`,
 `0x17b77c`); and floats that still differ at 60 (rotations and positions of a few objects, effects' values), many of them
 the two runs' paths apart (a guard's perception events differ once the ninja's path does).

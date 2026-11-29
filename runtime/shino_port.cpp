@@ -224,8 +224,7 @@ namespace shino
             case 0x003c0f74u: // native site: addiu v1,v1,1: a cycle's frames (+0x90, every 18)
             case 0x003c3980u: // native site: addiu v0,v0,1: a phase's frames (+0x80, 61)
             case 0x003ec278u: // native site: addiu v1,v1,1: a phase's frames (+0x20, 11)
-            case 0x003edba8u: // native site: addiu v0,v0,1: a boss effect's frames (+0xe0)
-            case 0x003edf30u: // native site: addiu v1,v1,-1: a boss effect's countdown (+0x40)
+            case 0x00389304u: // native site: addiu v0,v0,-1: a menu's repeat delay (+0x25c) before its next step
             case 0x003f8760u: // native site: addiu v0,v0,1: the castle effect's frames (+0x3c)
             case 0x003f8784u: // native site: addiu v0,v0,1: the castle effect's frames (+0x40)
             {
@@ -274,8 +273,7 @@ namespace shino
             {0x003c0f74u, 3, 1},
             {0x003c3980u, 2, 1},
             {0x003ec278u, 3, 1},
-            {0x003edba8u, 2, 1},
-            {0x003edf30u, 3, -1},
+            {0x00389304u, 2, -1},
             {0x003f8760u, 2, 1},
             {0x003f8784u, 2, 1}};
                 for (const Timer &t : kTimers)
