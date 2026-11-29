@@ -1005,7 +1005,7 @@ Checked: mission 2's character state frames (+0xcc8) by game time, 25 / 60, were
 93 / 94, 193 / 194, 288 / 291; the pairs ran at 60 through every scene without a fault; at 25 the castle grounds' paired
 run is identical in RAM and the ninja's trace.
 
-Not done: the counters these scenes did not run (about 1,850 of the 2,312 sites never ran in the two sweeps) and timers of other shapes (a counter compared with a time computed
+Not done: the counters these scenes did not run (1,793 of the 2,307 sites counted never ran in the two sweeps) and timers of other shapes (a counter compared with a time computed
 elsewhere, a float accumulated a frame); three per-frame counters read but not judged (`0x183dcc`, `0x2002a4`,
 `0x17b77c`); and floats that still differ at 60 (rotations and positions of a few objects, effects' values), many of them
 the two runs' paths apart (a guard's perception events differ once the ninja's path does).
