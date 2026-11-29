@@ -600,6 +600,15 @@ namespace shino::native3d
         }
 
         float lane(const vu::Unit &v, uint32_t qw, int i) { return reinterpret_cast<const float *>(v.data + 16u * (qw & v.qwMask))[i]; }
+        // The fog's levels, i / 255 for each integer the clamped fog truncates to (0-255; a NaN's the divide itself)
+        const std::array<float, 256> kFogLevel = [] {
+            std::array<float, 256> t{};
+            for (int i = 0; i < 256; ++i)
+                t[i] = static_cast<float>(i) / 255.0f;
+            return t;
+        }();
+        // A clip test's three bits (x y z, from MOVMSKPS) spread to the flags' places for + (1 4 16; - the same << 1)
+        constexpr uint8_t kSpread[8] = {0, 1, 4, 5, 16, 17, 20, 21};
         uint32_t word(const vu::Unit &v, uint32_t qw, int i) { return reinterpret_cast<const uint32_t *>(v.data + 16u * (qw & v.qwMask))[i]; }
 
         float bitsAsFloat(uint32_t u)
@@ -1056,6 +1065,17 @@ namespace shino::native3d
                               _mm_setr_ps(row[2][0], row[2][1], row[2][3], row[2][3]), _mm_setr_ps(row[3][0], row[3][1], row[3][3], row[3][3])};
         const __m128 r3c = kind.ortho ? cl(orow[3]) : cl(rz[3]);
         const __m128 r0 = kind.ortho ? orow[0] : rz[0], r1 = kind.ortho ? orow[1] : rz[1], r2 = kind.ortho ? orow[2] : rz[2];
+        // The clip flags as the variant's CLIP makes them (a vertex outside the guard band, 1021.y / 1022.y of a pixel
+        // either side, or nearer than w 1 / farther than w 2500 by 1021.z / 1022.z, against |w|): a triangle all of
+        // whose corners are outside one plane is rejected, as the variant's clipper does; the others are drawn whole and
+        // the GPU clips them (a triangle reaching behind the camera too: the renderer's w). Made in the pass below.
+        const float guardX = lane(v, 1021, 1), guardY = lane(v, 1022, 1), depth0 = lane(v, 1021, 2), depth1 = lane(v, 1022, 2);
+        static std::vector<uint8_t> outside;
+        outside.assign(passed, 0);
+        // Every vertex the first pass went over outside one plane: the variant draws none of the batch.
+        uint8_t allOutside = kind.clipper ? 63u : 0u;
+        const __m128 signBit = _mm_set1_ps(-0.0f), colourMax = _mm_set1_ps(2147483520.0f);
+        const __m128i lowByte = _mm_set1_epi32(0xFF);
         for (uint32_t k = 0; k < passed; ++k)
         {
             const uint32_t q = base + 4u * k;
@@ -1065,6 +1085,17 @@ namespace shino::native3d
             // VU's (no NaN, nothing past the largest finite: what stale vertices past the batch may hold)
             _mm_storeu_ps(clip[k].data(), madd4(madd4(madd4(r3c, r0, bc<0>(pv)), r1, bc<1>(pv)), r2, bc<2>(pv)));
             const std::array<float, 4> &r = clip[k];
+            if (kind.clipper)
+            {
+                // x > |w|, x < -|w| (1, 2), y (4, 8), z (16, 32): the six compares as two
+                const float x = r[0] * guardX, y = r[1] * guardY, w = r[3], aw = std::fabs(w);
+                const float z = depth0 + depth1 * w;
+                const __m128 xyz = _mm_setr_ps(x, y, z, 0.0f), aw4 = _mm_set1_ps(aw);
+                const int above = _mm_movemask_ps(_mm_cmpgt_ps(xyz, aw4)) & 7;
+                const int below = _mm_movemask_ps(_mm_cmplt_ps(xyz, _mm_xor_ps(aw4, signBit))) & 7;
+                outside[k] = static_cast<uint8_t>(kSpread[above] | kSpread[below] << 1);
+                allOutside &= outside[k];
+            }
             if (k >= count)
                 continue;
             bozo::render::Vertex &out = corner[k];
@@ -1073,17 +1104,18 @@ namespace shino::native3d
             out.z = pz;
             out.u = lane(v, q + 1, 0);
             out.v = lane(v, q + 1, 1);
-            uint32_t rgba = 0;
-            for (int i = 0; i < 4; ++i)
-            {
-                const float c = lane(v, q + 2, i);
-                const int32_t n = std::isnan(c) ? 0 : c >= 2147483520.0f ? INT32_MAX : c <= -2147483648.0f ? INT32_MIN : static_cast<int32_t>(c);
-                rgba |= (static_cast<uint32_t>(n) & 0xFFu) << (8 * i);
-            }
-            out.rgba = rgba;
+            // Each channel's integer (truncated; a NaN 0, 2147483520 and up INT32_MAX, -2^31 and down INT32_MIN), its low
+            // byte: CVTTPS2DQ's for all four (out of range and NaN 0x80000000, the low byte 0 as INT32_MIN's and the
+            // NaN's 0), 0xFF where 2147483520 and up (INT32_MAX's)
+            const __m128 cv = ldq(v.data, q + 2);
+            const __m128i ge = _mm_castps_si128(_mm_cmpge_ps(cv, colourMax));
+            __m128i n = _mm_and_si128(_mm_or_si128(_mm_cvttps_epi32(cv), ge), lowByte);
+            n = _mm_packs_epi32(n, n);
+            out.rgba = static_cast<uint32_t>(_mm_cvtsi128_si32(_mm_packus_epi16(n, n)));
             float f = kind.ortho ? r[3] : fogScale * (r[3] - fogFar); // (520's w is the fog already)
             f = kind.ortho ? std::max(std::min(f, 255.0f), 0.0f) : std::min(std::max(f, 0.0f), 255.0f);
-            out.fog = static_cast<float>(static_cast<int32_t>(f)) / 255.0f;
+            const int32_t level = static_cast<int32_t>(f);
+            out.fog = static_cast<uint32_t>(level) < 256u ? kFogLevel[level] : static_cast<float>(level) / 255.0f;
             out.q = 1.0f;
         }
         if (kind.replay && mode() == Mode::On)
@@ -1179,24 +1211,7 @@ namespace shino::native3d
             const uint16_t sum = static_cast<uint16_t>(mode7 + sign + ((k & 1u) ? 0x8000u : 0u));
             adc[k] = sum & 0x8000u;
         }
-        // The clip flags as the variant's CLIP makes them (a vertex outside the guard band, 1021.y / 1022.y of a pixel
-        // either side, or nearer than w 1 / farther than w 2500 by 1021.z / 1022.z, against |w|): a triangle all of
-        // whose corners are outside one plane is rejected, as the variant's clipper does; the others are drawn whole and
-        // the GPU clips them (a triangle reaching behind the camera too: the renderer's w).
-        const float guardX = lane(v, 1021, 1), guardY = lane(v, 1022, 1), depth0 = lane(v, 1021, 2), depth1 = lane(v, 1022, 2);
-        static std::vector<uint8_t> outside;
-        outside.assign(passed, 0);
-        for (uint32_t k = 0; kind.clipper && k < passed; ++k)
-        {
-            const float x = clip[k][0] * guardX, y = clip[k][1] * guardY, w = clip[k][3], aw = std::fabs(w);
-            const float z = depth0 + depth1 * w;
-            outside[k] = static_cast<uint8_t>((x > aw ? 1u : 0u) | (x < -aw ? 2u : 0u) | (y > aw ? 4u : 0u) | (y < -aw ? 8u : 0u) |
-                                              (z > aw ? 16u : 0u) | (z < -aw ? 32u : 0u));
-        }
-        // Every vertex the first pass went over outside one plane: the variant draws none of the batch.
-        uint8_t allOutside = kind.clipper ? 63u : 0u;
-        for (uint32_t k = 0; kind.clipper && k < passed; ++k)
-            allOutside &= outside[k];
+        // (the clip flags made in the first pass, above)
         static std::vector<bozo::render::Vertex> triangles;
         triangles.clear();
         triangles.reserve(count * 3);

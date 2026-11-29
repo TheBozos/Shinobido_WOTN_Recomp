@@ -909,6 +909,26 @@ Rows blended for 15,311,760 of r94's 100,050,204 skinned vertices (15%) and 4,75
 build before (two pairs, a noisy pair: one run faster throughout): the setup 4.58% and 4.21% of the samples to 3.50% and
 3.56% (775 and 712 to 634 and 496), about a fifth less.
 
+### The batch, faster
+
+`batch` (the transform to the screen, the colours, the fog, the clip flags and the triangles: 5% of r94's samples, the
+largest of the native renderer's) by source line (the file compiled again with -g, the same code, the samples mapped
+onto it): a fifth on its first pass's end, the fog's chain (the clamped fog truncated, back to a float, DIVSS by 255)
+and the store after it; a tenth on the colour's four conversions (each a NaN test and two compares, branches); the clip
+flags' six COMISS / SETA after. Now, each the same bits:
+
+- The colour: CVTTPS2DQ for the four channels at once (out of range and NaN 0x80000000, its low byte 0 as INT32_MIN's
+  and the NaN's 0), 0xFF where 2147483520 and up (INT32_MAX's low byte), the low bytes packed (PACKSSDW, PACKUSWB).
+- The fog: i / 255 from a table of the 256 levels made by the same division (the clamped fog truncates to 0-255; a NaN,
+  INT32_MIN, divides as before).
+- The clip flags: x y z against |w| and -|w| as two compares and MOVMSKPS (the same compares, NaN false), spread to the
+  flags' places by a table of 8; made in the first pass as each clip position is (and the all-outside test with them).
+
+Checked: a check for the change alone (the scalar colour, fog and flags next to the new, under verify, then removed)
+found none different in r94 (471M vertices, 184M flags) or the final fight (49M, 19M); `SHINO_NATIVE_3D=verify`'s own
+counts (triangles drawn, culled, outside, cut; ADC and positions; the fast path's) the same as the build before's. Back to
+back (two pairs): `batch` 5.04% and 4.92% of the samples to 4.37% and 3.91% (849 and 732 to 762 and 671), about 15% less.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
