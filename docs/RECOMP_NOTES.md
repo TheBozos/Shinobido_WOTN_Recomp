@@ -1166,6 +1166,27 @@ The four left at first, read further (2026-11-29):
 Checked: at 25 the castle grounds' paired run identical (55 RAM dumps, the time trace); missions 2 and 3, Kabuto's
 fight and the reconnaissance a minute each at 60 with the play sequence, no fault.
 
+### Scales by a constant (2026-11-29)
+
+`mulscan.py` lists every float field scaled by a constant on its way back (a load, a `mul.s` by a constant made by
+`lui`/`mtc1` or read from the constant pool, the store to the same field directly or through an `add.s`/`sub.s`: `x *=
+c` or `x += (t - x) * c`; none reading the frame timer nearby): 69 sites. The counting build from eight states (missions
+2, 3, 4, 6, Kabuto's fight, the chieftain's, the final fight, the castle grounds; `build/scratch/mcount`) ran 19. Most are
+not steps: unit changes (x 1e-6 in `0x468b70` / `0x46b470`, x 1/255), arithmetic on locals (`0x183270`, `0x1c4a50`,
+`0x4c1730`, `0x1332e0`), a comparison (`0x163b74`), a bounce's sign (`0x1cbd70`'s wobble, whose step is scaled), a
+landing's x 0.1 once (`0x10f974`, `0x3a2c24`). `0x3fdf90`'s x 0.3 / 0.6 is of 25 x the timer's step (already by time).
+One was a step:
+- **A character's height onto a step** (`0x10ec80`, the ninja and the others): each frame the height (+0x44) moves
+  towards the ground below by a quarter of what is left (+0x144: the height a frame before), at least 1 unit, and snaps
+  within 1 unit. At 60 stepping up or down a ledge took 2.4 times less time. Native sites make the share
+  `1 - 0.75^k` (`0x10fc9c`) and the least step and the snap k (`0x10fc80`, `0x10fcd8`). Traced in mission 2: 6.25 down
+  to 1.25 in 5 frames at 25 (200 ms); at 60 in 4 before (67 ms), 12 after (200 ms).
+Not reached in the eight, fixed from the code: a marker's scale x 1.25 up to 1 or x 0.8 down to 1e-4 a frame by the
+ninja's distance (over or under 100; `0x3fafc0`): the factors made c^k (`0x3fb074`, `0x3fb0ac`).
+
+Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace); missions 2 and 3,
+Kabuto's fight and the reconnaissance about a minute each at 60, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

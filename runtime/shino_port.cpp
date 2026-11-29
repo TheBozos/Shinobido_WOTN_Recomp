@@ -379,6 +379,29 @@ namespace shino
             // and a share of the rest of the way, 0.12 and 0.1 a frame. The share is per frame: at 60 the camera
             // closed in 2.4 times as fast and trailed the running ninja closer. Its share over k console frames
             // instead, 1 - (1 - share)^k.
+            // A character's height onto a step (0x10ec80): each frame it moves towards the ground below by a quarter of
+            // what is left (+0x144 the height a frame before), at least 1 unit, and snaps within 1 unit. At 60 a step
+            // up or down took 2.4 times less time: the share made 1 - 0.75^k, the least step and the snap k (k the
+            // frame's time in console frames; only at another rate).
+            case 0x0010fc80u: // native site: mtc1 v1,f3: the snap distance and the least step up (1)
+            case 0x0010fcd8u: // native site: mtc1 v1,f0: the least step down (-1)
+                if (!otherRate())
+                    return false;
+                ctx->f[pc == 0x0010fc80u ? 3 : 0] = (pc == 0x0010fc80u ? 1.0f : -1.0f) * consoleFrames(rdram);
+                return true;
+            case 0x0010fc9cu: // native site: mtc1 v1,f1: the share (0.25)
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = 1.0f - std::pow(0.75f, consoleFrames(rdram));
+                return true;
+            // A marker's scale (+0x1c, 0x3fafc0): x 1.25 a frame up to 1 past 100 units from the ninja, x 0.8 down to 1e-4
+            // within: by c^k at another rate.
+            case 0x003fb074u: // native site: mtc1 v1,f2: the scale's growth (1.25)
+            case 0x003fb0acu: // native site: mtc1 v1,f2: the scale's shrink (0.8)
+                if (!otherRate())
+                    return false;
+                ctx->f[2] = std::pow(pc == 0x003fb074u ? 1.25f : 0.8f, consoleFrames(rdram));
+                return true;
             case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
             case 0x00136834u: // native site: mtc1 v0,f3: the eye's share (0.1)
             {
