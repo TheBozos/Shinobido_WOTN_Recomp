@@ -225,6 +225,9 @@ namespace shino
             case 0x003c3980u: // native site: addiu v0,v0,1: a phase's frames (+0x80, 61)
             case 0x003ec278u: // native site: addiu v1,v1,1: a phase's frames (+0x20, 11)
             case 0x00389304u: // native site: addiu v0,v0,-1: a menu's repeat delay (+0x25c) before its next step
+            case 0x003edba8u: // native site: addiu v0,v0,1: a boss effect's age (+0xe0; its moves by time below)
+            case 0x003edf30u: // native site: addiu v1,v1,-1: that effect's slot's countdown (+0x40)
+            case 0x004125f0u: // native site: addiu v1,v1,1: Kabuto's fight's effect's frames (+8, 12 a cycle; its steps below)
             case 0x003f8760u: // native site: addiu v0,v0,1: the castle effect's frames (+0x3c)
             case 0x003f8784u: // native site: addiu v0,v0,1: the castle effect's frames (+0x40)
             {
@@ -274,6 +277,9 @@ namespace shino
             {0x003c3980u, 2, 1},
             {0x003ec278u, 3, 1},
             {0x00389304u, 2, -1},
+            {0x003edba8u, 2, 1},
+            {0x003edf30u, 3, -1},
+            {0x004125f0u, 3, 1},
             {0x003f8760u, 2, 1},
             {0x003f8784u, 2, 1}};
                 for (const Timer &t : kTimers)
@@ -284,6 +290,67 @@ namespace shino
                     }
                 return false;
             }
+            // Effects stepped a frame, at the console's rate (shino_timers: their counters above). The chieftain's fight's
+            // debris (0x155ab0: five emitters of 8 + 16 + 3 pieces, 0x1560a0 / 0x1561f0 / 0x156390 each): a piece waits
+            // its delay (+0x48, -1 a frame), then moves a frame (position + velocity, velocity + acceleration, alpha
+            // -0.1) whenever the count goes below 0 (the first two set it to 0 again each move, the third leaves it
+            // below). By console frames: on a frame with none the count stays, or 0 when below (no move: the next
+            // console frame takes it below again). The emitter's age (+0x44, +1.0 a frame: its pieces change at 41 and
+            // 44, it ends past 74) by console frames too.
+            case 0x001560c0u: // native site: addiu v0,v0,-1: a debris piece's count (+0x48)
+            case 0x00156210u: // native site: addiu v0,v0,-1: a debris piece's count (+0x48)
+            case 0x001563bcu: // native site: addiu v0,v0,-1: a debris piece's count (+0x48)
+            {
+                if (!otherRate())
+                    return false;
+                const int32_t old = static_cast<int32_t>(ctx->r[2].uw[0]), ticks = consoleTicks(rdram);
+                ctx->r[2].sd[0] = ticks ? old - ticks : (old < 0 ? 0 : old);
+                return true;
+            }
+            case 0x00155ba8u: // native site: add.s f1,f2,f1: the debris emitter's age + 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] + ctx->f[1] * static_cast<float>(consoleTicks(rdram));
+                return true;
+            // Kabuto's fight's effect (0x4125e0, four parts): each frame two sizes -0.1, one value +0.01, four halfword
+            // angles by their rates, for 12 frames, then new ones at random. Every step by console frames (0 or 1 at
+            // 60): it moves on the console's frames.
+            case 0x00412664u: // native site: add.s f1,f1,f2: +0xc by -0.1
+            case 0x00412670u: // native site: add.s f1,f1,f2: +0x10 by -0.1
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[1] + ctx->f[2] * static_cast<float>(consoleTicks(rdram));
+                return true;
+            case 0x0041268cu: // native site: add.s f0,f1,f0: +4 by 0.01
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] + ctx->f[0] * static_cast<float>(consoleTicks(rdram));
+                return true;
+            case 0x00412680u: // native site: addu v1,a0,v1: angle +0x2e by +0x30
+            case 0x0041269cu: // native site: addu v1,a0,v1: angle +0x22 by +0x28
+            case 0x004126acu: // native site: addu v1,a0,v1: angle +0x24 by +0x2a
+            case 0x004126bcu: // native site: addu v1,a0,v1: angle +0x26 by +0x2c
+                if (!otherRate())
+                    return false;
+                ctx->r[3].sd[0] = static_cast<int32_t>(ctx->r[4].uw[0] + ctx->r[3].uw[0] * static_cast<uint32_t>(consoleTicks(rdram)));
+                return true;
+            // A boss effect (0x3edb80, slots of the effect 0x3edef0 updates): moved toward its target by its speed
+            // (+0xc) a frame, and down 20 a frame where there is no ground under it. By the frame's time in console
+            // frames (smooth at 60; its age and its slot's countdown are console frames above).
+            case 0x003edcccu: // native site: lwc1 f12,0xc(s0): its speed, as a step
+            {
+                if (!otherRate())
+                    return false;
+                float speed;
+                std::memcpy(&speed, rdram + ((ctx->r[16].uw[0] + 0xCu) & 0x1FFFFFFu), 4);
+                ctx->f[12] = speed * consoleFrames(rdram);
+                return true;
+            }
+            case 0x003edd9cu: // native site: sub.s f0,f1,f0: its height - 20 (falling)
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] - ctx->f[0] * consoleFrames(rdram);
+                return true;
             case 0x002a0f00u: // native site: lw a0,0x18(a0): the pause list's buttons pressed (the port's pages, shino_menu.cpp)
                 return menu::pauseInput(rdram, ctx);
             case 0x0041119cu: // native site: lw v1,0x18(v1): the title's buttons pressed (Cross, Triangle or Start)

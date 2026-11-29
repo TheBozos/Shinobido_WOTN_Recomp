@@ -988,11 +988,24 @@ menu's repeat delay (`0x389304`).
 
 A timer is only patched where nothing in its own update moves by a fixed amount a frame: an effect whose length is
 counted in frames and whose values step a frame would, with only its length in console time, last the console's time
-while moving 2.4 times as far. Left as they are for that (whole, the effect simply faster at 60): a boss effect
-(`0x3edb80`: its frames +0xe0, its countdown +0x40 at `0x3edf30`, +0x54 stepped a frame), Kabuto's fight's effect
-(`0x4125e0`: a byte counted to 12 while +0xc and +0x10 step by 0.1 and 0.01), the chieftain's fight's debris
-(`0x1560a0`, `0x1561f0`, `0x156390`: a delay (+0x48), then position + velocity, velocity + acceleration and drags, alpha
--0.1, a frame) and an 8-frame cycle there (`0x163ccc`, in a function of 13 float steps).
+while moving 2.4 times as far. Three such effects, from the sweeps, are fixed whole:
+- **The chieftain's fight's debris** (`0x155ab0`: five emitters of 8 + 16 + 3 pieces, `0x1560a0`, `0x1561f0`,
+  `0x156390` each). A piece waits a delay (+0x48, -1 a frame), then moves a frame (position + velocity, velocity +
+  acceleration with drags, alpha -0.1) whenever the count goes below 0: the first two set it to 0 again at each move,
+  the third leaves it below. Native sites on the three decrements count console frames; on a frame with none the
+  count stays, or becomes 0 when below (no move: the next console frame takes it below again): the pieces move on the
+  console's frames. The emitter's age (+0x44, +1.0 a frame, `0x155ba8`: its pieces change at 41 and 44, it ends past
+  74) by console frames too. Traced at 60: an emitter's age 0 to 75 in 2.97 s of game time (25.2 a second; 60 before).
+- **Kabuto's fight's effect** (`0x4125e0`, four parts): each frame two sizes -0.1, a value +0.01 and four halfword
+  angles by their rates, for 12 frames (+8), then new values at random. Its counter (`0x4125f0`) and its eight steps
+  (`0x412664`, `0x412670`, `0x41268c`, `0x412680`, `0x41269c`, `0x4126ac`, `0x4126bc`) by console frames: it moves on
+  the console's frames. Not seen again in a run after the timers (the fight's AI goes another way in that minute).
+- **A boss effect** (`0x3edb80`, slots of `0x3edef0`, the final fight): its age (+0xe0, `0x3edba8`; drawn from 3,
+  blinking from 81) and its slot's countdown (+0x40, `0x3edf30`) by console frames; its moves by the frame's time
+  (smooth): its speed toward its target (+0xc, loaded at `0x3edccc`) and its fall of 20 a frame with no ground under
+  it (`0x3edd9c`). Traced at 25: an age 25 a second; at 60 one slot seen, barely updated in that run.
+The 8-frame cycle in Kabuto's fight (`0x163ccc`) is left: it picks which eighth of 16 pieces gets a ground probe each
+frame; their motion is by the frame timer's step already (`0x163784`).
 
 **A second sweep** with the counting build, 26 more states at 60 (Unseen off, Health on, a minute each:
 `build/scratch/count_more.py`): Kabuto's fight and its start, three Mosu encounters, the barbarian chieftain, the end's
