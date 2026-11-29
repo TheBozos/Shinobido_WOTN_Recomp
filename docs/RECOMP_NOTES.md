@@ -1149,6 +1149,15 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
 
 - **Loading a state made at 25 at 60:** the frame timer's clock is set again, and its 8-frame average sees the jump: 7
   frames step 0.06 (its largest), about 0.3 s of game time in 10 frames, then 1/60. States saved at 60 do not.
+  Fixed (2026-11-29): the timer's history (+0x20-0x3c, the last 8 frames' vblanks) holds 2 a frame from the 25's
+  frames, then, two frames after the load, the clock's catch-up (gp-0x6ce8 +1 a field by `0x133dd0`: about 1,900 fields
+  at once, the fields the same EE time makes at 60) and a frame of none. The port's vblank handler (`shino_render.cpp`,
+  where it already sets the timer to 60 and 1/60) makes the 25's counts 1 when it sets the rate, and any count of 0 or
+  over 8 fields 1 (no frame at 60 has either). After the load: 1/60, one frame at the cap (the catch-up's), then 1/60.
+- **The camera's shake** (`0x3fb500`): its oscillation and its countdown are stepped by the frame's time (f12, the
+  timer's step); `0x3fb450` composes the matrix. Nothing counted in frames there.
+- **The wall's stop** (0.73 short at 60): collision tests the step of each frame, and a 25's step (1.35) goes further in
+  before the push out. Left: the 60's stop is the finer one.
 - **The ninja:** his run 33.7 units a second at both rates; collision, tested each frame, stops him 0.73 short of a
   wall at 60 (a step of 25 carries him 1.35 further in): the runs drift apart after it (the next jump meets the wall
   differently). His idle animation and a guard's patrol in the captures follow the game's clock (the best time scale

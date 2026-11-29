@@ -272,10 +272,22 @@ namespace shino
                 forced > 0 && forced < 0xFF)
                 wr8(kVblanksPerFrame, static_cast<uint8_t>(forced));
             if (fps60)
-                if (const uint32_t timer = rd32(kGp - 0x6CECu); timer >= 0x100000u && timer < 0x1FFFF00u && rd32(timer) == 0x42480000u)
+                if (const uint32_t timer = rd32(kGp - 0x6CECu); timer >= 0x100000u && timer < 0x1FFFF00u)
                 {
-                    wr32(timer, 0x42700000u); // 60.0
-                    wr32(timer + 4, std::bit_cast<uint32_t>(1.0f / 60.0f));
+                    // Its last 8 frames' vblanks (+0x20-0x3c, averaged into each step by 0x134010): a state saved at 25
+                    // brings 2 a frame, and after the load the clock (gp-0x6ce8, +1 a field by 0x133dd0) catches up the
+                    // fields the same EE time makes at 60 (about 1,900 at once): seven steps of 0.06 (the cap, +0x44) where
+                    // 1/60 was played. The 25's counts made 1 when the rate is set, and any count of 0 or over 8 fields (no
+                    // frame at 60) made 1: the catch-up's one frame at the cap, not seven.
+                    const bool fromConsoleRate = rd32(timer) == 0x42480000u; // 50.0: its constructor's, or a state of 25
+                    if (fromConsoleRate)
+                    {
+                        wr32(timer, 0x42700000u); // 60.0
+                        wr32(timer + 4, std::bit_cast<uint32_t>(1.0f / 60.0f));
+                    }
+                    for (uint32_t at = timer + 0x20u; at < timer + 0x40u; at += 4u)
+                        if (const uint32_t n = rd32(at); n == 0u || n > 8u || (fromConsoleRate && n == 2u))
+                            wr32(at, 1u);
                 }
             const uint8_t count = rd8(kVblanks), minimum = rd8(kVblanksPerFrame);
             if (static const char *t = std::getenv("SHINO_TRACE_VBLANK"); t && gs::flips() >= std::strtoull(t, nullptr, 10) &&
