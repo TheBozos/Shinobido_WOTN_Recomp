@@ -180,6 +180,48 @@ namespace shino
                 ctx->f[3] = 1.0f - std::pow(1.0f - share, consoleFrames(rdram));
                 return true;
             }
+            // The sky's clouds (the stage effect updated by 0x1cbd70, type 4 in the stage's list): five sprites about
+            // 1000 units away, each stepped a frame by 0x1cc0e0: its position by its velocity, its fade (+0x80) by 0.1
+            // up to 64 and back. The effect also steps a fade (+0xa4) by 1, a wobble (+0xb4, +0xb8) by its rates and a
+            // time-of-day value (+0x3a4) by 0.005. All by the frame's time in console frames instead.
+            case 0x001cc110u: // native site: lbu v1,0x84(s0): after the cloud's position += velocity
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t cloud = ctx->r[16].uw[0];
+                const float more = consoleFrames(rdram) - 1.0f;
+                for (uint32_t i = 0; i < 4; ++i)
+                {
+                    float p, v;
+                    std::memcpy(&p, rdram + ((cloud + 0x20u + 4u * i) & 0x1FFFFFFu), 4);
+                    std::memcpy(&v, rdram + ((cloud + 0x30u + 4u * i) & 0x1FFFFFFu), 4);
+                    p += v * more;
+                    std::memcpy(rdram + ((cloud + 0x20u + 4u * i) & 0x1FFFFFFu), &p, 4);
+                }
+                ctx->r[3].ud[0] = rdram[(cloud + 0x84u) & 0x1FFFFFFu];
+                return true;
+            }
+            case 0x001cc128u: // native site: mtc1 a0,f1: the cloud's fade step up (0.1)
+            case 0x001cc16cu: // native site: mtc1 v1,f1: the cloud's fade step down (0.1)
+            case 0x001cbddcu: // native site: mtc1 v0,f1: the time-of-day value's step (0.005)
+            case 0x001cbe9cu: // native site: mtc1 v0,f0: the fade's step down (1)
+            case 0x001cbeccu: // native site: mtc1 v0,f0: the fade's step up (1)
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t from = pc == 0x001cc128u ? 4u : pc == 0x001cc16cu ? 3u : 2u;
+                const uint32_t to = pc == 0x001cbe9cu || pc == 0x001cbeccu ? 0u : 1u;
+                float step;
+                std::memcpy(&step, &ctx->r[from].uw[0], 4);
+                ctx->f[to] = step * consoleFrames(rdram);
+                return true;
+            }
+            case 0x001cbef0u: // native site: add.s f1,f1,f2: the wobble's x step (+0xbc)
+            case 0x001cbf00u: // native site: add.s f1,f1,f2: the wobble's y step (+0xc0)
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[1] + ctx->f[2] * consoleFrames(rdram);
+                return true;
             // Widescreen at the game's own source (docs/NATIVE_3D.md): each camera's view 4/3 as wide, so the game
             // projects and culls for 16:9 itself. The main camera's centred (Hor+); the others' (the radar's: its needle
             // at its view's top right) also shifted an eighth of the screen right, their drawing 3/4 as wide towards the

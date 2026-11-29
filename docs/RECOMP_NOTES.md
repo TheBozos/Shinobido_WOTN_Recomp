@@ -1051,8 +1051,18 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   units against 34.8, 37.1, 46.8 at the same game times, 31.5, 31.7, 37.1 before); at 25 the RAM outside the render
   packets (55 dumps) and the ninja's trace are identical to the build before. `0x3fb450` is a camera shake on top,
   not checked.
-- **Still counted in frames (not fixed yet):** a stage effect of five particles (`0x1cc0e0`: position + velocity
-  and age + 0.1 a frame, its owner's countdown from 60 a frame; type 4 in the stage's list, `0x1cbba0`); and
-  smaller per-frame values whose effect on the picture is not seen yet (writers `0x1549f0`, `0x1effe8`, `0x3f8e28` and
+- **The clouds, fixed.** Type 4 in the stage's list (`0x1cbba0`), updated by `0x1cbd70` (in this state at
+  `0x1d642a0`), is the night sky's clouds: five sprites about 1000 units away (+0xd0, 0x90 apart), each stepped a frame
+  by `0x1cc0e0`: its position by its velocity (1 unit, `sceVu0AddVector`), its fade (+0x80) by 0.1 up to 64 and back
+  down, then respawned at random. The effect also steps a fade (+0xa4) by 1 towards 0 or 255, a wobble (+0xb4, +0xb8)
+  by +-0.005 between 2.5 and 3, and, with a time of day (+0x74 of +0x78, -1 here), a value (+0x3a4) by 0.005. At 60
+  the clouds crossed the sky and faded 2.4 times as fast. Native sites scale each step by the frame's time in console
+  frames (only at another rate): `0x1cc110` (after the add: the position + velocity x (k - 1)), `0x1cc128`,
+  `0x1cc16c`, `0x1cbddc`, `0x1cbe9c`, `0x1cbecc` (the steps' `mtc1`), `0x1cbef0`, `0x1cbf00` (the wobble's `add.s`).
+  After it, at the same game times through the paired run, the first cloud's position and fade at 60 are 25's within
+  0.2% (1586.6 and 17.7 against 1583.2 and 18.0 after 22 s; 903.2 and 45.2 before, respawned); at 25 the RAM outside the
+  render packets and the ninja's trace are identical to the build before. Left in frames: its countdown from 60
+  (+0x3a8), which only sets a matrix again (+0x3b0) from the time of day's angle, fixed here.
+- **Still counted in frames (not fixed yet):** smaller per-frame values whose effect on the picture is not seen yet (writers `0x1549f0`, `0x1effe8`, `0x3f8e28` and
   after, `0x474280`, `0x47d87c`). Found with a temporary store watch (two lines in BozoEngine's `bozo::store`: the last
   pc and ra of every store into a range), not kept.
