@@ -1063,6 +1063,30 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   0.2% (1586.6 and 17.7 against 1583.2 and 18.0 after 22 s; 903.2 and 45.2 before, respawned); at 25 the RAM outside the
   render packets and the ninja's trace are identical to the build before. Left in frames: its countdown from 60
   (+0x3a8), which only sets a matrix again (+0x3b0) from the time of day's angle, fixed here.
-- **Still counted in frames (not fixed yet):** smaller per-frame values whose effect on the picture is not seen yet (writers `0x1549f0`, `0x1effe8`, `0x3f8e28` and
-  after, `0x474280`, `0x47d87c`). Found with a temporary store watch (two lines in BozoEngine's `bozo::store`: the last
-  pc and ra of every store into a range), not kept.
+- **The rest, fixed (2026-11-29).** `build/scratch/rate60.py` over the paired dumps after the fixes above, each word's
+  writers and readers found with a temporary watch (BozoEngine's `bozo::store` and `bozo::load`: the last pc and ra
+  of every access to a range; not kept):
+  - **The particles** (`0x1cab10` steps an emitter's 64, 0x110 bytes apart; `0x1ca620` spawns one when something calls
+    for it): a particle's drawn position is its start plus its velocity from its age (+8, +1 a frame, with a drag
+    +0x70), its phases (fade in, hold, fade out: +4 1, 2, 3) end at ages in frames, its colour (+0x84-0x90) and two
+    more values (+0x74, +0x7c) step by their rates (+0x94-0xa0, +0x78, +0x80) a frame. Native sites: the age's step
+    `0x1caf7c` by the frame's time in console frames, the steps' `add.s` (`0x1cabdc`, `0x1cabec`, `0x1cac0c`-`0x1cac3c`)
+    by as much. After it a burst's ages at 60 follow 25's by game time (8.3 against 8.0 at 2.48 s, the last gone by
+    7.2 s at both).
+  - **The play time** (`0x1089a0`, called a frame by `0x108860`): its frame count (+0x14, `0x626444` here) and a second
+    every 25 (+9, then minutes, hours, days at +0xa, +0xb, +0xd). At 60 the clock ran 2.4 times as fast. A native site at
+    `0x1089ac` adds a console frame once the frames' time adds up to one (at most one a frame); the second's check (the
+    count modulo 25 is 1, each call) must not pass again while the count stays, so on those frames the divisor (v1)
+    is set to the count itself. After it the paired runs end at 3:11 at both rates (548 and 540 frames counted).
+  - **A positional sound's repeat** (`0x2b7d...`, through `0x23a120` and the sound system's `0x23e150`): played again
+    only when the stage's frame count (`0x1596b0` counts it at +0x74, `0x23a220` its one reader) is past the last + 10.
+    Native sites at `0x2b7ec0`, `0x2b7fac`, `0x2b80b0` (the `addiu 10`) make it 10 console frames in this rate's.
+  - **A sound state's lock** (`0x1792d0` changes the state of the object `0x17d1...` updates, with its sounds): no change
+    again while its countdown (+0x14, -1 a frame) runs, set to 10 at `0x1794d4`; a native site makes it 10 console
+    frames in this rate's.
+  - **Harmless:** the stage's frame count itself, the sound object's own count (+0x10: read only where it is counted),
+    the objects' last-updated stamps (`0x4b10ac`, `0x4b10c0`), libpad's read counter (`0x625a64`), a frame count at
+    `0x625aec` (only counted and reset), the render list's frame number (`0x626038`), the render cache's tick
+    (`0x626138`), a search's visit count (`0x624bb8`, `0x1ed700`). The rest of what still differs is the mist's and the
+    particles' draw data, from the two runs' paths apart after the wall.
+  At 25 the RAM outside the render packets (55 dumps) and the ninja's trace are identical to the build before.

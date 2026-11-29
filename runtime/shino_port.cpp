@@ -216,6 +216,63 @@ namespace shino
                 ctx->f[to] = step * consoleFrames(rdram);
                 return true;
             }
+            // The particles (0x1cab10 steps an emitter's 64, 0x110 bytes apart; 0x1ca620 spawns one): a particle's
+            // drawn position is its start + velocity from its age (+8, +1 a frame), its phases (fade in, hold, fade out)
+            // end at ages in frames, its colour (+0x84-0x90) and two more values (+0x74, +0x7c) step by their rates a
+            // frame. Its age by the frame's time in console frames, the steps by as much.
+            case 0x001caf7cu: // native site: mtc1 v0,f0: the particle's age step (1)
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = consoleFrames(rdram);
+                return true;
+            case 0x001cabdcu: // native site: add.s f0,f0,f2: +0x74 by +0x78
+            case 0x001cabecu: // native site: add.s f0,f0,f2: +0x7c by +0x80
+            case 0x001cac0cu: // native site: add.s f0,f0,f2: red by its step
+            case 0x001cac1cu: // native site: add.s f0,f0,f2: green by its step
+            case 0x001cac2cu: // native site: add.s f0,f0,f2: blue by its step
+            case 0x001cac3cu: // native site: add.s f0,f0,f2: alpha by its step
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[2] * consoleFrames(rdram);
+                return true;
+            // A positional sound's repeat (0x2b7d..., through 0x23a120): played again only when the stage's frame count
+            // (0x1596b0's +0x74, read by 0x23a220) is past the last time + 10. The 10 console frames in this rate's.
+            // A sound state's lock (0x1792d0 changes the state of the object 0x17d1... updates, with its sounds): no
+            // change again until its countdown (+0x14, -1 a frame) has run out, set to 10 frames.
+            case 0x001794d4u: // native site: addiu v1,zero,10
+                if (!otherRate())
+                    return false;
+                ctx->r[3].sd[0] = std::lround(10.0f / consoleFrames(rdram));
+                return true;
+            case 0x002b7ec0u: // native site: addiu v1,v1,10
+            case 0x002b7facu: // native site: addiu v0,v0,10
+            case 0x002b80b0u: // native site: addiu v0,v0,10
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t reg = pc == 0x002b7ec0u ? 3u : 2u;
+                const int32_t frames = static_cast<int32_t>(std::lround(10.0f / consoleFrames(rdram)));
+                ctx->r[reg].sd[0] = static_cast<int32_t>(ctx->r[reg].uw[0] + static_cast<uint32_t>(frames));
+                return true;
+            }
+            // The play time (0x1089a0, a frame): its frame count +0x14, a second every 25 frames into +9 (then minutes,
+            // hours, days). Counted in console frames: +1 once they add up to one (at most one a frame, as the console's
+            // when its frames run long). The second is checked each call (the count modulo v1 = 25 is 1): when the count
+            // stays, v1 becomes the count itself so the check fails (the count modulo itself is 0).
+            case 0x001089acu: // native site: addiu a2,a2,1
+            {
+                if (!otherRate())
+                    return false;
+                static float frames = 0.0f;
+                frames = std::min(frames + consoleFrames(rdram), 2.0f);
+                const uint32_t add = frames >= 1.0f ? 1u : 0u;
+                frames -= static_cast<float>(add);
+                const uint32_t count = ctx->r[6].uw[0] + add;
+                ctx->r[6].sd[0] = static_cast<int32_t>(count);
+                if (!add && count)
+                    ctx->r[3].sd[0] = static_cast<int32_t>(count);
+                return true;
+            }
             case 0x001cbef0u: // native site: add.s f1,f1,f2: the wobble's x step (+0xbc)
             case 0x001cbf00u: // native site: add.s f1,f1,f2: the wobble's y step (+0xc0)
                 if (!otherRate())
