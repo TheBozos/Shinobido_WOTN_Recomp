@@ -487,6 +487,51 @@ namespace shino
                     return false;
                 ctx->f[1] = ctx->f[1] + ctx->f[2] * consoleFrames(rdram);
                 return true;
+            // The 2D sprites' fader (+0x28 of a sprite, stepped by 0x1ca0d0 from each sprite's update 0x151178): its alpha
+            // (+4) by its rate (+0) a frame, the rate 255 / (25 x the fade's seconds) (0x1c9f10 / 0x1c9f40): the boot's
+            // SCEE logo fades in and out over 0.5 s each (0x2bde60), 0.21 s at 60. By console frames.
+            case 0x001ca0f0u: // native site: add.s f1,f2,f1: the alpha + the rate
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            // The stage's fog transition (s1, stepped by 0x154300 from the stage 0x153580 and the night sky 0x1cbd70; set up
+            // by 0x154110 over 25 x its seconds frames, +4): each frame the fog's
+            // colour and distances (+0x10-0x28) by their deltas (+0x48-0x60) and the elapsed frames (+8) by 1.0 while
+            // under +4; then a hold (+0xc) by 1.0 a frame up to 900 (36 s) before a queued next one. By console frames,
+            // the transition's last step cut to the frames left (it ends on its target, as at 25).
+            case 0x0015436cu: // native site: add.s f0,f0,f1: +0x10 by +0x48
+            case 0x0015437cu: // native site: add.s f0,f0,f1: +0x14 by +0x4c
+            case 0x0015438cu: // native site: add.s f0,f0,f1: +0x18 by +0x50
+            case 0x0015439cu: // native site: add.s f0,f0,f1: +0x1c by +0x54
+            case 0x001543acu: // native site: add.s f0,f0,f1: +0x20 by +0x58
+            case 0x001543bcu: // native site: add.s f0,f0,f1: +0x24 by +0x5c
+            case 0x001543ccu: // native site: add.s f0,f0,f1: +0x28 by +0x60
+            case 0x001543f0u: // native site: add.s f0,f1,f0: the elapsed frames + 1.0
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t fog = ctx->r[17].uw[0];
+                float frames = consoleFrames(rdram);
+                if (fog >= 0x100000u && fog < 0x1FFFF00u)
+                {
+                    float length, elapsed;
+                    std::memcpy(&length, rdram + fog + 4u, 4);
+                    std::memcpy(&elapsed, rdram + fog + 8u, 4);
+                    if (length - elapsed > 0.0f)
+                        frames = std::min(frames, length - elapsed);
+                }
+                if (pc == 0x001543f0u)
+                    ctx->f[0] = ctx->f[1] + frames;
+                else
+                    ctx->f[0] = ctx->f[0] + ctx->f[1] * frames;
+                return true;
+            }
+            case 0x001545b0u: // native site: add.s f0,f1,f0: the hold + 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] + consoleFrames(rdram);
+                return true;
             // Widescreen at the game's own source (docs/NATIVE_3D.md): each camera's view 4/3 as wide, so the game
             // projects and culls for 16:9 itself. The main camera's centred (Hor+); the others' (the radar's: its needle
             // at its view's top right) also shifted an eighth of the screen right, their drawing 3/4 as wide towards the

@@ -1028,8 +1028,8 @@ Checked: mission 2's character state frames (+0xcc8) by game time, 25 / 60, were
 run is identical in RAM and the ninja's trace.
 
 Not done: the counters these scenes did not run (1,793 of the 2,307 sites counted never ran in the two sweeps) and timers of other shapes (a counter compared with a time computed
-elsewhere, a float accumulated a frame); three per-frame counters read but not judged (`0x183dcc`, `0x2002a4`,
-`0x17b77c`); and floats that still differ at 60 (rotations and positions of a few objects, effects' values), many of them
+elsewhere, a float accumulated a frame); the three per-frame counters once left (`0x183dcc`, `0x2002a4`,
+`0x17b77c`) are judged below ("Fades, fog and three counters"); and floats that still differ at 60 (rotations and positions of a few objects, effects' values), many of them
 the two runs' paths apart (a guard's perception events differ once the ninja's path does).
 
 ## In-engine cutscenes at 60 (2026-11-29)
@@ -1070,6 +1070,38 @@ Now at 60 the port's vblank handler sets NTSC's fields whenever it finds PAL's o
 its start `0x32713c` and its return `0x3272bc` mark it: a movie times its pictures and sound by PAL's fields). In the
 window from a fresh boot: 60 frames a second through the boot, 25 in the cutscene, 60 in play. The intro at 60
 (headless, its sound against the disc's): every 5-second step at 1.0000, as at 25.
+
+## Fades, fog and three counters (2026-11-29)
+
+**The boot's logo.** The SCEE logo (`0x2bde60`, a step of the boot manager `0x2bd630`) loads, fades in over 0.5 s, holds
+4.0 s of the timer's time (+0x20 by the step) and fades out over 0.5 s. Its fades are the 2D sprites' fader (+0x28 of a
+sprite, stepped by `0x1ca0d0` from each sprite's update `0x151178`): the alpha (+4) by a rate (+0) a frame, the rate
+255 / (25 x the fade's seconds) (`0x1c9f10`, `0x1c9f40`: 25.0 is 0x41c8). At 60 each fade took 0.21 s. A native site at
+the add (`0x1ca0f0`) scales the rate by the frame's console frames. Traced (the fader's alpha by the timer's clock):
+the logo 4.04 s from its fade-in to its fade-out at 25 and 3.98 s at 60, its fade-out 0.56 s and 0.53 s (30 and 63
+steps). The rest of the boot's difference is before the logo: the first task (`0x4f07b0`, state 0, `0x4f0940`) polls a
+loader each frame until it is done, 40 frames at either rate (the port's reads take no time); a load, not timed content.
+The boot manager also waits 3 frames at each hand-over (+8 to 3 while +0x1d is 4: 0.12 s at 25, 0.05 s at 60), left.
+
+**The stage's fog transitions.** Every load of 25.0 in the game's code (36) was read: most multiply the frame's step by
+25 (its console frames: right at any rate) or are distances. One more spent frames: the fog transition (`0x154300`,
+stepped from the stage `0x153580` and the night sky `0x1cbd70`; set up by `0x154110` over 25 x its seconds frames, +4):
+each frame the fog's colour and distances (+0x10-0x28, written to the stage's fog by `0x4382e0` / `0x438330`) by their
+deltas (+0x48-0x60) and the elapsed frames (+8) by 1.0 while under +4, then a hold (+0xc) by 1.0 a frame up to 900
+(36 s) before a queued next transition (`0x1545d0`). Native sites on the seven deltas' adds and the elapsed frames'
+(`0x15436c`-`0x1543cc`, `0x1543f0`) step them by console frames, the last step cut to the frames left (it ends on its
+target, as at 25), and on the hold's (`0x1545b0`). Traced from New Game: the castle's transition (5 console frames)
+steps 5 times at 25 and 11 at 60, the same game time. Not read through: `0x3fcd00` sets up to three channels with a
+delta of (target - current) / (25 x seconds), and their stepper was not found.
+
+**Three counters**, judged:
+- `0x183dcc` (+0x2e0, +1): the animation player `0x183be0` counts the loops of a looping animation as its frame (+0x80, a
+  float stepped by time) passes the loop's end. A script command (`0x310940`) waits for N loops. By time already.
+- `0x2002a4` (+0x30, +1): a collision contact list's used count (capacity +0x34, overflow flag +0x78). Not a timer.
+- `0x17b77c` (+0x14 of 24-byte slots, +1): characters in a slot this frame. The slot vector is erased every frame
+  (`0x178140` from `0x17bab0`), and `0x17bbd0`'s test of 6 or more is six characters. Not a timer.
+
+Checked at 25: the castle grounds' paired run (55 RAM dumps) identical outside the render packets, its time trace too.
 
 ## The port's pages in the pause menu (2026-11-29)
 
@@ -1183,7 +1215,8 @@ frame: at 25 the ninja overshoots before it is seen).
   vblank (2,936 against 2,863), and the boot's sound recorded at both rates correlates at 0.999, 0.5 s earlier at 60:
   the logos before the movie are that much shorter (counted partly in frames);
 - the final fight in the window at 60: 60.0 frames a second (8-11 ms of CPU a frame); headless 98 to 123.
-Left: the logos' half second; a save state made at 25 loaded at 60 moves the timer's clock once (its rate set again).
+Left: the logos' half second (fixed 2026-11-29: "Fades, fog and three counters"); a save state made at 25 loaded at 60
+moves the timer's clock once (its rate set again).
 
 **60 is the default** (2026-11-27): `shino::fps60()` (`runtime/shino_port.cpp`) is on unless `SHINO_60FPS=0`. Pad
 scripts are keyed on frames, so the ones made at 25 (`tools/play`, the save-state play tests) run with
