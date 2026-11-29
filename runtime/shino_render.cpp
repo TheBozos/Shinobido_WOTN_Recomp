@@ -273,6 +273,14 @@ namespace shino
             if (static const int forced = fps60 ? 1 : std::getenv("SHINO_FRAME_VBLANKS") ? std::atoi(std::getenv("SHINO_FRAME_VBLANKS")) : 0;
                 forced > 0 && forced < 0xFF)
                 wr8(kVblanksPerFrame, static_cast<uint8_t>(forced));
+            // At 60 the kernel's fields are NTSC's (60 a second, shino_main.cpp), but the game asks for PAL's itself
+            // (sceGsResetGraph's video mode 3: the movie player, and the game's own set-up at boot and after a movie),
+            // which left everything after it at 50 fields a second while the timer counts each as 1/60 s: the game
+            // 17% slow (the window at 50 frames a second after New Game). Outside the movie player (which times its
+            // pictures and sound by PAL's fields), NTSC's again.
+            if (fps60 && !shino::moviePlaying())
+                if (bozo::ee::Kernel &k = bozo::port::kernel(rt); k.field() > 5400000u) // PAL's 5,898,240 cycles
+                    k.fieldRate(60000, 1001);
             if (fps60)
                 if (const uint32_t timer = rd32(kGp - 0x6CECu); timer >= 0x100000u && timer < 0x1FFFF00u)
                 {

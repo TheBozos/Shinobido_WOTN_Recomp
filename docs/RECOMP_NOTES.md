@@ -1052,6 +1052,15 @@ on the console. Measured headless at 60: the fixed-step stretch through the open
 over 3,041 fields (50.7 s: its loading frames longer); then 1/60. The Hideout, play and the pause menu do not fix the
 step (1/60 throughout, 0.04 only at loads), so only cutscenes are paced. At 25 nothing changes (60 only).
 
+**And a fresh boot at 60 ran at 50 fields a second.** In the window from a fresh boot the game ran 50 frames a second, the
+cutscene 21: the kernel's fields were PAL's. The game asks for PAL itself (`sceGsResetGraph` with video mode 3: at boot,
+and the movie player `0x327130`), which set the kernel to 50 fields a second; only a save state loaded at 60 set NTSC's
+again (`shino_main.cpp`). The timer counted each field as 1/60 s: everything after a fresh boot or a movie 17% slow.
+Now at 60 the port's vblank handler sets NTSC's fields whenever it finds PAL's outside the movie player (native sites at
+its start `0x32713c` and its return `0x3272bc` mark it: a movie times its pictures and sound by PAL's fields). In the
+window from a fresh boot: 60 frames a second through the boot, 25 in the cutscene, 60 in play. The intro at 60
+(headless, its sound against the disc's): every 5-second step at 1.0000, as at 25.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

@@ -22,6 +22,7 @@ namespace shino
 {
     namespace
     {
+        bool g_moviePlaying = false; // the game's movie player (0x327130) under way (moviePlaying)
         void returnZero(uint8_t *, R5900Context *ctx, Runtime *)
         {
             ctx->r[2].ud[0] = 0;
@@ -351,6 +352,14 @@ namespace shino
                     return false;
                 ctx->f[0] = ctx->f[1] - ctx->f[0] * consoleFrames(rdram);
                 return true;
+            // The movie player (0x327130): it asks for PAL's fields (sceGsResetGraph, video mode 3) and times its pictures
+            // and sound by them; the vblank handler leaves them PAL while it runs (at 60, NTSC's otherwise).
+            case 0x0032713cu: // native site: move s0,a0: the movie player starts
+                g_moviePlaying = true;
+                return false;
+            case 0x003272bcu: // native site: ld ra,0x10(sp): the movie player returns
+                g_moviePlaying = false;
+                return false;
             case 0x002a0f00u: // native site: lw a0,0x18(a0): the pause list's buttons pressed (the port's pages, shino_menu.cpp)
                 return menu::pauseInput(rdram, ctx);
             case 0x0041119cu: // native site: lw v1,0x18(v1): the title's buttons pressed (Cross, Triangle or Start)
@@ -663,6 +672,7 @@ namespace shino
     } // namespace
 
     uint32_t missionFlowState() { return g_missionFlowState.load(); }
+    bool moviePlaying() { return g_moviePlaying; }
 
     bool fps60()
     {

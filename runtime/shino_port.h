@@ -27,6 +27,8 @@ namespace shino
     // The game at 60 frames a second (the default; SHINO_60FPS=0: the console's 25): fields at NTSC's rate, a frame every
     // field, the game's frame timer told so, the characters' gravity on the console's path (docs/RECOMP_NOTES.md).
     bool fps60();
+    // The game's movie player (0x327130) under way (its own native sites): its PAL fields kept (shino_render.cpp).
+    bool moviePlaying();
     // A VIF0 source chain (TTE: its tags' VIF codes too), its codes read into the port's VU0 (vif::codes0).
     void vif0Chain(uint8_t *rdram, Runtime *rt, uint32_t tadr);
 
