@@ -92,6 +92,29 @@ namespace shino
             std::memcpy(&h, rdram + timer + 8u, 4);
             return h > 0.0f && h < 1.0f ? h / kConsoleStep : 1.0f;
         }
+        // The whole console frames the game's frames have made up to this one (the frame timer's steps over 0.04 added
+        // up, the fraction carried): at 60, 0 or 1 (five in twelve); a slow frame more. Counted once a frame, when the
+        // timer's clock (+0x1c) moves: every site reads the same count for a frame, whether it runs before or after the
+        // game sets the timer, so each counts each frame once. For the game's frame timers (shino_timers.cpp).
+        int32_t consoleTicks(const uint8_t *rdram)
+        {
+            static uint32_t lastClock = ~0u;
+            static float carried = 0.0f;
+            static int32_t ticks = 1;
+            uint32_t timer, clock;
+            std::memcpy(&timer, rdram + 0x625a84u, 4);
+            if (timer < 0x100000u || timer >= 0x1FFFFF0u)
+                return 1;
+            std::memcpy(&clock, rdram + timer + 0x1Cu, 4);
+            if (clock != lastClock)
+            {
+                lastClock = clock;
+                carried += std::min(consoleFrames(rdram), 4.0f);
+                ticks = static_cast<int32_t>(carried + 1e-4f);
+                carried = std::max(0.0f, carried - static_cast<float>(ticks));
+            }
+            return ticks;
+        }
 
         bool gravityStep(uint8_t *rdram, R5900Context *ctx, int valueRegister, float factor, int objectRegister = 17)
         {
@@ -161,6 +184,108 @@ namespace shino
             // A mist puff's frame (0x343880, the puff at a1): its age +1 and its size +0.7 a frame, respawned past 40
             // (0x3436e0), faded in and out over its age (0x343900). At 25 a second a puff lives 1.6 s; at 60 it would
             // live 0.67 s and grow 2.4 times as fast: both steps scaled to the frame's time.
+            // The game's frame timers (a field counted up or down by 1 a frame, against a limit in frames: written for 25
+            // a second): found by playing at 60 with every +1 / -1 field update counted (the ones that run every frame),
+            // read one by one (docs/RECOMP_NOTES.md, "Frame timers at 60"). At another rate they move by the console
+            // frames the game's frames made up (consoleTicks: 0 or 1 at 60), so each keeps the console's time.
+            case 0x00108a88u: // native site: addiu v0,v0,1: a button combination held (91 frames)
+            case 0x001221e0u: // native site: addiu v1,v1,1: frames with no button held (the pad's idle count)
+            case 0x00167570u: // native site: addiu v0,v0,1: a character state's frames (900: it ends)
+            case 0x00168164u: // native site: addiu v0,v0,1: a character state's frames (its data's seconds x 25)
+            case 0x00168b80u: // native site: addiu v0,v0,1: a character's frames up to 4
+            case 0x0016cc44u: // native site: addiu v1,v1,1: a character state's frames (10)
+            case 0x0016d684u: // native site: addiu v0,v0,-1: a patrol route's wait at a point
+            case 0x0016d89cu: // native site: addiu v0,v0,-1: a character's countdown (+0xcec)
+            case 0x0016f02cu: // native site: addiu v1,v1,1: a character's frames (+0xd70, 31)
+            case 0x0016f428u: // native site: addiu v0,v0,-1: a character's countdown (+0xd84)
+            case 0x0016f584u: // native site: addiu v1,v1,-1: a character's countdown (+0xda0)
+            case 0x0016fa34u: // native site: addiu v0,v0,1: a character's frames (+0xd94, 61)
+            case 0x00173b08u: // native site: addiu v0,v0,1: a character's frames (+0xbe0, every 30)
+            case 0x00173ed4u: // native site: addiu v1,v1,1: a character's frames (+0xbe6, 3 and 7)
+            case 0x0024eb38u: // native site: addiu v0,v0,1: the Hideout's frames against a limit (+0xa4 / +0xa8)
+            case 0x0034e1a4u: // native site: addiu v0,v0,1: an enemy's frames (+0xd18, 120)
+            case 0x00351198u: // native site: addiu v0,v0,1: an enemy's frames (+0xd18, 130)
+            case 0x00354bf0u: // native site: addiu v0,v0,-1: an enemy's countdown (+0xce8)
+            case 0x0035f65cu: // native site: addiu v0,v0,1: an enemy's frames (+0x134, 15)
+            case 0x0035f6f0u: // native site: addiu v0,v0,1: an enemy's frames (+0x134, 30)
+            case 0x00374b98u: // native site: addiu v1,v1,-1: a countdown (+8, kept at 0)
+            case 0x0037cd30u: // native site: addiu v1,v1,-1: an enemy action's countdown (+4)
+            case 0x0037ce20u: // native site: addiu v0,v0,-1: an enemy action's countdown (+4)
+            case 0x0037d524u: // native site: addiu v1,v1,-1: an enemy action's countdown (+0xc)
+            case 0x0037d5e0u: // native site: addiu v1,v1,-1: an enemy action's countdown (+0xc)
+            case 0x0037d618u: // native site: addiu v0,v0,-1: an enemy action's countdown (+0xc)
+            case 0x0037d748u: // native site: addiu v1,v1,-1: an enemy action's countdown (+4)
+            case 0x0037da20u: // native site: addiu v0,v0,-1: an enemy action's countdown (+4)
+            case 0x0037e684u: // native site: addiu v0,v0,-1: an enemy action's countdown (+0xc)
+            case 0x00390b00u: // native site: addiu v0,v0,1: a character state's frames (+0xcc8, 300)
+            case 0x003923c8u: // native site: addiu v0,v0,1: a phase's frames (+0x7c, 51)
+            case 0x003b1384u: // native site: addiu v0,v0,1: an effect's frames against its length
+            case 0x003b179cu: // native site: addiu v0,v0,1: an effect's frames against its length
+            case 0x003c0f74u: // native site: addiu v1,v1,1: a cycle's frames (+0x90, every 18)
+            case 0x003c3980u: // native site: addiu v0,v0,1: a phase's frames (+0x80, 61)
+            case 0x003ec278u: // native site: addiu v1,v1,1: a phase's frames (+0x20, 11)
+            case 0x003edba8u: // native site: addiu v0,v0,1: a boss effect's frames (+0xe0)
+            case 0x003edf30u: // native site: addiu v1,v1,-1: a boss effect's countdown (+0x40)
+            case 0x003f8760u: // native site: addiu v0,v0,1: the castle effect's frames (+0x3c)
+            case 0x003f8784u: // native site: addiu v0,v0,1: the castle effect's frames (+0x40)
+            {
+                if (!otherRate())
+                    return false;
+                struct Timer
+                {
+                    uint32_t pc;
+                    uint8_t reg;
+                    int8_t step;
+                };
+                static constexpr Timer kTimers[] = {
+            {0x00108a88u, 2, 1},
+            {0x001221e0u, 3, 1},
+            {0x00167570u, 2, 1},
+            {0x00168164u, 2, 1},
+            {0x00168b80u, 2, 1},
+            {0x0016cc44u, 3, 1},
+            {0x0016d684u, 2, -1},
+            {0x0016d89cu, 2, -1},
+            {0x0016f02cu, 3, 1},
+            {0x0016f428u, 2, -1},
+            {0x0016f584u, 3, -1},
+            {0x0016fa34u, 2, 1},
+            {0x00173b08u, 2, 1},
+            {0x00173ed4u, 3, 1},
+            {0x0024eb38u, 2, 1},
+            {0x0034e1a4u, 2, 1},
+            {0x00351198u, 2, 1},
+            {0x00354bf0u, 2, -1},
+            {0x0035f65cu, 2, 1},
+            {0x0035f6f0u, 2, 1},
+            {0x00374b98u, 3, -1},
+            {0x0037cd30u, 3, -1},
+            {0x0037ce20u, 2, -1},
+            {0x0037d524u, 3, -1},
+            {0x0037d5e0u, 3, -1},
+            {0x0037d618u, 2, -1},
+            {0x0037d748u, 3, -1},
+            {0x0037da20u, 2, -1},
+            {0x0037e684u, 2, -1},
+            {0x00390b00u, 2, 1},
+            {0x003923c8u, 2, 1},
+            {0x003b1384u, 2, 1},
+            {0x003b179cu, 2, 1},
+            {0x003c0f74u, 3, 1},
+            {0x003c3980u, 2, 1},
+            {0x003ec278u, 3, 1},
+            {0x003edba8u, 2, 1},
+            {0x003edf30u, 3, -1},
+            {0x003f8760u, 2, 1},
+            {0x003f8784u, 2, 1}};
+                for (const Timer &t : kTimers)
+                    if (t.pc == pc)
+                    {
+                        ctx->r[t.reg].sd[0] = static_cast<int32_t>(ctx->r[t.reg].uw[0] + static_cast<uint32_t>(t.step * consoleTicks(rdram)));
+                        return true;
+                    }
+                return false;
+            }
             case 0x002a0f00u: // native site: lw a0,0x18(a0): the pause list's buttons pressed (the port's pages, shino_menu.cpp)
                 return menu::pauseInput(rdram, ctx);
             case 0x0041119cu: // native site: lw v1,0x18(v1): the title's buttons pressed (Cross, Triangle or Start)

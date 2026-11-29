@@ -952,6 +952,50 @@ between a fast state and a slow one from run to run, no difference within either
 is spread over its first pass (the transform, the flags, the fog) and the facing tests, none of it a branch or a store
 to take away.
 
+## Frame timers at 60 (2026-11-29)
+
+Played at 60 beyond the castle grounds: `build/scratch/pair60.py` plays one scripted sequence from a save state at 25 and
+at 60 at the same game times (the 60 steps after the load read from a first run), RAM dumped every 0.8 s; `rate60.py`
+then lists the words that move about 2.4 times as fast at 60, `classify60.py` drops the frame stamps (a halfword equal
+to the 16-bit tick at `0x672df8`), and a watch run names their writers. Scenes: the starts of missions 2, 3, 4 and 6,
+the final fight, the Hideout (its menus).
+
+What it found: the game times its characters' and enemies' behaviour in frames, written for 25 a second. A character
+state's frames (+0xcc8, reset with its neighbours +0xca0 to +0xcd4 at every state change, `0x164b60`) end the state at
+900 (`0x167570`: 36 s at 25, 15 s at 60) or at a duration from data times 25 (`0x168164`); a patrol route's points each
+wait 25 frames (`0x16d684`, the entries' +0x1c); enemies' and bosses' actions count down their own fields.
+
+To find them all, not only the ones the scenes showed: every field update by +1 or -1 in the game's code
+(`build/scratch/incscan.py`: a load of a field, `addiu` +-1, the store back; Sony's libraries left out) is 2,312
+sites; a temporary build made them all native sites that count the frames each runs in (`gen_count.py`), played at
+60 without Unseen (the guards spot, fight, search) through the castle grounds, missions 2, 3, 4, 6, the final fight
+and the Hideout, a minute each. 249 ran, 113 in 60 frames or more; read one by one (`build/scratch/count/contexts.txt`),
+with the sites of the same pattern a first scan had found that these scenes did not reach (a counter against a
+constant limit), they make 40 frame timers; the rest are list and loop counts, reference counts, ring indices, the
+renderer's counters, and the timers handled before (the play time, the sound timers).
+
+The fix: `consoleTicks` counts the whole console frames (0.04 s) the game's frames have made up, the frame timer's
+steps added up with the fraction carried, once a frame (when the timer's clock moves: every site reads the same count
+for a frame). At 60 it is 0 or 1 (five frames in twelve); at 25 always 1. The 40 timers' `addiu` are native sites
+that add that count (times their step) instead of 1, at another rate than the console's only; each keeps the
+console's time, its limit in frames as the game wrote it. They are the character states' (`0x167570`, `0x168164`,
+`0x168b80`, `0x16cc44`, `0x16f02c`, `0x16fa34`, `0x173b08`, `0x173ed4`, `0x390b00`), their countdowns (`0x16d89c`,
+`0x16f428`, `0x16f584`), the patrol routes' waits (`0x16d684`), enemies' and bosses' (`0x34e1a4`, `0x351198`, `0x354bf0`,
+`0x35f65c`, `0x35f6f0`, `0x374b98`, `0x37cd30`, `0x37ce20`, `0x37d524`, `0x37d5e0`, `0x37d618`, `0x37d748`, `0x37da20`,
+`0x37e684`, `0x3923c8`, `0x3c0f74`, `0x3c3980`, `0x3ec278`, `0x3edba8`, `0x3edf30`), effects' lengths (`0x3b1384`,
+`0x3b179c`, `0x3f8760`, `0x3f8784`), the pad's idle count and a button combination held (`0x1221e0`, `0x108a88`), the
+Hideout's (`0x24eb38`).
+
+Checked: mission 2's character state frames (+0xcc8) by game time, 25 / 60, were 93 / 259, 193 / 499, 288 / 726 and are
+93 / 94, 193 / 194, 288 / 291; the pairs ran at 60 through every scene without a fault; at 25 the castle grounds' paired
+run is identical in RAM and the ninja's trace.
+
+Not done: the counters these scenes did not run (2,058 of the 2,312 sites did not run at all: the other missions'
+enemies, the bosses but the last, the cutscenes) and timers of other shapes (a counter compared with a time computed
+elsewhere, a float accumulated a frame); three per-frame counters read but not judged (`0x183dcc`, `0x2002a4`,
+`0x17b77c`); and floats that still differ at 60 (rotations and positions of a few objects, effects' values), many of them
+the two runs' paths apart (a guard's perception events differ once the ninja's path does).
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
