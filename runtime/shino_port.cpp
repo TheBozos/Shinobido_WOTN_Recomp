@@ -527,6 +527,42 @@ namespace shino
                     ctx->f[0] = ctx->f[0] + ctx->f[1] * frames;
                 return true;
             }
+            // A speaking character's face (the Hideout's dialogues: the object at gp-0x6bc0 +0x28, played by 0x3fcb10 from
+            // 0x24ad40): its letter strings by time (30 a second), and up to three channels (+0x34, 16 bytes each, set by
+            // 0x3fcd00 from the scripts) easing a value (+4) towards a target (+0xc) by a delta (+8) a frame, the delta
+            // (target - value) / (25 x seconds); stepped by 0x3fce10, which stops it on the target. By console frames.
+            // A 2D sprite's puffs (+0x44 of some sprites, made by 0x3e3fc0 in the sprites' constructor; stepped by 0x3e3bf0):
+            // each frame, one chance in three (rand() % 3) to start one in a free slot of four; each puff then moves by
+            // its velocity, grows by 0.04 twice and ages by 1.0 a frame up to 25 (its life, +0x4c by 0x3e3600), fading as
+            // it ages: a second of the console's. The steps by console frames, and the chance only on frames that complete
+            // a console frame (at 60 five in twelve): as many puffs a second.
+            case 0x003e3c14u: // native site: mfhi v1: rand() % 3, 0 starts a puff
+                if (!otherRate() || consoleTicks(rdram) > 0)
+                    return false;
+                ctx->r[3].sd[0] = 1; // no chance this frame
+                return true;
+            case 0x003e3d88u: // native site: add.s f0,f0,f1: x + its velocity
+            case 0x003e3d98u: // native site: add.s f0,f0,f1: y + its velocity
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x003e3da4u: // native site: add.s f0,f0,f5: a size + 0.04
+            case 0x003e3db0u: // native site: add.s f0,f0,f5: the other + 0.04
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[5] * consoleFrames(rdram);
+                return true;
+            case 0x003e3e18u: // native site: add.s f0,f0,f4: the age + 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[4] * consoleFrames(rdram);
+                return true;
+            case 0x003fce2cu: // native site: add.s f0,f0,f1: the value + the delta
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[1] * consoleFrames(rdram);
+                return true;
             case 0x001545b0u: // native site: add.s f0,f1,f0: the hold + 1.0
                 if (!otherRate())
                     return false;

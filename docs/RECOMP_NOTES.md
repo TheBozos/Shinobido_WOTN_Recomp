@@ -1091,8 +1091,23 @@ deltas (+0x48-0x60) and the elapsed frames (+8) by 1.0 while under +4, then a ho
 (36 s) before a queued next transition (`0x1545d0`). Native sites on the seven deltas' adds and the elapsed frames'
 (`0x15436c`-`0x1543cc`, `0x1543f0`) step them by console frames, the last step cut to the frames left (it ends on its
 target, as at 25), and on the hold's (`0x1545b0`). Traced from New Game: the castle's transition (5 console frames)
-steps 5 times at 25 and 11 at 60, the same game time. Not read through: `0x3fcd00` sets up to three channels with a
-delta of (target - current) / (25 x seconds), and their stepper was not found.
+steps 5 times at 25 and 11 at 60, the same game time.
+
+**A speaking face's channels.** `0x3fcd00` belongs to the Hideout dialogues' face player (the object at gp-0x6bc0 +0x28,
+played by `0x3fcb10` from `0x24ad40`): its letter strings (`0x3fc870` parses them: a-z a mouth frame (0x7a - letter) / 25
+for `0x1c18a0`, digits a length) run by time, 30 a second (30 x the step). Its up to three channels (+0x34, 16 bytes
+each: a character, a value, a delta, a target), set by script commands (`0x30d4d4`, `0x315d30`), ease a value for
+`0x1c18d0` by (target - value) / (25 x seconds) a frame (`0x3fce10`, stopped on the target). A native site on the add
+(`0x3fce2c`) by console frames. No channel was set in the runs tried (four Hideout states, mission 1's end into the
+Hideout): fixed from the code.
+
+**A 2D sprite's puffs.** The 17 hard-coded frame times (0.04, 0.02, 1/60) were read too: scales, but for one effect.
+Some 2D sprites carry puffs (+0x44, `0x3e3fc0` from the sprites' constructor; stepped by `0x3e3bf0`): each frame a chance
+in three (rand() % 3) to start one of four; each moves by its velocity, grows by 0.04 twice and ages by 1.0 up to 25
+(`0x3e3600`), fading with its age. Native sites step them by console frames (`0x3e3d88`, `0x3e3d98`, `0x3e3da4`,
+`0x3e3db0`, `0x3e3e18`) and give the chance only on frames that complete a console frame (`0x3e3c14`, the `mfhi`: five
+frames in twelve at 60): as many puffs a second as at 25. Not seen running (the boot to the title, the castle grounds,
+the Hideout, mission 3): fixed from the code.
 
 **Three counters**, judged:
 - `0x183dcc` (+0x2e0, +1): the animation player `0x183be0` counts the loops of a looping animation as its frame (+0x80, a
