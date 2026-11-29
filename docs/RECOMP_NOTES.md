@@ -1239,6 +1239,30 @@ emitter (`0x1cb6e0`, N particles a call from the effect spawner `0x1d2e30`) is c
 (0.317 s and 0.32 s); its calls are effects at a place and a distance, timed by the game's events, not counted in
 frames. More calls later in the minute at 60 follow the two runs' paths apart.
 
+### 32 more states (2026-11-30)
+
+Every sweep's sites not fixed yet (3,190: the +-1 updates, the float steps, the scales, the rate steps, the other
+constants, the second-register ones, the integer rates) in one counting build, played at 60 a minute each from 32 states
+not counted before, across the story (`h20`-`h225`, `i15`-`i60`, `j30`, `j40`, `k45`, `m51`, `m62`, `n75`, `p80`, `q84`,
+`q90`, `r97`-`r112`, `s130`, a Mosu, the scrolls, two flights, a Hideout; four at a time, `build/scratch/acount1-4`,
+`newseen.py`): 704 ran, 253 not seen in any earlier count. Most of those ran a frame or three (loads, events) or are
+reference counts (`0x1ad6dc` / `0x1ad748`, `0x24b090`, `0x19b63c`: a smart pointer's), a list's scroll by the pad
+(`0x2aabb0`), a menu item's place computed afresh (`0x2946a0`). Steps, fixed by the frame's time in console frames:
+- **A HUD element of six items** (`0x389400`, a method of the class at `0x61daa0`, whose other method holds the menu's
+  repeat delay `0x389304`; every frame in the story's states): each item's phase by its rate a frame wrapped at 2 (a
+  brightness pulse drawn by `0x389da0`; `0x389808`), its delay in frames by -1 then its alpha by 0.15 a frame to 0 or 1
+  (`0x389858`, `0x3898a8` by console frames; `0x389884`, `0x3898d4`, `0x3898f4`), and the whole by 0.15 a frame in or out
+  (+0x270: `0x389a84`, `0x389acc`).
+- **Two envelopes** (`0x356df0` and its twin `0x357340`: +0x44 and +0x48 counted down by 1.0 a frame, shaped over the
+  last 4; the story's states, a Mosu, the scrolls): `0x356e94`, `0x356f38`, `0x3573e4`, `0x357488`.
+- **A screen's fade in** (`0x3847d0`'s +0x9178 by 85 a frame to 255, the scrolls): `0x384858`.
+- **A timed move** (`0x3fab10`: for a count of frames, -1 a frame, a thing's two vectors by a move's): the count by
+  console frames (`0x3fab28`), the moves by the frame's time (`0x3fab60`, after both adds: + the move x (k - 1)).
+
+Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace; none of these runs
+there, each only at another rate); `h20`, `h170`, the scrolls, `poke1`, `k45` and mission 2 a minute each at 60, no
+fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

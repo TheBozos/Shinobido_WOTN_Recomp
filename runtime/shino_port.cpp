@@ -396,6 +396,86 @@ namespace shino
                     return false;
                 ctx->f[1] = 1.0f - std::pow(0.75f, consoleFrames(rdram));
                 return true;
+            // A HUD element of six items (0x389400, a method of the class at 0x61daa0; seen through the story's states):
+            // each item's phase (+0x9c) by its rate (+0xa0) a frame, wrapped at 2 (a brightness pulse, 0x389da0), its
+            // delay (+0xa8, frames) by -1 then its alpha (+0xa4) by 0.15 a frame to 0 or 1, and the whole by 0.15 a frame
+            // in or out (+0x270). The phase and the fades by the frame's time in console frames, the delays by console
+            // frames.
+            case 0x00389808u: // native site: add.s f0,f0,f5: the phase + its rate
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[5] * consoleFrames(rdram);
+                return true;
+            case 0x00389858u: // native site: sub.s f0,f0,f3: the delay - 1 (before fading out)
+            case 0x003898a8u: // native site: sub.s f0,f0,f3: the delay - 1 (before fading in)
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] - ctx->f[3] * static_cast<float>(consoleTicks(rdram));
+                return true;
+            case 0x00389884u: // native site: sub.s f0,f0,f1: the item's alpha - 0.15
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] - ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x003898d4u: // native site: add.s f0,f0,f1: the item's alpha + 0.15
+            case 0x003898f4u: // native site: add.s f0,f0,f1: the item's alpha + 0.15
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x00389a84u: // native site: sub.s f1,f2,f1: the whole's fade - 0.15
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] - ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x00389accu: // native site: add.s f1,f2,f1: the whole's fade + 0.15
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            // Two envelopes (+0x44, +0x48: counted down by 1.0 a frame, shaped over the last 4; 0x356df0 and its twin
+            // 0x357340, seen in the story's states and a Mosu encounter), and a screen's fade in (+0x9178 of 0x3847d0's
+            // object, by 85 a frame to 255).
+            case 0x00356e94u: // native site: sub.s f0,f1,f0: +0x44 - 1
+            case 0x00356f38u: // native site: sub.s f0,f1,f0: +0x48 - 1
+            case 0x003573e4u: // native site: sub.s f0,f1,f0: +0x44 - 1
+            case 0x00357488u: // native site: sub.s f0,f1,f0: +0x48 - 1
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] - ctx->f[0] * consoleFrames(rdram);
+                return true;
+            case 0x00384858u: // native site: add.s f1,f2,f1: the fade + 85
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            // A timed move (0x3fab10(a0 the thing, a1 the move)): for a count of frames (+0x20 of the move, -1 a frame) the
+            // thing's +0 and +0x10 by the move's +0 and +0x10 (sceVu0AddVector). The count by console frames, the moves
+            // by the frame's time (after both adds, + the move x (k - 1)).
+            case 0x003fab28u: // native site: addiu v0,v0,-1: the count
+                if (!otherRate())
+                    return false;
+                ctx->r[2].sd[0] = static_cast<int32_t>(ctx->r[2].uw[0] - static_cast<uint32_t>(consoleTicks(rdram)));
+                return true;
+            case 0x003fab60u: // native site: move v0,zero: after both adds, + the move x (k - 1)
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t p = ctx->r[17].uw[0], m = ctx->r[16].uw[0];
+                if (p >= 0x100000u && p < 0x1FFFFE0u && m >= 0x100000u && m < 0x1FFFFE0u)
+                {
+                    const float k = consoleFrames(rdram) - 1.0f;
+                    for (uint32_t i = 0; i < 0x20u; i += 4)
+                    {
+                        float x, v;
+                        std::memcpy(&x, rdram + p + i, 4);
+                        std::memcpy(&v, rdram + m + i, 4);
+                        x += v * k;
+                        std::memcpy(rdram + p + i, &x, 4);
+                    }
+                }
+                return false;
+            }
             // Steps by a rate field, a frame (build/scratch/ratescan.py, docs/RECOMP_NOTES.md "Steps by a rate"): by the
             // frame's time in console frames at another rate.
             // Two fades (0x293490: +0x54 and +0x58 by +0x5c / +0x60, 0.2 up or 0.3 down a frame between 0 and 1, a
