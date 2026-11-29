@@ -84,7 +84,7 @@ add_custom_target(shino_generate DEPENDS ${shino_sources})
 add_library(shino_game STATIC ${shino_sources})
 target_link_libraries(shino_game PUBLIC bozo_runtime_headers)
 target_include_directories(shino_game PUBLIC ${shino_gen})
-target_compile_options(shino_game PRIVATE -O1 -w -ffp-contract=off)
+target_compile_options(shino_game PRIVATE -O2 -w -ffp-contract=off) # -O2: the r94 fight 5-18% faster than at -O1 (docs/RECOMP_NOTES.md)
 
 # The VU1 microprograms, recompiled from the microcode packets of the player's executable (tools/shino_vu1_recomp.py,
 # runtime/shino_vu.h): the interpreter in runtime/shino_vu1.cpp runs what they do not cover.

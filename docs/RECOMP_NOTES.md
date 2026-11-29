@@ -827,6 +827,15 @@ At 60 frames a second the game's own work a frame is about the same, so the busi
 at the lowest above) would fall under 60 there; the final fight has room to spare (60.0 in the window, 2026-11-27).
 What would help most: VU0's microprograms (or the EE code calling them natively), then the setup.
 
+## The game code at -O2 (2026-11-29)
+
+The recompiled game code (`shino_game`, 32 files) was built at -O1 since the bootstrap (no reason recorded). At -O2 it
+plays the same: the 25 paired run from `build/play5200.state` identical in RAM outside the render packets (55 dumps)
+and in the ninja's trace. Faster, the r94 fight replayed (`build/scratch/prof_r94.sh`, flips 6,250-8,750, the two
+builds alternated, -O1 then -O2 twice): the game code's share ("other") 6.97 and 7.04 ms a flip at -O1, 6.55 and 5.85
+at -O2; 90.6 and 86.7 flips a second against 94.7 and 102.8 (the machine's own drift between the pairs). The build
+takes about 6 minutes from scratch.
+
 ## VU0's programs, faster (2026-11-28)
 
 The VU0 programs (about 10,000 calls a frame in r94, of about 7 pairs) ran in their image's function: `0x4f1500`'s 171
