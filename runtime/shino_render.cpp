@@ -36,6 +36,8 @@ namespace shino
         constexpr uint32_t kInterlace = kGp - 0x6818u, kFieldParity = kGp - 0x681cu;
 
         uint8_t *g_ram = nullptr;
+        bool g_wasFixed = false;       // at 60: the frame timer at a fixed step (a cutscene), its frames paced at 25 a second
+        uint32_t g_fixedFrames = 0;    // the cutscene's frames so far (their fields 2, 3, 2, 3, 2)
         uint32_t rd32(uint32_t a) { uint32_t v; std::memcpy(&v, g_ram + (a & 0x1FFFFFFu), 4); return v; }
         uint64_t rd64(uint32_t a) { uint64_t v; std::memcpy(&v, g_ram + (a & 0x1FFFFFFu), 8); return v; }
         uint8_t rd8(uint32_t a) { return g_ram[a & 0x1FFFFFFu]; }
@@ -274,6 +276,22 @@ namespace shino
             if (fps60)
                 if (const uint32_t timer = rd32(kGp - 0x6CECu); timer >= 0x100000u && timer < 0x1FFFF00u)
                 {
+                    // The in-engine cutscenes run the timer at a fixed step (0x134010: +0x40 set, +0x44 0.04: a console
+                    // frame each frame) and count their time in whole frames (their clocks, +0x38 of the cutscene objects
+                    // 0x39e9d0 / 0x39e4e0 update, int(time + 25 x step); their shots cut at frame counts): made for 25
+                    // frames a second. At 60 they ran 2.4 times as fast as their voices. While the step is fixed, the
+                    // frames are paced at 25 a second: 2, 3, 2, 3, 2 fields (12 in 5 frames at 60 a second), as the
+                    // console shows them; out of it, the history's counts of those frames made 1 (play at 1/60 again).
+                    const bool fixedStep = rd8(timer + 0x40u) != 0;
+                    if (fixedStep)
+                        wr8(kVblanksPerFrame, static_cast<uint8_t>((g_fixedFrames + 1u) * 12u / 5u - g_fixedFrames * 12u / 5u));
+                    const bool leftFixed = g_wasFixed && !fixedStep;
+                    g_wasFixed = fixedStep;
+                    if (!fixedStep)
+                        g_fixedFrames = 0;
+                    if (leftFixed)
+                        for (uint32_t at = timer + 0x20u; at < timer + 0x40u; at += 4u)
+                            wr32(at, 1u);
                     // Its last 8 frames' vblanks (+0x20-0x3c, averaged into each step by 0x134010): a state saved at 25
                     // brings 2 a frame, and after the load the clock (gp-0x6ce8, +1 a field by 0x133dd0) catches up the
                     // fields the same EE time makes at 60 (about 1,900 at once): seven steps of 0.06 (the cap, +0x44) where
@@ -309,6 +327,8 @@ namespace shino
             }
             wr8(kWaitFlip, 0);
             wr8(kVblanks, 1);
+            if (g_wasFixed)
+                ++g_fixedFrames; // the next cutscene frame's fields (above)
             const uint32_t field = (bozo::port::vblankCount(rt) & 1u) ? 2u : 0u; // CSR.FIELD, bit 13 >> 12
             const uint32_t env = rd32(kDisplayEnv), buffer = rd8(kFlipBuffer) & 1u;
             if (rd8(kInterlace))

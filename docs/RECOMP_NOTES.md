@@ -1032,6 +1032,26 @@ elsewhere, a float accumulated a frame); three per-frame counters read but not j
 `0x17b77c`); and floats that still differ at 60 (rotations and positions of a few objects, effects' values), many of them
 the two runs' paths apart (a guard's perception events differ once the ninja's path does).
 
+## In-engine cutscenes at 60 (2026-11-29)
+
+New Game's opening cutscene in the castle grounds ("Utakata Castle (Under Construction)", "He was here. A ninja. We'd
+better find him!", "Show yourself!", the ninja's face), captured at 25 and at 60 by pad from a fresh boot
+(`SHINO_SKIP_MOVIES=1`): at 60 its shots came about twice as fast ("He was here" to "Show yourself!" 2.0 s against 4 to
+6 s at 25) and play began while the ninja's last lines would still be spoken: its voices play in real time.
+
+Why: a cutscene sets the frame timer to a fixed step (`0x134010`: +0x40 set, the step +0x44, 0.04: a console frame each
+frame; in play +0x40 is 0 and +0x44 the cap, 0.06) and counts its time in whole frames: its clocks (+0x38 of the
+cutscene objects, vtable `0x61e810`, updated by `0x39e9d0` and `0x39e4e0`) step by int(time + 25 x step), and its shots
+cut at frame counts. Made for 25 frames a second; a step of 1/60 there tried first only slowed the actors (the clocks
+truncate 0.42 to nothing; the shots kept their frames), so it was not kept.
+
+The fix is the console's pace for those frames: at 60, while the timer's step is fixed, the port's vblank handler
+(`shino_render.cpp`) holds each frame for 2, 3, 2, 3, 2 fields (12 in 5 frames: 25 a second at 60 fields a second); when
+it ends, the timer's history of those frames made 1 (play at 1/60 again). The cutscene shows at 25 frames a second, as
+on the console. Measured headless at 60: the fixed-step stretch through the opening 1,235 frames (49.4 s of game time)
+over 3,041 fields (50.7 s: its loading frames longer); then 1/60. The Hideout, play and the pause menu do not fix the
+step (1/60 throughout, 0.04 only at loads), so only cutscenes are paced. At 25 nothing changes (60 only).
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
