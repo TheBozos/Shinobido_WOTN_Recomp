@@ -98,6 +98,7 @@ namespace shino::native3d
         };
         std::array<SetupStats, 5> g_setup; // by kObjectRenderers
         uint64_t g_setupClamped = 0;       // skinned vertices whose unclamped chain was not finite (nativeSetupCore)
+        uint64_t g_skinVertices = 0, g_skinBlends = 0; // skinned vertices, and those whose rows were blended (not the previous one's)
         uint64_t g_pointClamped = 0;       // point-lit vertices whose unclamped light was not finite (nativeSetupCore)
 
         // What the setup leaves in the batch (four quadwords a vertex: position, UV, colour, normal), from the raw batch:
@@ -180,6 +181,11 @@ namespace shino::native3d
                 const __m128 W1 = _mm_set1_ps(w1), W2 = _mm_set1_ps(w2), one = _mm_set1_ps(1.0f), zero = _mm_setzero_ps();
                 const __m128 N1 = _mm_set1_ps(C(w1 * inv128)), N2 = _mm_set1_ps(C(w2 * inv128)), I128 = _mm_set1_ps(inv128);
                 const __m128 mat = ldq(mem, 1019);
+                // The four blended rows depend on the weights' quadword alone (the bones' rows do not change in the
+                // batch): a vertex with the previous one's weights (the same bits) takes its rows as they were.
+                __m128i lastW = _mm_setzero_si128();
+                bool haveRows = false;
+                __m128 rowsU[4];
                 for (uint32_t k = 0; k < count; ++k)
                 {
                     const uint32_t in = base + 5u * k;
@@ -191,8 +197,7 @@ namespace shino::native3d
                             pos = cl(_mm_add_ps(pos, zero));
                     }
                     const __m128 wq = ldq(mem, in + 4);
-                    uint32_t bone[4];
-                    std::memcpy(bone, mem + 16u * ((in + 4) & 0x3FFu), 16);
+                    const __m128i wbits = _mm_castps_si128(wq);
                     const bool turned = lit || unlitNormals; // (set 0x599510: unlit, the normals turned as well)
                     // The position (morphed), the four bones' rows 696-699 blended (699 the translation), the position
                     // and the normal through them: unclamped first (mulC / maddC), clamped where that is not finite.
@@ -201,30 +206,47 @@ namespace shino::native3d
                         __m128 p = pos;
                         if (morph)
                             p = maddC<Clamp>(mulC<Clamp>(p, W1), ldq(mem, base + 5u * count + k), W2);
-                        const uint32_t b0 = 696u + (bone[0] & 0xFFFFu), b1 = 696u + (bone[1] & 0xFFFFu),
-                                       b2 = 696u + (bone[2] & 0xFFFFu), b3 = 696u + (bone[3] & 0xFFFFu);
-                        auto row = [&](uint32_t r) { // the four bones' row r blended
-                            __m128 acc = mulC<Clamp>(ldq(mem, b0 + r), bc<0>(wq));
-                            acc = maddC<Clamp>(acc, ldq(mem, b1 + r), bc<1>(wq));
-                            acc = maddC<Clamp>(acc, ldq(mem, b2 + r), bc<2>(wq));
-                            return maddC<Clamp>(acc, ldq(mem, b3 + r), bc<3>(wq));
+                        __m128 R[4]; // the four bones' rows 696-699 blended
+                        auto blend = [&](__m128 *out4) {
+                            uint32_t bone[4];
+                            std::memcpy(bone, &wbits, 16);
+                            const uint32_t b0 = 696u + (bone[0] & 0xFFFFu), b1 = 696u + (bone[1] & 0xFFFFu),
+                                           b2 = 696u + (bone[2] & 0xFFFFu), b3 = 696u + (bone[3] & 0xFFFFu);
+                            for (uint32_t r = 0; r < 4; ++r)
+                            {
+                                __m128 acc = mulC<Clamp>(ldq(mem, b0 + r), bc<0>(wq));
+                                acc = maddC<Clamp>(acc, ldq(mem, b1 + r), bc<1>(wq));
+                                acc = maddC<Clamp>(acc, ldq(mem, b2 + r), bc<2>(wq));
+                                out4[r] = maddC<Clamp>(acc, ldq(mem, b3 + r), bc<3>(wq));
+                            }
                         };
-                        // Each row taken into the position (699, then 696 x, 697 y, 698 z) and the normal (696 x, 697 y,
-                        // 698 z) as it is made: the same steps in the same order, fewer registers held.
+                        if constexpr (Clamp)
+                            blend(R);
+                        else
+                        {
+                            if (!haveRows || _mm_movemask_epi8(_mm_cmpeq_epi32(wbits, lastW)) != 0xFFFF)
+                            {
+                                blend(rowsU);
+                                lastW = wbits;
+                                haveRows = true;
+                                ++g_skinBlends;
+                            }
+                            for (int r = 0; r < 4; ++r)
+                                R[r] = rowsU[r];
+                        }
+                        // The rows into the position (699, then 696 x, 697 y, 698 z) and the normal (696 x, 697 y,
+                        // 698 z): the same steps in the same order.
                         __m128 n = _mm_setzero_ps();
                         if (turned)
                             n = morph ? maddC<Clamp>(mulC<Clamp>(itof4(ldq(mem, in + 3)), N1), itof4(ldq(mem, base + 6u * count + k)), N2)
                                       : mulC<Clamp>(itof4(ldq(mem, in + 3)), I128);
-                        position = mulC<Clamp>(row(3), one);
-                        __m128 r = row(0);
-                        position = maddC<Clamp>(position, r, bc<0>(p));
-                        normal = mulC<Clamp>(r, bc<0>(n));
-                        r = row(1);
-                        position = maddC<Clamp>(position, r, bc<1>(p));
-                        normal = maddC<Clamp>(normal, r, bc<1>(n));
-                        r = row(2);
-                        position = maddC<Clamp>(position, r, bc<2>(p));
-                        normal = maddC<Clamp>(normal, r, bc<2>(n));
+                        position = mulC<Clamp>(R[3], one);
+                        position = maddC<Clamp>(position, R[0], bc<0>(p));
+                        position = maddC<Clamp>(position, R[1], bc<1>(p));
+                        position = maddC<Clamp>(position, R[2], bc<2>(p));
+                        normal = mulC<Clamp>(R[0], bc<0>(n));
+                        normal = maddC<Clamp>(normal, R[1], bc<1>(n));
+                        normal = maddC<Clamp>(normal, R[2], bc<2>(n));
                         if (!turned)
                         {
                             normal = _mm_setzero_ps();
@@ -253,6 +275,7 @@ namespace shino::native3d
                     }
                     st4(out.colour[k], colour);
                 }
+                g_skinVertices += count;
                 if (!lit)
                     return true; // (unlit: no pass over the rounded batch)
             }
@@ -2234,6 +2257,9 @@ namespace shino::native3d
                             (unsigned long long)st.normalDiffers, (unsigned long long)st.colourDiffers);
         if (g_setupClamped)
             std::printf("; skinned vertices clamped step by step %llu", (unsigned long long)g_setupClamped);
+        if (g_skinVertices)
+            std::printf("; skinned vertices %llu, their rows blended for %llu (the others the previous vertex's)",
+                        (unsigned long long)g_skinVertices, (unsigned long long)g_skinBlends);
         if (g_pointClamped)
             std::printf("; point-lit vertices clamped step by step %llu", (unsigned long long)g_pointClamped);
         for (uint32_t r = 0; r < kObjectRendererCount; ++r)

@@ -898,6 +898,17 @@ slot the same, r94's clamped vertices the same 49,759. Back to back against the 
 995 and 966 samples to 786 and 771 (20% less), the point light's loop about half what it was; the stretch's flips/s
 within the noise.
 
+The characters' skinning then: its loop waits on a chain each vertex (the weights' quadword loaded, the four bones'
+indices taken from its low 16 bits, the bones' rows loaded, multiplied: the samples gather on the first multiply waiting
+for it; the unused bones' weights, 0 plus an index, are denormal, but Zen 4 multiplies those at full speed, timed). The
+four blended rows depend on that quadword alone (the bones' rows do not change in a batch), and a character's vertices
+come in runs bound the same way: a vertex whose weights are the previous vertex's (the same 128 bits) takes its rows as
+they were, the same bits; only the position and the normal through them are its own. The clamped retry blends its own.
+Rows blended for 15,311,760 of r94's 100,050,204 skinned vertices (15%) and 4,759,362 of the final fight's 24,546,540
+(19%). `SHINO_NATIVE_3D=verify`: r94 and the final fight every slot of every vertex the same. Back to back against the
+build before (two pairs, a noisy pair: one run faster throughout): the setup 4.58% and 4.21% of the samples to 3.50% and
+3.56% (775 and 712 to 634 and 496), about a fifth less.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
