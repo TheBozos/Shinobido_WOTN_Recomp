@@ -36,24 +36,37 @@ the route.
 What runs natively:
 - the boot, from "Sony Computer Entertainment Europe presents" and the memory card check to the title screen;
 - the movies (the Acquire logo, the intro, the story's movies), decoded natively with their sound;
-- the game's render scheduler, its VU1 microprograms (its 2D and 3D both run through them) recompiled to C++ from the
-  player's executable at build time, the 3D's VU0 microprograms interpreted;
-- the GS packets they send, as native draws with the GS's depth test, the textures decoded from the game's own uploads;
+- the 3D: the renderers' objects made whole on the CPU (setup, skinning, lighting, environment maps, fog, clipping)
+  and drawn by BozoEngine's renderer, checked bit for bit against the VU's work (`SHINO_NATIVE_3D=verify`);
+- the 2D: the HUD, the particles, the menus' text and the screen clears drawn natively; in every scene surveyed
+  (2026-11-28) nothing of the game's drawing is read from GS packets any more;
+- the game's render scheduler, and the VU1 and VU0 microprograms that still run (the menus' text set-up among them,
+  and the game's VU0 maths) recompiled to C++ from the player's executable at build time; the textures decoded from
+  the game's own uploads;
 - the sound modules (Sony's LIBSD and SDRDRV, Acquire's TORAST and TORASE), statically compiled: the music and the
   sound effects play;
 - memory card saves, and save states that keep the sound.
 
-The game runs at full speed: 25 frames a second, as on a PAL console (it draws a frame every second field).
+What the PC adds:
+- **60 frames a second** by default, through the game's own frame timer (its jumps and falls kept on the console's
+  path); `SHINO_60FPS=0` runs it at 25, as on a PAL console.
+- **Widescreen** (the Video tab): the game's cameras widened (Hor+), so it projects, culls and clips for 16:9 itself;
+  the HUD kept in proportion. The movies and the menus' pictures stay 4:3.
+- **The 3D at the window's resolution**, not the console's 512 or 640 wide.
 
 The movies play at their own 25 pictures a second with their sound, and a listen through the boot, the intro, the
-story's movies, the castle's cutscene and play found nothing wrong (2026-11-27). The busiest fight measured holds more
-than twice the speed the game needs.
+story's movies, the castle's cutscene and play found nothing wrong (2026-11-27). The busiest fight measured (a town
+fight, replayed at 25) runs uncapped at about 85 to 115 frames a second on the development PC.
 
 Next:
-- **3D drawn natively** at the game's model functions, for higher resolutions and widescreen.
-- **Speed** for slower PCs: the compiled VU1 code is the largest part of a busy frame.
+- **Drawing from the game's model functions**: meshes and textures read once per model, not from each frame's
+  packets ([docs/NATIVE_3D.md](docs/NATIVE_3D.md), "The plan").
+- **The engine's video settings**: render scale and anti-aliasing are not turned on for the port yet.
+- **Speed** for slower PCs: in a busy frame the recompiled game code is now the largest part, then VU0's programs.
+- **Linux and macOS** builds.
 
-[docs/RECOMP_NOTES.md](docs/RECOMP_NOTES.md) has every boot step, how the drawing works and what is next.
+[docs/RECOMP_NOTES.md](docs/RECOMP_NOTES.md) has every boot step, how the drawing works and what is next;
+[docs/NATIVE_3D.md](docs/NATIVE_3D.md) the native renderer.
 
 ## Screenshots
 
