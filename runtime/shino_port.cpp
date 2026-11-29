@@ -166,6 +166,20 @@ namespace shino
                 ctx->f[1] *= consoleFrames(rdram);
                 ctx->f[2] *= consoleFrames(rdram);
                 return true;
+            // The camera's easing, shared by its modes: each frame the look-at point (0x136690) and the eye (0x1367c0)
+            // move towards where the mode wants them by a step (the caller's speed, 60 x the frame's time, by a factor)
+            // and a share of the rest of the way, 0.12 and 0.1 a frame. The share is per frame: at 60 the camera
+            // closed in 2.4 times as fast and trailed the running ninja closer. Its share over k console frames
+            // instead, 1 - (1 - share)^k.
+            case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
+            case 0x00136834u: // native site: mtc1 v0,f3: the eye's share (0.1)
+            {
+                if (!otherRate())
+                    return false;
+                const float share = pc == 0x00136704u ? 0.12f : 0.1f;
+                ctx->f[3] = 1.0f - std::pow(1.0f - share, consoleFrames(rdram));
+                return true;
+            }
             // Widescreen at the game's own source (docs/NATIVE_3D.md): each camera's view 4/3 as wide, so the game
             // projects and culls for 16:9 itself. The main camera's centred (Hor+); the others' (the radar's: its needle
             // at its view's top right) also shifted an eighth of the screen right, their drawing 3/4 as wide towards the

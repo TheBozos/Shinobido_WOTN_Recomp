@@ -1039,9 +1039,19 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   `nop` after both steps are loaded) scales them by the frame's time in console frames (`consoleFrames`: the timer's
   step over 0.04; only at another rate than the console's, `otherRate`). After it the captures' best time scale is
   1.05; at 25 the RAM outside the render packets and the ninja's trace are identical to the build before.
-- **Still counted in frames (not fixed yet):** the main camera trails the running ninja closer at 60 (about 32 units
-  against 37 at 25: an easing per frame; the controller is reached through camera-mode tables from around
-  `0x136630`; `0x3fb450` is a camera shake on top); a stage effect of five particles (`0x1cc0e0`: position + velocity
+- **The camera, fixed.** It trailed the running ninja closer at 60 (about 32 units against 37 at 25; its look-at point
+  0.4 behind him against 3.9). The camera object (in this state at `0xf716c0`: its matrix at +0x10, the eye at +0x40,
+  the look-at point at +0x50, their distance at +0x60) is set by two easing functions every camera mode calls (21 and
+  6 calls): `0x136690` moves the look-at point and `0x1367c0` the eye towards where the mode wants them. Each frame a
+  point moves by a step, `f12 x f13` (the modes pass 60 x the frame timer's step as `f12`: already by time), plus a
+  share of the rest of the way: 0.12 for the look-at point, 0.1 for the eye (the `adda.s`/`madd.s` pair after
+  `0x136704` and `0x136834`); within the step it snaps. The share is per frame, so at 60 the camera closed in 2.4 times
+  as fast. Native sites at `0x136704` and `0x136834` (the share's `mtc1`) make it `1 - (1 - share)^k`, k the frame's
+  time in console frames (only at another rate). After it, the paired run at 60 trails as at 25 (34.6, 36.7, 46.2
+  units against 34.8, 37.1, 46.8 at the same game times, 31.5, 31.7, 37.1 before); at 25 the RAM outside the render
+  packets (55 dumps) and the ninja's trace are identical to the build before. `0x3fb450` is a camera shake on top,
+  not checked.
+- **Still counted in frames (not fixed yet):** a stage effect of five particles (`0x1cc0e0`: position + velocity
   and age + 0.1 a frame, its owner's countdown from 60 a frame; type 4 in the stage's list, `0x1cbba0`); and
   smaller per-frame values whose effect on the picture is not seen yet (writers `0x1549f0`, `0x1effe8`, `0x3f8e28` and
   after, `0x474280`, `0x47d87c`). Found with a temporary store watch (two lines in BozoEngine's `bozo::store`: the last
