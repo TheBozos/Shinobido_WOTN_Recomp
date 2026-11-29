@@ -8,6 +8,7 @@
 #include "bozo/port.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
+#include "shino_menu.h"
 #include "shino_functions.h"
 #include "shino_port.h"
 #include <algorithm>
@@ -219,6 +220,9 @@ int main(int argc, char **argv)
     options.realTime = window && !(std::getenv("SHINO_REAL_TIME") && *std::getenv("SHINO_REAL_TIME") == '0');
     options.gameTag = "SCES-53931"; // a save state loads only into Shinobido
     bozo::host::FreeHost host(options);
+    // The pause menu's Close Game (shino_menu.cpp): the run ends at the frame's end, as the window's close does.
+    static bozo::host::FreeHost *s_host = &host;
+    shino::menu::setQuit([] { s_host->requestStop(); });
     bozo::ee::Dispatcher d(host);
     shino::installAudio(host.libraries(), d.runtime().memory.ram());
     shino::installState(*host.stateSections());
@@ -527,6 +531,8 @@ int main(int argc, char **argv)
         game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
         host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
         shino::cheats::registerMenu(); // the Cheats tab (F2)
+        // The pause menu's Video page edits the same settings as the Video tab (posted to the window's thread, saved).
+        shino::menu::setVideoAccess(&bozo::app::video::shared, &bozo::app::video::post);
         // Widescreen (the Video tab's, PS2X_WIDESCREEN): the views widened and the picture shown 16:9 (shino_gs_state.cpp)
         shino::gs::widescreenWanted = [] { return bozo::app::video::shared().applied.widescreen; };
         shino::gs::widescreenShown = [](bool wide) { bozo::app::setPictureAspect(wide ? 16.0f / 9.0f : 0.0f); };

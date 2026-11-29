@@ -6,6 +6,7 @@
 // handler, inline. docs/RECOMP_NOTES.md says why each one is there.
 #include "shino_cheats.h"
 #include "shino_gs.h"
+#include "shino_menu.h"
 #include "shino_port.h"
 #include "bozo/ee/dispatcher.h"
 #include "bozo/ee/kernel.h"
@@ -160,6 +161,8 @@ namespace shino
             // A mist puff's frame (0x343880, the puff at a1): its age +1 and its size +0.7 a frame, respawned past 40
             // (0x3436e0), faded in and out over its age (0x343900). At 25 a second a puff lives 1.6 s; at 60 it would
             // live 0.67 s and grow 2.4 times as fast: both steps scaled to the frame's time.
+            case 0x002a0f00u: // native site: lw a0,0x18(a0): the pause list's buttons pressed (the port's pages, shino_menu.cpp)
+                return menu::pauseInput(rdram, ctx);
             case 0x003438a8u: // native site: nop: the puff's age step (f1, 1) and growth (f2, 0.7) are set
                 if (!otherRate())
                     return false;

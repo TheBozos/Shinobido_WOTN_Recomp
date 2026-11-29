@@ -8,6 +8,7 @@
 // the VU1 programs, is not here.
 #include "shino_gs.h"
 #include "shino_port.h"
+#include "shino_menu.h"
 #include "bozo/render/renderer.h"
 #include "bozo/hash.h"
 #include "bozo/render/texture.h"
@@ -1141,6 +1142,7 @@ namespace shino::gs
     void imageFlush();
     void imageQuadword(const uint8_t *quadword);
 
+    std::shared_ptr<const bozo::render::Texture> texture(uint64_t tex0) { return lookUpTexture(tex0); }
     bool (*widescreenWanted)() = nullptr;
     void (*widescreenShown)(bool) = nullptr;
     bool widescreenOn()
@@ -1797,6 +1799,7 @@ namespace shino::gs
         // The lists emptied, kept in the map (emit keeps a pointer to the last one); their vertices went with the frame.
         for (auto &[f, list] : g_frameDraws)
             list.clear();
+        menu::draw(screen.width, screen.height, g_lastWide); // the port's pages in the pause menu, over the frame
         renderer.publishOverlay(screen);
         renderer.endFrame();
         if (static const bool onShinoTraceFlip = std::getenv("SHINO_TRACE_FLIP") != nullptr; onShinoTraceFlip && g_flips % 30 == 1)

@@ -952,6 +952,38 @@ between a fast state and a slow one from run to run, no difference within either
 is spread over its first pass (the transform, the flags, the fog) and the facing tests, none of it a branch or a store
 to take away.
 
+## The port's pages in the pause menu (2026-11-29)
+
+`runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
+Onimusha's in their Options screens), reached from the pause menu's list (Continue, Check Mission, Controls, Settings,
+Quit; Quit fails the mission, it does not close the program).
+
+- **The list.** The pause menu is an object of the game's UI (`0x1e6e360` in the castle grounds' state): its row at
+  +0x7a (the five rows linked by their up / down neighbours, 8 entries of 0x1c from +0x1c6b8: `0x2a4bf0` moves up,
+  `0x2a4c50` down, `0x2a4cb0` runs the row's action through the table at `0x609dc0`). Its list's input (`0x2a0ef8`)
+  loads the pad object's buttons pressed this frame (gp-0x6c9c, +0x18) and tests them against Up, Down, Cross and
+  Triangle (the masks at gp-0x7eb8, -0x7eb4, -0x7ea8, -0x7ea4: the PS2's button bits). A native site on that load
+  (`0x2a0f00`) hands the game its buttons unchanged while no page of the port's is open; R1 opens Video (L1 Close
+  Game), and while a page is open the game gets none (its list does not move, Triangle does not close the pause).
+  The site running is what says the list is on screen: at the flip without it, the port's page is closed.
+- **The look.** Drawn at the flip over the frame (`renderer.drawOverlay`, in the frame's GS pixels, a 640 x 480 layout
+  narrowed towards the centre at 16:9): a dark panel, the pages' names, the rows, the selected one over the game's
+  red brush stroke. The font is the game's: TEX0 `0x2007980629443ac0` (1024 x 256, 4-bit), its glyphs in boxes outlined
+  in blue (a red dot at each corner), rows 25 texels apart, proportional; box 0 the space, 1-63 ASCII 33-95, 64-93 'a'
+  to '~', 95 the backquote. The brush is TEX0 `0x2007578521413a80` (256 x 16, grey, drawn red). Both are read from
+  the GS memory as the game uploaded them: the game streams textures through those pages (the font is there while it
+  draws text), so the last decode that parses as the font (or looks like the brush) is kept, under the port's own
+  keys for the GPU copies. Nothing of the game's is copied into the port, nothing written to its memory, nothing
+  added to save states.
+- **The pages.** Video edits the window's settings as the Video tab does (`video::shared` / `post`: Apply saves
+  `video.ini`); headless it says they are not available. Cheats switches the three cheats and runs the teleports and
+  Complete the mission (`shino_cheats.h`). Close Game asks, then stops the host at the frame's end.
+
+Checked in the window from `build/play5200.state` by pad (25 and 60): the hint on the game's list, every page, a
+render scale and widescreen applied and saved (the picture 16:9, the panel kept its shape), Infinite health switched,
+Close Game ending the run at the frame its Yes was pressed; the 25 paired run (its pause included) identical in RAM
+and the ninja's trace.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is

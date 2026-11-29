@@ -3,9 +3,12 @@
 #pragma once
 #include <cstdint>
 
+#include <memory>
+
 namespace bozo::render
 {
     struct Vertex;
+    struct Texture;
 }
 
 namespace shino::gs
@@ -37,6 +40,9 @@ namespace shino::gs
     extern bool (*widescreenWanted)();
     extern void (*widescreenShown)(bool wide);
     bool widescreenOn(); // wanted now (the setting, SHINO_WIDESCREEN)
+    // A texture in GS memory by its TEX0 (decoded as the game's draws decode it, cached; the game's thread): the port's
+    // own pages draw with the game's font and brush (shino_menu.cpp).
+    std::shared_ptr<const bozo::render::Texture> texture(uint64_t tex0);
     // The view a scene pass sets up, as the port marks its GS set-up (DTHE's bits 8-15, shino_port.cpp): the main
     // camera's (widened for 16:9 by the game itself, or not) or another's (the radar's). A frame whose main view was
     // widened is shown 16:9. (The game draws all the views' objects before the last view's set-up: a mark does not
