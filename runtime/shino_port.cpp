@@ -70,15 +70,32 @@ namespace shino
         // console's, sampled more often (the top's weaker gravity and its overshoot included). A velocity the game's other
         // code wrote since (the take-off's, the landing's) starts the shadow again from it. At the console's step the
         // game's own store.
+        constexpr float kConsoleStep = 0.04f; // the console's frame: 25 a second
+        // Whether the port runs the game at another rate than the console's (SHINO_60FPS, SHINO_FRAME_VBLANKS): at 25
+        // frames a second the game's own steps, slow frames' longer ones included, as on the console.
+        bool otherRate()
+        {
+            static const bool other = fps60() ||
+                                      (std::getenv("SHINO_FRAME_VBLANKS") && std::atoi(std::getenv("SHINO_FRAME_VBLANKS")) == 1);
+            return other;
+        }
+        // The frame under way in the console's frames: the frame timer's step (+8 of the struct at gp-0x6cec) over 0.04.
+        // For the game's code that moves a fixed amount a frame (written for 25 a second): at 60, 0.4167.
+        float consoleFrames(const uint8_t *rdram)
+        {
+            uint32_t timer;
+            std::memcpy(&timer, rdram + 0x625a84u, 4); // gp-0x6cec
+            if (timer < 0x100000u || timer >= 0x1FFFFF0u)
+                return 1.0f;
+            float h;
+            std::memcpy(&h, rdram + timer + 8u, 4);
+            return h > 0.0f && h < 1.0f ? h / kConsoleStep : 1.0f;
+        }
+
         bool gravityStep(uint8_t *rdram, R5900Context *ctx, int valueRegister, float factor, int objectRegister = 17)
         {
-            constexpr float kConsoleStep = 0.04f;
-            // only when the port runs the game at another rate than the console's (SHINO_60FPS, SHINO_FRAME_VBLANKS): at
-            // 25 frames a second the game's own steps, slow frames' longer ones included, as on the console
-            static const bool otherRate = fps60() ||
-                                          (std::getenv("SHINO_FRAME_VBLANKS") && std::atoi(std::getenv("SHINO_FRAME_VBLANKS")) == 1);
             const float h = ctx->f[20];
-            if (!otherRate || !(h > 0.0f) || std::fabs(h - kConsoleStep) < 1e-6f)
+            if (!otherRate() || !(h > 0.0f) || std::fabs(h - kConsoleStep) < 1e-6f)
                 return false;
             struct Shadow
             {
@@ -140,6 +157,15 @@ namespace shino
                 return gravityStep(rdram, ctx, 1, 0.2f);
             case 0x003a2640u: // native site: swc1 f0,0x314(s0): the other characters' gravity (0x3a25a0, its law 0x10d970)
                 return gravityStep(rdram, ctx, 0, 1.0f, 16);
+            // A mist puff's frame (0x343880, the puff at a1): its age +1 and its size +0.7 a frame, respawned past 40
+            // (0x3436e0), faded in and out over its age (0x343900). At 25 a second a puff lives 1.6 s; at 60 it would
+            // live 0.67 s and grow 2.4 times as fast: both steps scaled to the frame's time.
+            case 0x003438a8u: // native site: nop: the puff's age step (f1, 1) and growth (f2, 0.7) are set
+                if (!otherRate())
+                    return false;
+                ctx->f[1] *= consoleFrames(rdram);
+                ctx->f[2] *= consoleFrames(rdram);
+                return true;
             // Widescreen at the game's own source (docs/NATIVE_3D.md): each camera's view 4/3 as wide, so the game
             // projects and culls for 16:9 itself. The main camera's centred (Hor+); the others' (the radar's: its needle
             // at its view's top right) also shifted an eighth of the screen right, their drawing 3/4 as wide towards the

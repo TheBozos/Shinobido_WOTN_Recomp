@@ -1016,3 +1016,33 @@ Left: the logos' half second; a save state made at 25 loaded at 60 moves the tim
 **60 is the default** (2026-11-27): `shino::fps60()` (`runtime/shino_port.cpp`) is on unless `SHINO_60FPS=0`. Pad
 scripts are keyed on frames, so the ones made at 25 (`tools/play`, the save-state play tests) run with
 `SHINO_60FPS=0`.
+
+**Play at 60, checked again (2026-11-29).** One scripted sequence from `build/play5200.state` (Unseen and Health on)
+played at 25 and at 60 at the same game times: a run, a turn, a standing and a running jump, three attacks, the
+shoulder buttons, Triangle, Circle, a walk back, the pause menu (`build/scratch/gen60.py` writes the two pad scripts:
+the 60 one's frames by the steps the game took, see below). The game's RAM dumped every 0.4 s of game time at both
+rates (55 pairs), and window captures of the idle scene, every frame over 6 s, compared by game time.
+
+- **Loading a state made at 25 at 60:** the frame timer's clock is set again, and its 8-frame average sees the jump: 7
+  frames step 0.06 (its largest), about 0.3 s of game time in 10 frames, then 1/60. States saved at 60 do not.
+- **The ninja:** his run 33.7 units a second at both rates; collision, tested each frame, stops him 0.73 short of a
+  wall at 60 (a step of 25 carries him 1.35 further in): the runs drift apart after it (the next jump meets the wall
+  differently). His idle animation and a guard's patrol in the captures follow the game's clock (the best time scale
+  between the two 1.0 to 1.05).
+- **Counted in frames, harmless:** libpad's read counter (`scePadRead`), the render list's frame number, and the
+  objects' last-updated stamps (`0x4b10c4`: the 16-bit tick at `0x672df8`, +4 a frame, into each object's +0x60).
+- **The mist, fixed.** The night mist in the castle grounds is the stage's mist effect (constructed `0x3434a0`,
+  updated `0x343590`, drawn `0x343630`, called from the stage's `0x153100`): 10 puffs, each a camera-facing quad.
+  `0x343880` steps a puff a frame: its age +1 and its size +0.7; past 40 it respawns near the camera (`0x3436e0`), and
+  the draw fades it in and out over its age. At 25 a puff lives 1.6 s; at 60 it lived 0.67 s and grew 2.4 times as
+  fast: the mist churned 2.4 times as fast (the captures' best time scale 2.75). A native site at `0x3438a8` (the
+  `nop` after both steps are loaded) scales them by the frame's time in console frames (`consoleFrames`: the timer's
+  step over 0.04; only at another rate than the console's, `otherRate`). After it the captures' best time scale is
+  1.05; at 25 the RAM outside the render packets and the ninja's trace are identical to the build before.
+- **Still counted in frames (not fixed yet):** the main camera trails the running ninja closer at 60 (about 32 units
+  against 37 at 25: an easing per frame; the controller is reached through camera-mode tables from around
+  `0x136630`; `0x3fb450` is a camera shake on top); a stage effect of five particles (`0x1cc0e0`: position + velocity
+  and age + 0.1 a frame, its owner's countdown from 60 a frame; type 4 in the stage's list, `0x1cbba0`); and
+  smaller per-frame values whose effect on the picture is not seen yet (writers `0x1549f0`, `0x1effe8`, `0x3f8e28` and
+  after, `0x474280`, `0x47d87c`). Found with a temporary store watch (two lines in BozoEngine's `bozo::store`: the last
+  pc and ra of every store into a range), not kept.
