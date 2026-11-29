@@ -32,11 +32,11 @@ namespace shino::menu
         // The pad's bits as the game tests them (its masks at gp-0x7eb8...: the PS2's button bits).
         constexpr uint32_t kL2 = 0x1, kR2 = 0x2, kL1 = 0x4, kR1 = 0x8, kTriangle = 0x10, kCircle = 0x20, kCross = 0x40;
         constexpr uint32_t kUp = 0x1000, kRight = 0x2000, kDown = 0x4000, kLeft = 0x8000;
-        // The game's font (1024 x 256, 4-bit: glyphs in boxes outlined in blue, rows 25 texels apart, ASCII from '!'
-        // first) and its menus' brush (256 x 16, grey: the selected row's stroke, drawn red).
-        // The game streams textures through those GS pages: the font is there while it draws text, then often something
-        // else. The last decode that is the font (or the brush) is kept, under keys of the port's own for its GPU copies.
-        constexpr uint64_t kFontTex0 = 0x2007980629443ac0ull, kBrushTex0 = 0x2007578521413a80ull;
+        // The game's font (1024 x 256, 4-bit: glyphs in boxes outlined in blue, rows 25 texels apart) and its menus'
+        // brush (256 x 16, grey: the selected row's stroke, drawn red), taken from the textures the game's own draws used
+        // this frame (in play the font is TEX0 0x2007980629443ac0, on the title 0x2005480629442840: wherever the game put
+        // it; it streams other textures through those pages too). The last that is the font (or the brush) is kept,
+        // under keys of the port's own for its GPU copies.
         constexpr uint64_t kFontKey = 0x53484E4F464F4E54ull, kBrushKey = 0x53484E4F42525348ull;
 
         enum class Page
@@ -46,8 +46,14 @@ namespace shino::menu
             Cheats,
             Close,
         };
-        constexpr Page kPages[] = {Page::Video, Page::Cheats, Page::Close};
         const char *pageName(Page p) { return p == Page::Video ? "Video" : p == Page::Cheats ? "Cheats" : "Close Game"; }
+        // Where the pages are reached from: the pause menu (all three) or the title's main menu (no Cheats: nothing in
+        // play).
+        enum class Where
+        {
+            Pause,
+            Title,
+        };
 
         enum VideoRow
         {
@@ -78,7 +84,8 @@ namespace shino::menu
         {
             Page page = Page::None;
             int row = 0;
-            bool listSeen = false; // the game's list read its buttons since the last flip (the pause menu is open)
+            bool listSeen = false; // the game's list read its buttons since the last flip (its menu is on screen)
+            Where where = Where::Pause;
             video::Settings edited;
             std::string status;
         } g;
@@ -93,6 +100,12 @@ namespace shino::menu
             return f ? f() : video::Shared{};
         }
         int rowCount(Page p) { return p == Page::Video ? VideoRows : p == Page::Cheats ? CheatRows : 2; }
+        std::vector<Page> pages()
+        {
+            if (g.where == Where::Title)
+                return {Page::Video, Page::Close};
+            return {Page::Video, Page::Cheats, Page::Close};
+        }
 
         void open(Page p)
         {
@@ -173,16 +186,17 @@ namespace shino::menu
             const int rows = rowCount(g.page);
             if (pressed & (kR1 | kL1))
             {
+                const std::vector<Page> list = pages();
                 int at = 0;
-                for (int i = 0; i < 3; ++i)
-                    if (kPages[i] == g.page)
+                for (int i = 0; i < int(list.size()); ++i)
+                    if (list[i] == g.page)
                         at = i;
-                if ((pressed & kR1) && at == 2)
+                if ((pressed & kR1) && at == int(list.size()) - 1)
                     g.page = Page::None; // past the last page: back to the game's list
                 else if ((pressed & kL1) && at == 0)
                     g.page = Page::None;
                 else
-                    open(kPages[at + ((pressed & kR1) ? 1 : -1)]);
+                    open(list[at + ((pressed & kR1) ? 1 : -1)]);
                 return;
             }
             if (pressed & (kTriangle | kCircle))
@@ -392,10 +406,13 @@ namespace shino::menu
             panel.quad(m, 60, 423, 580, 424, rgba(0x70, 0x18, 0x20, 0x60));
             // The pages' names across the top, L1 / R1 at the ends.
             const float title = 22;
-            float x = 320 - (textWidth("Video", title) + textWidth("Cheats", title) + textWidth("Close Game", title) + 2 * 40) / 2;
+            const std::vector<Page> list = pages();
+            float x = 320 + 20;
+            for (Page p : list)
+                x -= (textWidth(pageName(p), title) + 40) / 2;
             text(glyphs, m, "L1", 76, 72, 16, kDim);
             text(glyphs, m, "R1", 564 - textWidth("R1", 16), 72, 16, kDim);
-            for (Page p : kPages)
+            for (Page p : list)
             {
                 const float w = textWidth(pageName(p), title);
                 if (p == g.page)
@@ -456,13 +473,21 @@ namespace shino::menu
             submit(panel.vertices, nullptr, 0);
             if (brush)
                 submit(strokes.vertices, brush, kBrushKey);
+            else
+            {
+                for (Vertex &v : strokes.vertices)
+                    v.rgba = rgba(0x50, 0x08, 0x0C, 0xB0); // untextured: 0x80 the full colour; alpha by 255
+                submit(strokes.vertices, nullptr, 0);
+            }
             submit(glyphs.vertices, g_font.texture, kFontKey);
         }
         void drawHint(const Mapper &m)
         {
             Batch glyphs;
-            const std::string_view hint = "R1: Video, Cheats, Close Game";
-            text(glyphs, m, hint, 320 - textWidth(hint, 15) / 2, 440, 15, kDim);
+            // Under the pause menu's list; on the title between its menu and the copyright lines.
+            const bool title = g.where == Where::Title;
+            const std::string_view hint = title ? "R1: Video, Close Game" : "R1: Video, Cheats, Close Game";
+            text(glyphs, m, hint, 320 - textWidth(hint, 15) / 2, title ? 404 : 440, 15, kDim);
             submit(glyphs.vertices, g_font.texture, kFontKey);
         }
     } // namespace
@@ -472,6 +497,9 @@ namespace shino::menu
         const uint32_t pad = ctx->r[4].uw[0];
         uint32_t pressed;
         std::memcpy(&pressed, rdram + ((pad + 0x18u) & 0x1FFFFFFu), 4);
+        if (g.where != Where::Pause)
+            g.page = Page::None;
+        g.where = Where::Pause;
         g.listSeen = true;
         if (g.page == Page::None)
         {
@@ -496,18 +524,68 @@ namespace shino::menu
         return true;
     }
 
+    bool titleInput(uint8_t *rdram, R5900Context *ctx, uint32_t pc)
+    {
+        const uint32_t pad = ctx->r[3].uw[0], field = pc == 0x004112c4u || pc == 0x004112dcu ? 0x1Cu : 0x18u;
+        uint32_t value;
+        std::memcpy(&value, rdram + ((pad + field) & 0x1FFFFFFu), 4);
+        if (pc == 0x004112c4u) // the menu's first test, once a frame while it takes input: the port's pages
+        {
+            uint32_t pressed;
+            std::memcpy(&pressed, rdram + ((pad + 0x18u) & 0x1FFFFFFu), 4);
+            if (g.where != Where::Title)
+                g.page = Page::None;
+            g.where = Where::Title;
+            g.listSeen = true;
+            if (g.page == Page::None)
+            {
+                if (pressed & kR1)
+                    open(Page::Video);
+                else if (pressed & kL1)
+                    open(Page::Close);
+            }
+            else
+            {
+                if (g.page == Page::Close)
+                    g.row = g.row >= 2 ? g.row - 2 : g.row;
+                pageInput(pressed);
+                if (g.page == Page::Close)
+                    g.row += 2;
+            }
+        }
+        ctx->r[3].sd[0] = g.page == Page::None ? static_cast<int32_t>(value) : 0;
+        return true;
+    }
+
     void draw(float width, float height, bool wide)
     {
+        // Every frame, whatever is on screen: the game draws text with its font in many places (the boot's screens, the
+        // menus, the pause menu), not always where the pages open (the title's own items are pictures). Each texture
+        // tried once (the last few remembered).
+        {
+            static std::array<std::shared_ptr<const Texture>, 8> tried;
+            static size_t next = 0;
+            std::vector<std::shared_ptr<const Texture>> drawn;
+            gs::drawnTextures(1024, 256, drawn);
+            gs::drawnTextures(256, 16, drawn);
+            for (const auto &t : drawn)
+            {
+                if (t == g_font.texture || t == g_brush || std::find(tried.begin(), tried.end(), t) != tried.end())
+                    continue;
+                tried[next++ % tried.size()] = t;
+                if (t->width == 1024)
+                    parseFont(t);
+                else
+                    takeBrush(t);
+            }
+        }
         const bool open = g.listSeen;
         g.listSeen = false;
         if (!open)
         {
-            g.page = Page::None; // the pause menu closed (or another of its screens): the port's pages too
+            g.page = Page::None; // the menu closed (or another of its screens): the port's pages too
             return;
         }
-        if (const auto font = gs::texture(kFontTex0); font && (font != g_font.texture || font->version != g_font.version))
-            parseFont(font);
-        takeBrush(gs::texture(kBrushTex0));
         if (!g_font.ok)
             return;
         Mapper m;

@@ -57,9 +57,10 @@ What the PC adds:
   texture smoothing (trilinear, anisotropic) and texture packs too.
 - **The window's options** (F2): the Video tab (size, mode, the above, the frame rate, widescreen) and a Cheats tab
   (infinite health, one-hit kills, guards that never spot the ninja, teleports, the mission's goal).
-- **The same in the game's pause menu**: R1 / L1 from the game's own list open the port's pages, drawn with the game's
-  font and brush and steered with the pad: Video (window, resolution, render scale, anti-aliasing, texture smoothing,
-  widescreen; applied and saved), Cheats (the toggles, the teleports, completing the mission) and Close Game.
+- **The same in the game's menus**: R1 / L1 from the pause menu's list or the title's main menu open the port's pages,
+  drawn with the game's font and brush and steered with the pad: Video (window, resolution, render scale,
+  anti-aliasing, texture smoothing, widescreen; applied and saved), Cheats (in the pause menu: the toggles, the
+  teleports, completing the mission) and Close Game.
 
 The movies play at their own 25 pictures a second with their sound, and a listen through the boot, the intro, the
 story's movies, the castle's cutscene and play found nothing wrong (2026-11-27). The busiest fight measured (a town

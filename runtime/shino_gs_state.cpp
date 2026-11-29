@@ -384,6 +384,16 @@ namespace shino::gs
             return generation;
         }
 
+        // The font's and the brush's sizes drawn since the last flip (drawnTextures).
+        std::vector<std::shared_ptr<const Texture>> g_drawn;
+        void noteDrawn(const std::shared_ptr<Texture> &t)
+        {
+            if (!t || !((t->width == 1024 && t->height == 256) || (t->width == 256 && t->height == 16)) || g_drawn.size() >= 8)
+                return;
+            if (std::find(g_drawn.begin(), g_drawn.end(), t) == g_drawn.end())
+                g_drawn.push_back(t);
+        }
+
         const std::shared_ptr<Texture> &texture(uint64_t tex0)
         {
             // The textures used lately (a 3D frame alternates between a few): one is still good while nothing was
@@ -400,10 +410,14 @@ namespace shino::gs
             if (r.texture && r.tex0 == tex0 && r.texa == g_s.texa)
             {
                 if (r.changes == g_changes)
+                {
+                    noteDrawn(r.texture);
                     return r.texture;
+                }
                 if (textureGeneration(tex0) == r.generation)
                 {
                     r.changes = g_changes;
+                    noteDrawn(r.texture);
                     return r.texture;
                 }
             }
@@ -412,6 +426,7 @@ namespace shino::gs
             r.texa = g_s.texa;
             r.changes = g_changes;
             r.generation = textureGeneration(tex0);
+            noteDrawn(r.texture);
             return r.texture;
         }
         std::shared_ptr<Texture> lookUpTexture(uint64_t tex0)
@@ -1142,7 +1157,12 @@ namespace shino::gs
     void imageFlush();
     void imageQuadword(const uint8_t *quadword);
 
-    std::shared_ptr<const bozo::render::Texture> texture(uint64_t tex0) { return lookUpTexture(tex0); }
+    void drawnTextures(uint32_t width, uint32_t height, std::vector<std::shared_ptr<const bozo::render::Texture>> &out)
+    {
+        for (const auto &t : g_drawn)
+            if (t->width == width && t->height == height)
+                out.push_back(t);
+    }
     bool (*widescreenWanted)() = nullptr;
     void (*widescreenShown)(bool) = nullptr;
     bool widescreenOn()
@@ -1800,6 +1820,7 @@ namespace shino::gs
         for (auto &[f, list] : g_frameDraws)
             list.clear();
         menu::draw(screen.width, screen.height, g_lastWide); // the port's pages in the pause menu, over the frame
+        g_drawn.clear();
         renderer.publishOverlay(screen);
         renderer.endFrame();
         if (static const bool onShinoTraceFlip = std::getenv("SHINO_TRACE_FLIP") != nullptr; onShinoTraceFlip && g_flips % 30 == 1)

@@ -163,6 +163,12 @@ namespace shino
             // live 0.67 s and grow 2.4 times as fast: both steps scaled to the frame's time.
             case 0x002a0f00u: // native site: lw a0,0x18(a0): the pause list's buttons pressed (the port's pages, shino_menu.cpp)
                 return menu::pauseInput(rdram, ctx);
+            case 0x0041119cu: // native site: lw v1,0x18(v1): the title's buttons pressed (Cross, Triangle or Start)
+            case 0x004112c4u: // native site: lw v1,0x1c(v1): the title menu's Up (the port's pages, shino_menu.cpp)
+            case 0x004112dcu: // native site: lw v1,0x1c(v1): the title menu's Down
+            case 0x004112f4u: // native site: lw v1,0x18(v1): the title menu's Cross
+            case 0x0041130cu: // native site: lw v1,0x18(v1): the title menu's Triangle
+                return menu::titleInput(rdram, ctx, pc);
             case 0x003438a8u: // native site: nop: the puff's age step (f1, 1) and growth (f2, 0.7) are set
                 if (!otherRate())
                     return false;

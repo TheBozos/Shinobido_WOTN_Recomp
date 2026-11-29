@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include <memory>
+#include <vector>
 
 namespace bozo::render
 {
@@ -40,9 +41,10 @@ namespace shino::gs
     extern bool (*widescreenWanted)();
     extern void (*widescreenShown)(bool wide);
     bool widescreenOn(); // wanted now (the setting, SHINO_WIDESCREEN)
-    // A texture in GS memory by its TEX0 (decoded as the game's draws decode it, cached; the game's thread): the port's
-    // own pages draw with the game's font and brush (shino_menu.cpp).
-    std::shared_ptr<const bozo::render::Texture> texture(uint64_t tex0);
+    // The textures of a size the game's draws used since the last flip (decoded as they were drawn with; the game's
+    // thread): the port's own pages find the game's font (1024 x 256) and brush (256 x 16) there (shino_menu.cpp),
+    // wherever in GS memory the game put them.
+    void drawnTextures(uint32_t width, uint32_t height, std::vector<std::shared_ptr<const bozo::render::Texture>> &out);
     // The view a scene pass sets up, as the port marks its GS set-up (DTHE's bits 8-15, shino_port.cpp): the main
     // camera's (widened for 16:9 by the game itself, or not) or another's (the radar's). A frame whose main view was
     // widened is shown 16:9. (The game draws all the views' objects before the last view's set-up: a mark does not

@@ -978,6 +978,20 @@ Quit; Quit fails the mission, it does not close the program).
 - **The pages.** Video edits the window's settings as the Video tab does (`video::shared` / `post`: Apply saves
   `video.ini`); headless it says they are not available. Cheats switches the three cheats and runs the teleports and
   Complete the mission (`shino_cheats.h`). Close Game asks, then stops the host at the frame's end.
+- **The title's main menu** (one item at a time under the logo: New Game, Mission Editor, ... Options) has them too,
+  Video and Close Game (Cheats needs the ninja in play). Its input, `0x411240`, loads the pad object's buttons four
+  times (`lw v1,off(v1)`: Up at `0x4112c4` and Down at `0x4112dc` from the repeating +0x1c, Cross at `0x4112f4` and
+  Triangle at `0x41130c` from +0x18), and `0x411190` the pressed ones for Cross, Triangle or Start (`0x41119c`).
+  Native sites on the five give the game its buttons unless a page is open; the first steers the pages and says the
+  menu is on screen. The title draws no text with the font (its items are pictures) and the font sits elsewhere in GS
+  memory there (TEX0 `0x2005480629442840`): the GS state notes the 1024 x 256 and 256 x 16 textures each frame's draws
+  used (`gs::drawnTextures`), and the menu tries each new one at every flip, whatever is on screen, keeping the last
+  that parses as the font (the boot's memory card screens draw with it before the title). The brush is not drawn
+  before the first pause: a dark red bar stands in for it until then.
+
+Checked on the title (a fresh boot, `SHINO_SKIP_MOVIES=1`, START at 1000): the hint under the item, Video and Close
+Game, Down taken by the page (the game's item stays), Triangle back, the game's own Down moving its items after;
+Close Game's Yes ending the run (frame 1150); the pause menu's pages as before; the 25 paired run identical.
 
 Checked in the window from `build/play5200.state` by pad (25 and 60): the hint on the game's list, every page, a
 render scale and widescreen applied and saved (the picture 16:9, the panel kept its shape), Infinite health switched,
