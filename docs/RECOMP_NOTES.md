@@ -929,6 +929,22 @@ found none different in r94 (471M vertices, 184M flags) or the final fight (49M,
 counts (triangles drawn, culled, outside, cut; ADC and positions; the fast path's) the same as the build before's. Back to
 back (two pairs): `batch` 5.04% and 4.92% of the samples to 4.37% and 3.91% (849 and 732 to 762 and 671), about 15% less.
 
+### The triangles: tried, no gain (not kept)
+
+`batch`'s triangle loop (each triangle culled by its ADC, rejected by its corners' flags, cut at the near / far plane,
+or its three corners pushed) took about 310 of its 1,433 samples by line: the culled test (a third of the triangles,
+not predictable), the flags, three push_backs (a capacity test and a 32-byte copy each). Tried: the triangle counted as
+culled or rejected without a branch and its corners written before it is known to be kept (into buffers kept from
+batch to batch and never shrunk, the count moved on by 3 or 0; the cut ones still a branch), and the buffers' data
+held in local pointers (the flags' byte stores may alias anything to the compiler, the vectors' own pointers too: one
+such reload had 54 samples). The same triangles: an FNV hash of every corner handed to `gs::nativeTriangles`, in order,
+the same as the build before's in r94 (648,021,579 corners) and the final fight (69,239,961), and the counts drawn,
+culled, outside and cut the same. The loop's own lines fell to about 230 samples, but `batch` as a whole did not move:
+three pairs back to back, 4.50% of the samples before (2,223 of 49,377) and 4.50% after (1,991 of 44,269; the machine
+between a fast state and a slow one from run to run, no difference within either). Not kept: what is left in `batch`
+is spread over its first pass (the transform, the flags, the fog) and the facing tests, none of it a branch or a store
+to take away.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
