@@ -563,6 +563,127 @@ namespace shino
                     return false;
                 ctx->f[0] = ctx->f[0] + ctx->f[1] * consoleFrames(rdram);
                 return true;
+            // An environment effect's ring of 30 particles (0x173a50, on the fog transition's object like the night sky):
+            // each frame one starts at the ring's cursor (+0xbe0) if that slot is free (+0xd8 of the 64-byte slot), the
+            // cursor moving on; each live one (0x174140) moves by its velocity (+0x10 by +0x20, sceVu0AddVector) and its
+            // life (+0x34) by -1.0. By console frames: the start only on frames that complete a console frame (the slot
+            // seen busy otherwise, so the cursor waits), the move and the life by the frame's console frames.
+            case 0x00173ac0u: // native site: lw v0,0xd8(v1): the cursor's slot in use
+                if (!otherRate() || consoleTicks(rdram) > 0)
+                    return false;
+                ctx->r[2].sd[0] = 1;
+                return true;
+            case 0x00174160u: // native site: lwc1 f2,0x34(s0): after the move, the position + velocity x (k - 1)
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t p = ctx->r[16].uw[0];
+                if (p >= 0x100000u && p < 0x1FFFF00u)
+                {
+                    const float k = consoleFrames(rdram) - 1.0f;
+                    for (uint32_t i = 0; i < 16; i += 4)
+                    {
+                        float x, v;
+                        std::memcpy(&x, rdram + p + 0x10u + i, 4);
+                        std::memcpy(&v, rdram + p + 0x20u + i, 4);
+                        x += v * k;
+                        std::memcpy(rdram + p + 0x10u + i, &x, 4);
+                    }
+                }
+                return false;
+            }
+            case 0x00174174u: // native site: sub.s f1,f2,f1: the life - 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] - ctx->f[1] * consoleFrames(rdram);
+                return true;
+            // A stage effect's swaying pieces (0x1c8db0, from 0x1c8bd0: 20-byte entries at +0x670): each frame a value (+0)
+            // by its velocity (+0xc), held to +-0.5, the velocity pushed back by 0.005 while the value is past +-0.01.
+            // Both steps by console frames: the same swing in time.
+            case 0x001c8dc4u: // native site: add.s f1,f1,f2: the value + its velocity
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[1] + ctx->f[2] * consoleFrames(rdram);
+                return true;
+            case 0x001c8e40u: // native site: sub.s f0,f1,f0: the velocity - 0.005
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] - ctx->f[0] * consoleFrames(rdram);
+                return true;
+            case 0x001c8e6cu: // native site: add.s f0,f1,f0: the velocity + 0.005
+            // A 2D sprite's keyframe animation (+0x40, 0x1c91a0 from the sprites' constructor; stepped by 0x1c9270 from each
+            // sprite's update): its time (+4) and its cycle's position (+8) by 1.0 a frame against tables of lengths
+            // (0x607200, 0x607260); the values, repeats and phases follow from them. By console frames.
+            case 0x001c92b8u: // native site: add.s f0,f1,f0: the time + 1.0
+            case 0x001c9354u: // native site: add.s f0,f1,f0: the cycle's position + 1.0
+            // A HUD widget's swing (0x3fe990, from 0x3fe3d4): states that turn an angle (+0x90) by 1.57 / n a frame (n
+            // frames, +0x9c, at random 3 to 10) to +-1.57, and wait (+0x94 by 1.0 a frame) a random count of frames.
+            case 0x003fea54u: // native site: add.s f0,f1,f0: the wait + 1.0
+            case 0x003feb08u: // native site: add.s f0,f1,f0: the wait + 1.0
+            case 0x003feba0u: // native site: add.s f0,f1,f0: the wait + 1.0
+            case 0x003fecc4u: // native site: add.s f0,f1,f0: the wait + 1.0
+            case 0x003fed50u: // native site: add.s f0,f1,f0: the wait + 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] + ctx->f[0] * consoleFrames(rdram);
+                return true;
+            case 0x003feac8u: // native site: add.s f0,f0,f1: the angle + 1.57 / n
+            case 0x003febf0u: // native site: add.s f0,f0,f1: the angle + 1.57 / n
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x003feb60u: // native site: sub.s f0,f0,f1: the angle - 1.57 / n
+            case 0x003fec84u: // native site: sub.s f0,f0,f1: the angle - 1.57 / n
+            case 0x003feda0u: // native site: sub.s f0,f0,f1: the angle - 1.57 / n
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] - ctx->f[1] * consoleFrames(rdram);
+                return true;
+            // A thrown piece (0x1d9440, from 0x1d9600): while its life (+0x18) is under 128 it moves by its velocity (+0 by
+            // +0x20, sceVu0AddVector) with a ray test from where it was, its impact through 0x1554d0; each frame two values
+            // (+0x10, +0x14) by their rates (+0x30, +0x34), +0x24 by -0.024 and the life by -4 or -1. By console frames.
+            case 0x001d9520u: // native site: addiu a0,sp,0x50: after the move, the position + velocity x (k - 1)
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t p = ctx->r[18].uw[0];
+                if (p >= 0x100000u && p < 0x1FFFF00u)
+                {
+                    const float k = consoleFrames(rdram) - 1.0f;
+                    for (uint32_t i = 0; i < 16; i += 4)
+                    {
+                        float x, v;
+                        std::memcpy(&x, rdram + p + i, 4);
+                        std::memcpy(&v, rdram + p + 0x20u + i, 4);
+                        x += v * k;
+                        std::memcpy(rdram + p + i, &x, 4);
+                    }
+                }
+                return false;
+            }
+            case 0x001d9488u: // native site: add.s f1,f1,f2: +0x10 + its rate
+            case 0x001d9498u: // native site: add.s f1,f1,f2: +0x14 + its rate
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[1] + ctx->f[2] * consoleFrames(rdram);
+                return true;
+            case 0x001d94a4u: // native site: sub.s f0,f1,f0: +0x24 - 0.024
+            case 0x001d94c8u: // native site: sub.s f0,f1,f0: the life - 4
+            case 0x001d94e0u: // native site: sub.s f0,f1,f0: the life - 1
+            // Countdowns by 1.0 a frame: a camera mode's (0x137a40, +0x380) and two in Kabuto's fight (0x3c3170 +0x314,
+            // 0x35ff70 +0x20). By console frames.
+            case 0x003c31a4u: // native site: sub.s f0,f1,f0: +0x314 - 1.0
+            case 0x0035fff0u: // native site: sub.s f0,f1,f0: +0x20 - 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[1] - ctx->f[0] * consoleFrames(rdram);
+                return true;
+            case 0x001381d0u: // native site: sub.s f1,f2,f1: +0x380 - 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] - ctx->f[1] * consoleFrames(rdram);
+                return true;
             case 0x001545b0u: // native site: add.s f0,f1,f0: the hold + 1.0
                 if (!otherRate())
                     return false;

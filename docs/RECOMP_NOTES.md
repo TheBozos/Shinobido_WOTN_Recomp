@@ -1118,6 +1118,45 @@ the Hideout, mission 3): fixed from the code.
 
 Checked at 25: the castle grounds' paired run (55 RAM dumps) identical outside the render packets, its time trace too.
 
+## Float steps at 60 (2026-11-29)
+
+The integer sweep (incscan.py) found the frame timers counted by +1/-1; the float steps were left. `floatscan.py` lists
+every float field stepped by a constant in the game's code (a load, an `add.s`/`sub.s` with a constant made by `lui`
+and `mtc1`, the store back to the same field; none reading the frame timer nearby): 101 sites. A counting build
+(`gen_fcount.py`: each a native site counting the frames it runs in, `build/count`, not committed) played at 60 from 15
+states a minute each (`count_more.py`: the castle grounds, missions 2, 3, 4, 6, the final fight, the chieftain's,
+Kabuto's fight, Dandala Peak, a reconnaissance, the Hideout, a Mosu encounter, three later missions): 41 ran. Read one by
+one; with their functions' other steps (not constants: a step by a rate field), fixed by console frames at another
+rate than the console's:
+- **An environment effect's particles** (`0x173a50`, on the fog transition's object like the night sky): a ring of 30;
+  each frame one starts at the cursor (+0xbe0) if its slot is free, and each live one (`0x174140`) moves by its velocity
+  and loses 1.0 of its life. The start only on frames that complete a console frame (`0x173ac0`: the slot seen busy, so
+  the cursor waits), the move (`0x174160`, after the `sceVu0AddVector`: + velocity x (k - 1)) and the life (`0x174174`)
+  by console frames. Seen in missions 3, 4 and 6.
+- **A stage effect's swaying pieces** (`0x1c8db0`, from `0x1c8bd0`; about 14 a frame in the missions): a value by its
+  velocity, held to +-0.5, the velocity pushed back by 0.005 a frame past +-0.01 (`0x1c8dc4`, `0x1c8e40`, `0x1c8e6c`).
+  Traced in mission 2 over the same 20 s of game time: zero crossings 76, 68, 37, 36, 23 at 25 and 87, 88, 37, 32, 21 at
+  60 (2.4 times as many before).
+- **A 2D sprite's keyframe animation** (+0x40 of a sprite, `0x1c9270` from the sprites' update; one every frame in the
+  missions): its time and its cycle's position by 1.0 a frame against tables of lengths (`0x1c92b8`, `0x1c9354`).
+- **A HUD widget's swing** (`0x3fe990`, from `0x3fe3d4`; missions 2 and 3): an angle turned by 1.57 / n a frame (n random,
+  3 to 10) and waits of a random count of frames (`0x3feac8`, `0x3feb60`, `0x3febf0`, `0x3fec84`, `0x3feda0`;
+  `0x3fea54`, `0x3feb08`, `0x3feba0`, `0x3fecc4`, `0x3fed50`).
+- **A thrown piece** (`0x1d9440`, from `0x1d9600`; the castle grounds, mission 2, the reconnaissance): under 128 of life
+  (+0x18) it moves by its velocity with a ray test from where it was (an impact through `0x1554d0`); two values by their
+  rates, one by -0.024 and its life by -4 or -1 a frame (`0x1d9520` after the move, `0x1d9488`, `0x1d9498`, `0x1d94a4`,
+  `0x1d94c8`, `0x1d94e0`).
+- **Countdowns by 1.0 a frame**: a camera mode's (`0x137a40`, it calls the camera's easing; +0x380, `0x1381d0`), two
+  seen in Kabuto's fight (`0x3c3170` +0x314, `0x3c31a4`; `0x35ff70` +0x20, `0x35fff0`).
+Harmless: offsets added to a scratch vector before a ray test (`0x239138`, `0x10d2fc`), a grid's layout (`0x1c8370`),
+angle wraps by pi/2, 2 pi or 256/15 (`0x163c98`, `0x346b50`, the widget's), a sentinel (`0x18f850`), and the fixed
+before (the mist, the clouds, the fog, the debris, the boss effect). Left, not understood: `0x163b28` (-0.12 a frame in
+Kabuto's fight and mission 3), `0x11157c` / `0x1114b0` (the ninja's +0x2e0 by -0.125), `0x1dcc20` (+0.8 then a
+normalize), `0x3429d8` / `0x342a28` (-20 and -60, several a frame).
+
+Checked: at 25 the castle grounds' paired run identical (55 RAM dumps, the time trace); missions 2 and 3, Kabuto's
+fight and the reconnaissance a minute each at 60 with the play sequence, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
