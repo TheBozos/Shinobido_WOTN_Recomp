@@ -52,7 +52,11 @@ What the PC adds:
   path); `SHINO_60FPS=0` runs it at 25, as on a PAL console.
 - **Widescreen** (the Video tab): the game's cameras widened (Hor+), so it projects, culls and clips for 16:9 itself;
   the HUD kept in proportion. The movies and the menus' pictures stay 4:3.
-- **The 3D at the window's resolution**, not the console's 512 or 640 wide.
+- **The 3D at the window's resolution**, not the console's 512 or 640 wide, and sharper still with the Video tab's
+  render scale (2 to 4: the 3D drawn that many times larger and averaged down) and anti-aliasing (MSAA 2x to 8x);
+  texture smoothing (trilinear, anisotropic) and texture packs too.
+- **The window's options** (F2): the Video tab (size, mode, the above, the frame rate, widescreen) and a Cheats tab
+  (infinite health, one-hit kills, guards that never spot the ninja, teleports, the mission's goal).
 
 The movies play at their own 25 pictures a second with their sound, and a listen through the boot, the intro, the
 story's movies, the castle's cutscene and play found nothing wrong (2026-11-27). The busiest fight measured (a town
@@ -61,7 +65,6 @@ fight, replayed at 25) runs uncapped at about 85 to 115 frames a second on the d
 Next:
 - **Drawing from the game's model functions**: meshes and textures read once per model, not from each frame's
   packets ([docs/NATIVE_3D.md](docs/NATIVE_3D.md), "The plan").
-- **The engine's video settings**: render scale and anti-aliasing are not turned on for the port yet.
 - **Speed** for slower PCs: in a busy frame the recompiled game code is now the largest part, then VU0's programs.
 - **Linux and macOS** builds.
 

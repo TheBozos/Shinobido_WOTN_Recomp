@@ -771,10 +771,17 @@ title screen and a new game).
 
 **Resolution.** The GS translator's triangles are drawn by the GPU into a target of the window's picture size times
 BozoEngine's render scale (`present_gl.cpp`): the 3D is already at the window's resolution, not the console's 512 or
-640 wide. A render scale of 0.25 makes it blocky, 3 smooths its edges (checked with a temporary switch). The port does
-not use the engine's video settings (`WindowOptions::videoSettings` off): no `video.ini`, no Video tab, no render
-scale, anti-aliasing, texture upscale or smoothing, window modes. Turning them on is the way to a sharper 3D, not a
-native renderer.
+640 wide. Since widescreen (2026-11-27) the window takes the engine's video settings (`WindowOptions::videoSettings`:
+`video.ini`, the Video tab on F2, `PS2X_*` over them; a hidden run keeps the defaults): render scale, anti-aliasing,
+texture smoothing and upscale, texture packs, window mode and size, frame rate, widescreen.
+
+**Checked (2026-11-29),** window captures of the castle grounds from `build/play5200.state`: anti-aliasing (4x: the edges,
+0.3% of the pixels changed) and texture smoothing (8x: the textures' sampling) take effect. The render scale did not
+above 1: the engine drew its target to the window bilinear, 2 x 2 texels, so at 3 each window pixel read the middle
+texel of its 3 x 3 (the picture of scale 1: 1% of the pixels differed, none by much). BozoEngine #168 averages the
+target's pixels under each window pixel (ceil(scale) squared bilinear taps across it); scales 2, 3 and 4 now smooth the
+edges without blur (mipmaps and trilinear, tried first, blurred 3), scale 1 is the same picture pixel for pixel, the
+2D is unchanged, and the uncapped rate stays about 176 frames a second at every scale (the game thread is the limit).
 
 **The camera.** Every 3D renderer (five functions at `0x474e70`, `0x479f10`, `0x47b1f0`, `0x491ca0`, `0x4931d0`) uploads
 the same block with `UNPACK V4-32`, 10 quadwords to VU1 address 1008 (`0x6c0a03f0`), from double-buffered packets
