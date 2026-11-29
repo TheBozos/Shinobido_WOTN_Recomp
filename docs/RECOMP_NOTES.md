@@ -1046,11 +1046,21 @@ cut at frame counts. Made for 25 frames a second; a step of 1/60 there tried fir
 truncate 0.42 to nothing; the shots kept their frames), so it was not kept.
 
 The fix is the console's pace for those frames: at 60, while the timer's step is fixed, the port's vblank handler
-(`shino_render.cpp`) holds each frame for 2, 3, 2, 3, 2 fields (12 in 5 frames: 25 a second at 60 fields a second); when
-it ends, the timer's history of those frames made 1 (play at 1/60 again). The cutscene shows at 25 frames a second, as
-on the console. Measured headless at 60: the fixed-step stretch through the opening 1,235 frames (49.4 s of game time)
-over 3,041 fields (50.7 s: its loading frames longer); then 1/60. The Hideout, play and the pause menu do not fix the
-step (1/60 throughout, 0.04 only at loads), so only cutscenes are paced. At 25 nothing changes (60 only).
+(`shino_render.cpp`) holds each frame for the step's fields, at 0.04 2, 3, 2, 3, 2 (12 in 5 frames: 25 a second at 60
+fields a second); when it ends, the timer's history of those frames made 1 (play at 1/60 again). The cutscene shows at
+25 frames a second, as on the console. Measured headless at 60: the fixed-step stretch through the opening 1,235 frames
+(49.4 s of game time) over 3,041 fields (50.7 s: its loading frames longer); then 1/60. At 25 nothing changes (60 only).
+
+**What fixes the step** (checked 2026-11-29): the setter `0x134300` (a0 the timer, a1 the flag, f12 the step) has two
+users. The cutscenes (`0x316890`: 0.04 on, `0x316938` off), and a scene script's property `FrameWorkMode` (its handler
+`0x248310`, named beside it in the property table): any value but -1 fixes the step at **1/30**, -1 frees it (cap 0.06).
+At first the pacing held every fixed step at 25 a second, which would have played a FrameWorkMode scene at 0.83 of real
+time; it is paced by the step now (1/30: 2 fields a frame, 30 a second). Tested with the timer's flag and step poked to
+1/30 in the Hideout (`SHINO_POKE_AT`, +0x40 and +0x44 of the timer at 0x1079df0): 300 frames at 2.0 fields a frame,
+step 0.0333, then 1/60 after one frame of 0.0188. The opening's trace at 60 is the same as before, frame for frame.
+Survey: 30 states at 60 (missions of each kind, the bosses, the Mosu, the Hideout, the ending's eve), a minute each
+with their pads, found no stretch of a fixed step at all (1/60 throughout, one 0.04 frame at the load), so play, the
+Hideout and the pause menu are never paced. No FrameWorkMode scene was reached.
 
 **And a fresh boot at 60 ran at 50 fields a second.** In the window from a fresh boot the game ran 50 frames a second, the
 cutscene 21: the kernel's fields were PAL's. The game asks for PAL itself (`sceGsResetGraph` with video mode 3: at boot,
