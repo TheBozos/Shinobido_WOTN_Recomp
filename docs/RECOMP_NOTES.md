@@ -1084,6 +1084,12 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   - **A sound state's lock** (`0x1792d0` changes the state of the object `0x17d1...` updates, with its sounds): no change
     again while its countdown (+0x14, -1 a frame) runs, set to 10 at `0x1794d4`; a native site makes it 10 console
     frames in this rate's.
+  - **Both, checked in play** (a temporary trace at the sites; the castle grounds' paired scripts without Unseen): a
+    guard raises the alert, the state object (`0x101c6b0` here) goes from 0 to 3 and its lock is set to 10 at 25, 24 at
+    60 (its countdown in the RAM dumps 23, 12, 1, 0, then -1 at the 25th frame: 0.4 s at both). Right after, an
+    object's positional sound (`0x1e42e20`, its repeat checked every few frames) plays at 11.26, 11.90, 12.38, 12.90 s
+    of game time at 25 and 11.31, 11.83, 12.30 s at 60: never closer than 0.4 s at either rate; at 60 the checks 0.25
+    and 0.38 s after a play were held back (the first would have played without the fix).
   - **Harmless:** the stage's frame count itself, the sound object's own count (+0x10: read only where it is counted),
     the objects' last-updated stamps (`0x4b10ac`, `0x4b10c0`), libpad's read counter (`0x625a64`), a frame count at
     `0x625aec` (only counted and reset), the render list's frame number (`0x626038`), the render cache's tick
