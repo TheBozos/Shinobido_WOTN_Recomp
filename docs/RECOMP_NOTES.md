@@ -1224,6 +1224,21 @@ chieftain's, the final fight, the castle grounds, the reconnaissance):
 Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace); missions 2 and 3,
 Kabuto's fight, the chieftain's and the reconnaissance about a minute each at 60, no fault.
 
+### Integer rates and vector scales: none left (2026-11-29)
+
+`irate_scan.py` lists integer fields stepped by another field (a load of each, `addu`/`subu`, the store back: 120
+sites) and in-place `sceVu0ScaleVector` calls (a0 = a1: 19, two by a constant), counted at the instruction after each
+call. From the nine states: accumulators in loops (`0x1fa770`, `0x1fc204`, `0x1eb47c`), the collision contact list
+(`0x2002d4`), pointer fix-ups (`0x2427d8`), the renderer's and sound's (`0x48xxxx`, `0x432e1c`), a centroid (x 1/3,
+`0x2b6390`), distances of query results (`0x133d70`, `0x345b6c`), a negated local (`0x3a6688`), and a particle's
+velocity times a random factor at its spawn (`0x1ca6f8`). Kabuto's effect's four angle steps (`0x412680` etc., fixed
+before) were found again. Nothing new to fix.
+
+The particles `0x1ca620` spawns (fixed before: "the particles", `0x1cab10`) were traced through: at 60 in mission 2 the
+emitter (`0x1cb6e0`, N particles a call from the effect spawner `0x1d2e30`) is called every 19 fields, at 25 every 16
+(0.317 s and 0.32 s); its calls are effects at a place and a distance, timed by the game's events, not counted in
+frames. More calls later in the minute at 60 follow the two runs' paths apart.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
