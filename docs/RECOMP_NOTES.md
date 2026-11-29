@@ -1158,6 +1158,11 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   timer's step); `0x3fb450` composes the matrix. Nothing counted in frames there.
 - **The wall's stop** (0.73 short at 60): collision tests the step of each frame, and a 25's step (1.35) goes further in
   before the push out. Left: the 60's stop is the finer one.
+- **Particles spawned a frame?** Every particle starts in `0x1ca620`; counted (a temporary native site) through 30 s of
+  game time idle at 25 and at 60 in eleven scenes (the castle grounds, missions 2, 3, 4, 6, the Hideout, the final
+  fight, the chieftain's, Kabuto's, Dandala Peak, a reconnaissance): none spawn any idle but the final fight (18 / 19)
+  and Kabuto's fight (280 / 382, all from `0x1cb6e0`, which spawns an emitter's burst when an event asks: his attacks,
+  as many as he made). No emitter spawning a frame found.
 - **The ninja:** his run 33.7 units a second at both rates; collision, tested each frame, stops him 0.73 short of a
   wall at 60 (a step of 25 carries him 1.35 further in): the runs drift apart after it (the next jump meets the wall
   differently). His idle animation and a guard's patrol in the captures follow the game's clock (the best time scale
