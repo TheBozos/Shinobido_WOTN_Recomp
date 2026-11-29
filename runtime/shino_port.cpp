@@ -618,6 +618,9 @@ namespace shino
             case 0x001c9354u: // native site: add.s f0,f1,f0: the cycle's position + 1.0
             // A HUD widget's swing (0x3fe990, from 0x3fe3d4): states that turn an angle (+0x90) by 1.57 / n a frame (n
             // frames, +0x9c, at random 3 to 10) to +-1.57, and wait (+0x94 by 1.0 a frame) a random count of frames.
+            // A direction (+0x20 of a piece of 0x1dcbf0's, Kabuto's fight and mission 3) turned up by 0.8 a frame to its y,
+            // then normalized.
+            case 0x001dcc20u: // native site: add.s f0,f1,f0: the direction's y + 0.8
             case 0x003fea54u: // native site: add.s f0,f1,f0: the wait + 1.0
             case 0x003feb08u: // native site: add.s f0,f1,f0: the wait + 1.0
             case 0x003feba0u: // native site: add.s f0,f1,f0: the wait + 1.0
@@ -673,16 +676,33 @@ namespace shino
             case 0x001d94e0u: // native site: sub.s f0,f1,f0: the life - 1
             // Countdowns by 1.0 a frame: a camera mode's (0x137a40, +0x380) and two in Kabuto's fight (0x3c3170 +0x314,
             // 0x35ff70 +0x20). By console frames.
+            // Kabuto's fight's pieces (0x163730, 16, moved by time already): the push behind each (+0x90, its velocity's
+            // scale) dies down by its rate (+0x94) a frame.
+            case 0x00163b88u: // native site: sub.s f0,f1,f0: the push - its rate
+            // A character's fade (+0x2e0, 0x111460, the ninja's and the guards': its magnitude scales the models, +0x444 /
+            // +0x44c, by 0x112a30): by 0.125 a frame towards 0 from 1 or -1 (8 frames), its end changing the character's
+            // state when +0x280 asks (0x114490).
+            case 0x0011157cu: // native site: sub.s f0,f1,f0: the fade - 0.125
             case 0x003c31a4u: // native site: sub.s f0,f1,f0: +0x314 - 1.0
             case 0x0035fff0u: // native site: sub.s f0,f1,f0: +0x20 - 1.0
                 if (!otherRate())
                     return false;
                 ctx->f[0] = ctx->f[1] - ctx->f[0] * consoleFrames(rdram);
                 return true;
+            case 0x001114b0u: // native site: sub.s f1,f2,f1: a character's fade - 0.125 (when it ends a state)
+            // A trail effect's points (0x342xxx: five lists of 32-byte points): each frame a point's +0x10 by -20
+            // (0x3429c0) or -60 (0x342a10) until 0, when it goes.
+            case 0x003429d8u: // native site: sub.s f1,f2,f1: a point's +0x10 - 20
+            case 0x00342a28u: // native site: sub.s f1,f2,f1: a point's +0x10 - 60
             case 0x001381d0u: // native site: sub.s f1,f2,f1: +0x380 - 1.0
                 if (!otherRate())
                     return false;
                 ctx->f[1] = ctx->f[2] - ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x001115b4u: // native site: sub.s f1,f3,f1: a character's fade from -1 - 0.125
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[3] - ctx->f[1] * consoleFrames(rdram);
                 return true;
             case 0x001545b0u: // native site: add.s f0,f1,f0: the hold + 1.0
                 if (!otherRate())

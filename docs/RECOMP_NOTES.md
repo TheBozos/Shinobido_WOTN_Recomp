@@ -1150,9 +1150,18 @@ rate than the console's:
   seen in Kabuto's fight (`0x3c3170` +0x314, `0x3c31a4`; `0x35ff70` +0x20, `0x35fff0`).
 Harmless: offsets added to a scratch vector before a ray test (`0x239138`, `0x10d2fc`), a grid's layout (`0x1c8370`),
 angle wraps by pi/2, 2 pi or 256/15 (`0x163c98`, `0x346b50`, the widget's), a sentinel (`0x18f850`), and the fixed
-before (the mist, the clouds, the fog, the debris, the boss effect). Left, not understood: `0x163b28` (-0.12 a frame in
-Kabuto's fight and mission 3), `0x11157c` / `0x1114b0` (the ninja's +0x2e0 by -0.125), `0x1dcc20` (+0.8 then a
-normalize), `0x3429d8` / `0x342a28` (-20 and -60, several a frame).
+before (the mist, the clouds, the fog, the debris, the boss effect).
+
+The four left at first, read further (2026-11-29):
+- `0x163b28` is an offset on a value computed afresh each frame: harmless. Beside it, Kabuto's fight's pieces (`0x163730`,
+  moved by time) lose their push (+0x90, their velocity's scale) by its rate (+0x94) a frame: `0x163b88`, by console
+  frames.
+- `0x1114b0` / `0x11157c` / `0x1115b4`: a character's fade (+0x2e0 of the ninja and the guards, `0x111460`; its magnitude
+  scales the models through `0x112a30`), 0.125 a frame towards 0 from 1 or -1 (8 frames), its end changing the
+  character's state when asked (`0x114490`). By console frames; traced in mission 2: -0.125 a frame at 25, -0.052 at 60.
+- `0x1dcc20`: a direction's y + 0.8 a frame, then normalized (a piece of `0x1dcbf0`'s turning upward). By console frames.
+- `0x3429d8` / `0x342a28`: a trail effect's points (five lists of 32-byte points), their +0x10 by -20 or -60 a frame until
+  0, when the point goes. By console frames.
 
 Checked: at 25 the castle grounds' paired run identical (55 RAM dumps, the time trace); missions 2 and 3, Kabuto's
 fight and the reconnaissance a minute each at 60 with the play sequence, no fault.
