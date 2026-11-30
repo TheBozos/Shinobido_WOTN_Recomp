@@ -532,6 +532,9 @@ dark blob. The town's lanterns light their walls less glaringly than in the capt
 light" above may have been this too). Uncapped in the window: `kab_fight` 174, `final1` 175, `mission2` 116 frames a
 second (171, 176, 108 before). Checked: at 25 the paired run identical (the RAM: the renderer only); `mission2`,
 `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames each at 60, no fault.
+Further along the route (to frame 6600, every 4 s, each against PCSX2's nearest frame): the routes part (PCSX2 goes
+to the torch corner, the port stays along the white wall), but where they show the same things (the wall, the grass,
+guards in front, the message boxes) they look alike; the torches too small in the shared frames to compare their fire.
 
 **PCSX2 references** (2026-11-30), as VP2S makes them: `tools/pcsx2/pcsx2_vpad_replay.py SCRIPT OUTDIR --until F
 --offset 100 --capture-from A --capture-to B --capture-every N` replays a pad script (the port's frames, 1/25 s) in
