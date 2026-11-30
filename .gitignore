@@ -29,3 +29,6 @@ imgui.ini
 __pycache__/
 *.py[cod]
 .claude/settings.local.json
+# BozoEngine: the release cmake/bozo_engine.json pins, fetched (cmake/bozo_engine_fetch.cmake)
+/BozoEngine/
+/.BozoEngine-unpack/
