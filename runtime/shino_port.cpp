@@ -225,7 +225,6 @@ namespace shino
             case 0x003c0f74u: // native site: addiu v1,v1,1: a cycle's frames (+0x90, every 18)
             case 0x003c3980u: // native site: addiu v0,v0,1: a phase's frames (+0x80, 61)
             case 0x003ec278u: // native site: addiu v1,v1,1: a phase's frames (+0x20, 11)
-            case 0x00389304u: // native site: addiu v0,v0,-1: a menu's repeat delay (+0x25c) before its next step
             case 0x003edba8u: // native site: addiu v0,v0,1: a boss effect's age (+0xe0; its moves by time below)
             case 0x003edf30u: // native site: addiu v1,v1,-1: that effect's slot's countdown (+0x40)
             case 0x004125f0u: // native site: addiu v1,v1,1: Kabuto's fight's effect's frames (+8, 12 a cycle; its steps below)
@@ -278,7 +277,6 @@ namespace shino
             {0x003c0f74u, 3, 1},
             {0x003c3980u, 2, 1},
             {0x003ec278u, 3, 1},
-            {0x00389304u, 2, -1},
             {0x003edba8u, 2, 1},
             {0x003edf30u, 3, -1},
             {0x004125f0u, 3, 1},
@@ -449,6 +447,29 @@ namespace shino
                     return false;
                 ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
                 return true;
+            // The pad's repeat (0x319d60(a0 the repeat: +0 the delay, 8, +4 the period, 2, +0xc the direction held, +0x10
+            // its frames), a1 the buttons held; the global one at gp-0x6c9c's +0x1c, the menus' cursors): while the same
+            // direction is held its frames count +1 a frame, it repeats at the delay and then every period. The count's
+            // addiu is in a branch's delay slot: here, on a frame that makes up no console frame, the count is lowered by
+            // one first (when below the delay, the only case that counts), so the game's +1 leaves it where it was.
+            case 0x00319ddcu: // native site: lw v1,0x10(a0): the frames held
+            {
+                if (!otherRate() || consoleTicks(rdram) != 0)
+                    return false;
+                const uint32_t a = ctx->r[4].uw[0];
+                if (a >= 0x100000u && a < 0x1FFFFE0u)
+                {
+                    int32_t count, delay;
+                    std::memcpy(&count, rdram + a + 0x10u, 4);
+                    std::memcpy(&delay, rdram + a, 4);
+                    if (count < delay)
+                    {
+                        --count;
+                        std::memcpy(rdram + a + 0x10u, &count, 4);
+                    }
+                }
+                return false;
+            }
             // A timed move (0x3fab10(a0 the thing, a1 the move)): for a count of frames (+0x20 of the move, -1 a frame) the
             // thing's +0 and +0x10 by the move's +0 and +0x10 (sceVu0AddVector). The count by console frames, the moves
             // by the frame's time (after both adds, + the move x (k - 1)).

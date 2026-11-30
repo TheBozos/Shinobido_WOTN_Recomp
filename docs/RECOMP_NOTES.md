@@ -992,8 +992,9 @@ console's time, its limit in frames as the game wrote it. They are the character
 `0x16f428`, `0x16f584`), the patrol routes' waits (`0x16d684`), enemies' and bosses' (`0x34e1a4`, `0x351198`, `0x354bf0`,
 `0x35f65c`, `0x35f6f0`, `0x374b98`, `0x37cd30`, `0x37ce20`, `0x37d524`, `0x37d5e0`, `0x37d618`, `0x37d748`, `0x37da20`,
 `0x37e684`, `0x3923c8`, `0x3c0f74`, `0x3c3980`, `0x3ec278`), effects' lengths (`0x3b1384`, `0x3b179c`, `0x3f8760`,
-`0x3f8784`), the pad's idle count and a button combination held (`0x1221e0`, `0x108a88`), the Hideout's (`0x24eb38`), a
-menu's repeat delay (`0x389304`).
+`0x3f8784`), the pad's idle count and a button combination held (`0x1221e0`, `0x108a88`), the Hideout's (`0x24eb38`). (A
+menu's repeat delay, `0x389304`, was one of them until 2026-11-30: it counts the pad's repeats, not frames; see
+"Compared at 25 and 60".)
 
 A timer is only patched where nothing in its own update moves by a fixed amount a frame: an effect whose length is
 counted in frames and whose values step a frame would, with only its length in console time, last the console's time
@@ -1248,8 +1249,8 @@ not counted before, across the story (`h20`-`h225`, `i15`-`i60`, `j30`, `j40`, `
 `newseen.py`): 704 ran, 253 not seen in any earlier count. Most of those ran a frame or three (loads, events) or are
 reference counts (`0x1ad6dc` / `0x1ad748`, `0x24b090`, `0x19b63c`: a smart pointer's), a list's scroll by the pad
 (`0x2aabb0`), a menu item's place computed afresh (`0x2946a0`). Steps, fixed by the frame's time in console frames:
-- **A HUD element of six items** (`0x389400`, a method of the class at `0x61daa0`, whose other method holds the menu's
-  repeat delay `0x389304`; every frame in the story's states): each item's phase by its rate a frame wrapped at 2 (a
+- **A HUD element of six items** (`0x389400`, a method of the class at `0x61daa0`, whose other method steps the menu on
+  the pad's repeats, `0x3892b0`; every frame in the story's states): each item's phase by its rate a frame wrapped at 2 (a
   brightness pulse drawn by `0x389da0`; `0x389808`), its delay in frames by -1 then its alpha by 0.15 a frame to 0 or 1
   (`0x389858`, `0x3898a8` by console frames; `0x389884`, `0x3898d4`, `0x3898f4`), and the whole by 0.15 a frame in or out
   (+0x270: `0x389a84`, `0x389acc`).
@@ -1268,6 +1269,42 @@ fault.
 `newseen.py bcount`): 760 ran, 8 not seen before, each once or twice (Kabuto's fight's events, a load). The counting
 has run dry: the states reach what the earlier ones did. `t1500` (24 Nov, half the others' size, from before VU1's
 memory was saved) stalls on a VU1 program that does not end at 25 as at 60: the state's, not the rate's.
+
+### Compared at 25 and 60 (2026-11-30)
+
+The counting had run dry, so a direct comparison instead: `build/scratch/pair60b.py` (`pair60.py`, each run in its own
+folder so several run at once) played the same script from 18 states not paired before (`h20`, `h110`, `h225`, `i30`,
+`j40`, `k45`, `m62`, `n75`, `p80`, `q90`, `r105`, `s130`, `poke1`, `scroll2`, `fly1`, `hideout7`, `mosuE`, `w4`) at 25 and
+at 60, RAM at the same game times; `rate60.py` and `classify60.py` list the words that drift, `series60.py` one word's
+values pair by pair, `objtrace.py` an object traced every frame (`SHINO_TRACE_PLAYER=1:<address>`) at both rates by game
+time, `rerun60.py` the 60 run again with a new build.
+
+- **The pad's repeat, fixed.** In the Hideout's menu (`h20`) the script held Up, then Up and Left, and pressed Cross: at
+  25 it chose Next, at 60 To Garden. The pad's repeat (`0x319d60`, the global one at `gp-0x6c9c`'s +0x1c, read by the
+  menus) counts the frames a direction is held (+0x10) and repeats at 8, then every 2 (+0, +4): at 60, 0.13 s and
+  0.033 s instead of 0.32 s and 0.08 s. The count's `addiu` is in a branch-likely's delay slot; a native site on the load
+  before it (`0x319ddc`) lowers the count by one on a frame that makes up no console frame (the game's +1 then leaves it),
+  only at another rate. After it the repeats at 60 come at 25's game times (41 in 4 s at both).
+- **A wrong fix, removed.** The menu's `+0x25c` (`0x3892b0`, the site `0x389304`) is not a frame count: it counts the
+  pad's repeats down (the menu moves every 5) and runs only on a frame the pad repeats. Counted by console frames it
+  missed the first press of each hold at 60 (a press on a frame making up no console frame). Its pace was the pad's
+  repeat's; with that fixed at its source the site is gone. The menu now takes the same steps at the same game times at
+  both rates (Next, item 7, at both).
+
+Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace); the 18 states'
+60 runs again with the fix; `mission2`, `hideout7`, `scroll2`, `final1` 3,600 frames each at 60, no fault.
+
+Left from this comparison (each drifts, none judged yet): integer counters that rise 2.4 times as fast (one in each
+story state, `0x16cc440` in `h20`, `0x16caff0` in `h225`...; `0x625aec` and `0x626038` in the Hideout and the scrolls;
+`0x1676b5c` in `n75`, `0x16776cc` in `mosuE`, `0x167512c` in `hideout7`); values falling faster in `r105` (`0x1e30fc8`
+and its copies, 559 to 501 at 25, to 433 at 60) and `w4` (137 words, its 60 run 1.2 s off in game time after a load).
+The ninja running in a circle into a wall (`fly1`, `r105`: Up and Left held) turns less at 60 (39 degrees against 88 in
+1.4 s): his velocity is the same at both rates (about 34), he holds 45 degrees off the camera as the stick says, and
+the camera swings round him more slowly. The mode in use (`0x137a40`) turns its direction by `pow(0.95 x f24, 60 x
+step)` (already by time); the eye's and look-at point's easing (`0x136704`, `0x136834`, fixed by `1 - (1 - share)^k`)
+is what changes it: without that fix it swings 72 degrees. Not settled: in open ground the camera's trail was checked
+before, and this loop (the stick relative to a camera that chases the ninja's facing) may not be time-invariant even on
+the console's own terms.
 
 ## The port's pages in the pause menu (2026-11-29)
 
