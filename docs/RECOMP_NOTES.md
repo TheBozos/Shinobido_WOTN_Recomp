@@ -1358,7 +1358,11 @@ characters' table's first) every frame at both rates.
   character he watches (+0x3e8, about 20 units off) at once (`0x10bf80` with no speed), and every other frame the
   ground code puts his position back to the frame before's (+0x140, +0x148: the path from `0x10f238`, then `0x1c3230`
   for his body), so his facing swings 1.9 degrees each way. The ledge step's sites are not it (without them, 68 flips).
-  Why the ground code takes that path every other frame: not found. A store watch of the current build helped here (a temporary hook in
+  A closer look (a probe after the ground test, `0x10f118`): the ground does not stop him (+0x570 is -100000); he moves
+  0.95 units sideways each frame, left and right in turn, at a right angle to his facing. Motion 9 is played by time
+  (its rate +0x84 = +0x31c x the step x +0x320, `0x177200`: data at 60 frames a second, one frame of it a frame at 60,
+  2.4 at 25; its root moves 0.945 a data frame, 57 units/s at both). So nothing here is counted in frames; his random
+  draws put him in a place he does not reach at 25, and this back-and-forth may be the game's own there. Left as is. A store watch of the current build helped here (a temporary hook in
   BozoEngine's `bozo::store` / `store128` and its handler in the port, `SHINO_WATCH2=<lo>-<hi>`: each store's game clock,
   function and return address; not kept).
 
