@@ -223,7 +223,7 @@ namespace shino
             case 0x00173b08u: // native site: addiu v0,v0,1: a character's frames (+0xbe0, every 30)
             case 0x00173ed4u: // native site: addiu v1,v1,1: a character's frames (+0xbe6, 3 and 7)
             case 0x0024eb38u: // native site: addiu v0,v0,1: the Hideout's frames against a limit (+0xa4 / +0xa8)
-            case 0x00152230u: // native site: addiu v1,v1,1: a pad recorder's repeat (+0x144 against +0x124, every +0x12c)
+            case 0x00152230u: // native site: addiu v1,v1,1: a pad recorder's repeat count (+0x144; see 0x152220)
             case 0x0034e1a4u: // native site: addiu v0,v0,1: an enemy's frames (+0xd18, 120)
             case 0x00351198u: // native site: addiu v0,v0,1: an enemy's frames (+0xd18, 130)
             case 0x00354bf0u: // native site: addiu v0,v0,-1: an enemy's countdown (+0xce8)
@@ -654,6 +654,21 @@ namespace shino
                 }
                 return true;
             }
+            // A pad recorder's repeat (0x1521a0, the recorder 0x152080's +0xc: the Mission Editor's form and map): each frame
+            // a direction held either counts (+0x144, below the delay +0x124) or repeats and goes back by the period
+            // (+0x12c): a frame each. At another rate it acts only on frames that make up a console frame: on the others the
+            // comparison takes the counting path, whose step (0x152230, a frame timer) adds nothing.
+            case 0x00152220u: // native site: slt at,v1,a1: the count against the delay
+                if (!otherRate() || consoleTicks(rdram) != 0)
+                    return false;
+                ctx->r[1].sd[0] = 1;
+                return true;
+            // The Mission Editor's map: a marker turned 5 degrees a frame up to 180 (+0x15c, 0x2611d0): by the frame's time.
+            case 0x00261350u: // native site: add.s f1,f2,f1: the turn + 5
+                if (!otherRate())
+                    return false;
+                ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
+                return true;
             case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
             case 0x00136834u: // native site: mtc1 v0,f3: the eye's share (0.1)
             {

@@ -1412,6 +1412,21 @@ and the fall keeps its fix (1.4 units from 25's through it); the fall and the ca
   on a list at 25). Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`,
   `scroll2` 3,500 frames each at 60, no fault.
 
+**The Mission Editor's map** (2026-11-30). The form filled in (Down, Cross, Cross on Mission Type, Target and Map Set:
+Assassination, Nobutaru Ichijo, Residence; Start: Start Construction; Cross on the help): the map, a cursor on a grid of
+20 units (`build/meedit.state` at 2900). Paired with a script of its own (`pair60b.py`'s `editor`: directions held 1 s
+and tapped, the triggers, the command menu, Triangle):
+- **Its cursor, fixed.** Up held a second moved it 8 cells at 25 and 17 at 60 (9 and 18 repeats: the recorder's +0x134).
+  The recorder's repeat (`0x1521a0`, above) spends a frame on each repeat as well as on each count, so with only the count
+  in console frames a cycle was 2.4 + 1 frames, not 2 x 2.4. Now it acts only on frames that make up a console frame: a
+  native site on its comparison (`0x152220`) takes the counting path on the others, whose step (`0x152230`) adds
+  nothing. After it the cursor ends where it does at 25 at every rest of the script (one cell apart at most while moving).
+- **A marker's turn** (+0x15c by 5 degrees a frame up to 180, `0x2611d0`; the counting build on the editor's own sites,
+  140 from the sweeps in `0x250000`-`0x270000`, found it the one stepping a frame): by the frame's time (`0x261350`).
+- The form at 60 again: together with 25 throughout (100-170 words apart, the counters).
+Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
+each at 60, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
