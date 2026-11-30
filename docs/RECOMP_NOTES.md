@@ -1263,6 +1263,12 @@ Checked: at 25 the paired run identical (55 RAM dumps outside the render packets
 there, each only at another rate); `h20`, `h170`, the scrolls, `poke1`, `k45` and mission 2 a minute each at 60, no
 fault.
 
+**40 more** (2026-11-30; `h30`-`h230`, `i20`-`i70`, `j26`-`j45`, `k43`, `k48`, `m55`, `m58`, `n70`, `p79`, `q87`, `q93`,
+`r100`, `r108`, `s117`, `s124`, `poke2`, `w2`, `w6`, `br1`, `stoneA`, `t1500`, `yes43`, `frag5_ok`; `build/scratch/bcount1-4`,
+`newseen.py bcount`): 760 ran, 8 not seen before, each once or twice (Kabuto's fight's events, a load). The counting
+has run dry: the states reach what the earlier ones did. `t1500` (24 Nov, half the others' size, from before VU1's
+memory was saved) stalls on a VU1 program that does not end at 25 as at 60: the state's, not the rate's.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
