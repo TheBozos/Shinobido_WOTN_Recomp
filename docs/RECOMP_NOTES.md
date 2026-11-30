@@ -1441,6 +1441,12 @@ and tapped, the triggers, the command menu, Triangle):
   paired with the `place` script: the cursor rests where it does at 25 after every move; within a long hold the repeats
   come a little more often at 60 (15 against 13 in 1.2 s, 10 against 8 in 0.8 s: where the console frames fall against
   the press), one or two cells ahead while moving.
+- **The landscape** (Cross: Edit Landscape: Make Pillar, Make Mountain, Flatten, Make Cliff, Make Hill, Make a Trap,
+  Ground Texture, Default Landscape; Make Pillar, Square Pillar: Cross lifts, Square lowers, 5 a repeat;
+  `build/melift.state` at 3110), paired with the `lift` script (holds of 0.12-3 s, taps, moves): the altitude the same
+  at every pair (6 to 101 and back) but the last, a 1.6 s hold lowering 18 steps at 25 and 19 at 60 (the press's
+  place against the console frames, as above: at 60 the first console frame after a press can come a frame after
+  it, at 25 always a whole frame).
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 
