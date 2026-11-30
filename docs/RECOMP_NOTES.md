@@ -492,6 +492,14 @@ references show pale dust on the ground in a courtyard fight and nothing under a
 current build guards crouching in the castle grounds' fight (`play5200`, the `a60` pad, Unseen off) have soft
 shadows and no patch: not seen again, that spot of the courtyard not reached. The yellow light is the lanterns the
 town's people carry (`mission2`: their walls and the ground lit warm about them); no reference shows the town at night.
+The disc found again (`play5200` with `build/explore2.txt`, frame 5650: a pale ellipse with a hard edge under the
+running ninja, in the mist by the willow). The scene is drawn into a 512 x 512 buffer (its pixel about 261,375 there;
+`SHINO_PICK` now prints PRIM.FGE and F too). The one triangle only inside it: a 16 x 32 PSMT4 texture (TEX0
+`2007db855140bec0`, CLUT32 at 0x3edc) that holds the path's gravel, opaque, normal blending (ALPHA 0x44), a uniform
+pale vertex colour (0x67 0x6c 0x6c), F 255, depth tested GEQUAL: a patch of ground drawn again under the character.
+The same with native 3D off (`SHINO_NATIVE_3D=0`, all through the VU programs and the GS translator) and from a fresh
+boot through New Game (`ng4.txt` then `explore2.txt`): the game's own draw, nothing in the port found to change it.
+Whether the console shows it so needs a capture of that spot from PCSX2 or the console; left open.
 
 ## Cheats (2026-11-24)
 
