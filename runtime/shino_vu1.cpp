@@ -1966,6 +1966,38 @@ namespace shino
 
     uint8_t *vu0::codeMemory() { return reinterpret_cast<uint8_t *>(g_vu0.micro); }
 
+    // A save state's VU1 (its registers, data and code memories), VU0's code memory (its data memory is the runtime's,
+    // its registers the EE's) and both VIFs' registers: a scene whose programs were loaded once (the title) needs them.
+    void vif::serialize(bozo::state::Archive &a)
+    {
+        using bozo::state::fields;
+        using bozo::state::pod;
+        a.begin("vu");
+        Vu1 &v = g_vu;
+        for (auto &r : v.regs)
+            pod(a, r);
+        fields(a, v.vi, v.q, v.p, v.i, v.r, v.clip, v.status, v.mac, v.macHistory, v.macAt, v.pendingQ, v.qDelay, v.tpc);
+        pod(a, v.acc);
+        a.raw(v.mem, sizeof v.mem);
+        a.raw(v.micro, sizeof v.micro);
+        a.raw(g_vu0.micro, sizeof g_vu0.micro);
+        for (Vif *f : {&g_vif, &g_vif0})
+            fields(a, f->cl, f->wl, f->mode, f->mask, f->row, f->col, f->base, f->offset, f->tops, f->top, f->itops, f->itop,
+                   f->dbf, f->code, f->data, f->need);
+        a.end();
+        if (a.loading()) // all the code memory changed: the compiled code's checks to be made again
+        {
+            for (uint32_t k = 0; k < vu::kSegments; ++k)
+            {
+                ++vu::g_segmentVersion[k];
+                ++vu::g_segmentVersion0[k];
+            }
+            ++g_vu0Code;
+            for (Vif *f : {&g_vif, &g_vif0})
+                f->from = nullptr;
+        }
+    }
+
     uint64_t vif::vu1Pairs() { return g_vu.pairs; }
     uint64_t vif::vu1Programs() { return g_vu.programs; }
 

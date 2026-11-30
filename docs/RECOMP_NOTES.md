@@ -1502,6 +1502,21 @@ step each console frame, the motors held between.
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 
+**The title left alone at 60** (2026-11-30). A state at the title (`build/title.state`, frame 1000 of a boot with
+`SHINO_SKIP_MOVIES=1`) loaded with VU1 empty ("program at 0 did not end"): in play the game sends its VU programs
+each frame, the title once. Save states now hold VU1 (registers, data and code), VU0's code and both VIFs' registers
+(`vif::serialize`, after the GS memory in the port's section; older states end before it). From it, left alone, the
+title starts its attract movie after 43.7 s of game time at 25. At 60 it hung there instead (and so did a fresh boot
+left on the title): the movie's sound feed (`0x325ce0`, from the player `0x327130`) polled `sceSdBlockTransStatus`
+through SDRDRV millions of times with no vblank coming. BozoEngine's kernel put vblank n at n x the field's length,
+from the start: after minutes of NTSC's fields (60), the movie's PAL field put the next one 4.85 billion cycles (16 s)
+away. Fixed in BozoEngine (#178): each vblank a field after the one before, a change of length re-spacing the pending
+one (a rate that never changes keeps the same vblanks). Now the movie starts at 44.15 s at 60 and plays, and the game
+goes on after it. The engine moved to its master for it (its other changes since: GS colour arithmetic, opt-in;
+native IOP threads' stacks; ReShade under the 2D; a work-free IOP clock, opt-in).
+Checked on it: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2`
+3,500 frames each at 60, no fault; a fresh boot at 60 past the title's movie.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

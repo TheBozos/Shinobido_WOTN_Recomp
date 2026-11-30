@@ -87,6 +87,8 @@ namespace shino
         // VU1 instruction pairs and programs run so far (the profile's rates).
         uint64_t vu1Pairs();
         uint64_t vu1Programs();
+        // A save state's VU1, VU0's code and the VIFs' registers (a section of the port's "shino").
+        void serialize(bozo::state::Archive &a);
         // The EE's RAM (set by the render scheduler's overrides): where VIF data comes from, for the VU1 survey.
         inline const uint8_t *eeRam = nullptr;
     }

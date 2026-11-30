@@ -128,8 +128,9 @@ namespace shino
     // Shinobido's save-state section: what the engine's own sections do not hold, the sound modules' IOP host (its
     // memory, tasks, RPC servers, libsd and the mixer). Without it a loaded state kept the IOP as it was: silent, and
     // the RPC servers the modules registered gone, so the next sceSdRemote went unanswered (a movie played after a
-    // load waited for its sound for ever). The game sends its VU programs and VIF state again each frame, and most of
-    // its textures, but not all: the GS local memory is here too (shino_gs.h, serializeMemory).
+    // load waited for its sound for ever). In play the game sends its VU programs and VIF state again each frame, and
+    // most of its textures, but not all, and the title sends its programs once: the GS local memory (shino_gs.h,
+    // serializeMemory) and VU1, VU0's code and the VIFs (shino_port.h, vif::serialize) are here too.
     void installState(bozo::state::Sections &sections)
     {
         sections.add({"shino",
@@ -138,6 +139,9 @@ namespace shino
                           // The GS local memory (shino_gs.h): states saved before it have nothing more here.
                           if (!a.loading() || a.sectionLeft() > 0)
                               gs::serializeMemory(a);
+                          // VU1 and the VIFs: states saved before them end here.
+                          if (!a.loading() || a.sectionLeft() > 0)
+                              vif::serialize(a);
                       },
                       [] { return sound ? sound->unsaveable() : std::string(); }});
     }
