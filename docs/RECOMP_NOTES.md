@@ -1386,9 +1386,16 @@ stick's push across 3.4 against 3.3 units/s until 4.6 s (8-30 before), the landi
 ragdoll's turn after that differs (chaotic). Running is unchanged (`mission2`'s Left and Up-Left tests the same to the
 degree). Checked: at 25 the paired run identical (55 RAM dumps, the time trace); `mission2`, `mission4`, `kab_fight`,
 `final1`, `chief`, `fly1`, `hideout7`, `mosuE` 3,500 frames or more each at 60, no fault. The chest carried
-(`stone41g`, Up held, seven frames in a row dumped at 60): its body's data (`0x1a79xxx`) moves only on the physics'
-steps, every other frame; every matrix within 12 units of the ninja (108, his bones and what he holds) moves every
-frame by about his own step (0.45-0.55), so nothing he carries is drawn at 25 a second.
+(`stone41g`, Up held, seven frames in a row dumped at 60): its body's data (`0x1a79xxx`) moved only on the physics'
+steps; every matrix within 12 units of the ninja moved every frame by about his own step. But a dead guard carried
+(`stone41`: walked to him, Triangle, Up; motions `0x126`/`0x127`, `0x134`/`0x135`, then `0x138`/`0x139` as a pair)
+jumped 0.6 units against the ninja every other frame (his offset +0.41,-0.20 and -0.18,+0.41 in turn, against
++0.03 to +0.13 with the world stepped every frame): a carried body follows its physics body. So the console's steps
+are taken only while the ninja's own body is the physics' (+0x58c at 1, his ragdoll; the dead lying about are ragdolls
+too, so not any character's): `physicsByConsoleSteps`. After it the carried guard sits as before (+0.03 to +0.13)
+and the fall keeps its fix (1.4 units from 25's through it); the fall and the carry look right in the window build
+(captures at 60); at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `fly1`, `hideout7`
+3,500 frames each at 60, no fault.
 
 ## The port's pages in the pause menu (2026-11-29)
 

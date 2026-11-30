@@ -168,7 +168,24 @@ namespace shino
         }
         bool g_mainWidened = false;
 
-        constexpr float kPhysicsStep = 0.04f; // the console's frame, the physics world's step at another rate
+        constexpr float kPhysicsStep = 0.04f; // the console's frame, the physics world's step while the ninja's body is the physics'
+
+        // At another rate, and the ninja (the characters' table's first, gp-0x6d38) a ragdoll (+0x58c at 1).
+        bool physicsByConsoleSteps(const uint8_t *rdram)
+        {
+            if (!otherRate())
+                return false;
+            uint32_t table, ninja;
+            std::memcpy(&table, rdram + 0x625a38u, 4);
+            if (table < 0x100000u || table >= 0x1FFFF00u)
+                return false;
+            std::memcpy(&ninja, rdram + table + 0x24u, 4);
+            if (ninja < 0x100000u || ninja >= 0x1FFF000u)
+                return false;
+            float weight;
+            std::memcpy(&weight, rdram + ninja + 0x58cu, 4);
+            return weight >= 1.0f;
+        }
 
         bool nativeInstruction(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t pc)
         {
@@ -606,22 +623,24 @@ namespace shino
             }
             // The physics (the manager's update 0x1e7130, its world stepped by 0x227da0): the frame's step added up (+0x24)
             // and the world stepped by all of it every frame. The world's solver takes its step size from the settings
-            // (0.04, the manager's +0x70) for some of its work and the frame's for the rest: at 60 a ragdoll's joints
-            // pulled its free root 2.4 times as hard (a long fall steered to 32 units/s across against 10). At another
-            // rate the world is stepped as on the console: by 0.04 once that much has added up, the rest kept (at most
-            // one more step's). The ninja still moves every frame by the velocity he reads back from his body.
+            // (0.04, the manager's +0x70) for some of its work and the frame's for the rest: at 60 the ninja's ragdoll in
+            // a long fall was steered 2.4 times as hard (32 units/s across against 10). While his body is the physics'
+            // (+0x58c at 1, 0x1161f0), at another rate, the world is stepped as on the console: by 0.04 once that much
+            // has added up, the rest kept (at most one more step's); he still moves every frame by the velocity he reads
+            // back. Not otherwise: a body he carries follows its physics body, and stepped 25 times a second it would
+            // jump 0.6 units against him every other frame.
             case 0x001e7154u: // native site: c.ole.s f1,f0: the time added up, stepped only past 0.04
-                if (otherRate())
+                if (physicsByConsoleSteps(rdram))
                     ctx->f[0] = kPhysicsStep - 1e-5f;
                 return false;
             case 0x001e7178u: // native site: lwc1 f12,0x24(s0): the step, 0.04
-                if (!otherRate())
+                if (!physicsByConsoleSteps(rdram))
                     return false;
                 ctx->f[12] = kPhysicsStep;
                 return true;
             case 0x001e7184u: // native site: sw zero,0x24(s0): the rest kept
             {
-                if (!otherRate())
+                if (!physicsByConsoleSteps(rdram))
                     return false;
                 const uint32_t a = ctx->r[16].uw[0];
                 if (a >= 0x100000u && a < 0x1FFFFE0u)
