@@ -499,8 +499,24 @@ running ninja, in the mist by the willow). The scene is drawn into a 512 x 512 b
 pale vertex colour (0x67 0x6c 0x6c), F 255, depth tested GEQUAL: a patch of ground drawn again under the character.
 The same with native 3D off (`SHINO_NATIVE_3D=0`, all through the VU programs and the GS translator) and from a fresh
 boot through New Game (`ng4.txt` then `explore2.txt`): the game's own draw, nothing in the port found to change it.
-Whether the console shows it so needs a capture of that spot from PCSX2 or the console; left open.
+Compared with PCSX2 (2026-11-30): the courtyard after the first bridge, the ninja running on the dirt, shows soft dust
+at his feet and no disc in PCSX2; the port, the same route from a fresh boot, a hard pale disc there: the port's. The
+disc's draws (`SHINO_DUMP_PRIMS` with a temporary upload trace) are a small mesh of the ground's own triangles about
+the ninja (512-space 255-280, 368-416), drawn after this frame's upload of the gravel into their texture slot (TBP
+0x3ec0, 16 x 16 PSMCT16 read as 16 x 32 PSMT4; CLUT 0x3edc), with vertex colours 0x23 to 0x6c: the game's shadow, a
+second pass of the ground under a character in darker colours. In the port those colours come out as light as the lit
+ground or lighter. Depth is not it (at the disc's pixel the ground at z 1457, the pass at 1892, GEQUAL). Next: where
+that pass's colours come from (the renderer and its lights, VU or EE). `SHINO_PICK` now also prints each triangle's
+three z.
 
+**PCSX2 references** (2026-11-30), as VP2S makes them: `tools/pcsx2/pcsx2_vpad_replay.py SCRIPT OUTDIR --until F
+--offset 100 --capture-from A --capture-to B --capture-every N` replays a pad script (the port's frames, 1/25 s) in
+PCSX2 through a virtual DualShock 4 that HidHide shows to PCSX2 alone (ViGEm; `VPAD_VIGEM_CLIENT` the client DLL) and
+captures its window with PrintWindow: no focus taken. Shinobido walks on the left stick, so the pad sends the
+directions on it too, and PCSX2's per-game settings for the game (`Documents/PCSX2/gamesettings/
+SCES-53931_96CE136B.ini`: its own controller settings, the left stick on the SDL pad) bind it; the shared settings are
+untouched. PCSX2's loads run their own times: the menus' presses hold, a route in play drifts (`ng4.txt` then
+repeated Cross and Up reached the courtyard). PCSX2's language is German here.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
