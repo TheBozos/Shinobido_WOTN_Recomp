@@ -1362,7 +1362,12 @@ characters' table's first) every frame at both rates.
   0.95 units sideways each frame, left and right in turn, at a right angle to his facing. Motion 9 is played by time
   (its rate +0x84 = +0x31c x the step x +0x320, `0x177200`: data at 60 frames a second, one frame of it a frame at 60,
   2.4 at 25; its root moves 0.945 a data frame, 57 units/s at both). So nothing here is counted in frames; his random
-  draws put him in a place he does not reach at 25, and this back-and-forth may be the game's own there. Left as is. A store watch of the current build helped here (a temporary hook in
+  draws put him in a place he does not reach at 25, and this back-and-forth may be the game's own there. Left as is.
+- **The bosses.** `states60.py` on Kabuto's fight, the final fight, the chief and Kabuto's start (30 s; the final fight
+  90 s): the final boss's attack (`cb`, `cc`, `ce`, `d0`, `d3`) takes 0.56, 0.60, 0.56, 0.60, 1.92 s at 25 and 0.52, 0.55,
+  0.52, 0.55, 1.90 s at 60 (longer ones at 25 were cut short by the ninja's hits); Kabuto steps left and right in turn
+  every frame (`0x20`, `0x21`) at 25 as at 60 (47 and 324 one-frame runs): the same back-and-forth as the `k48` guard's,
+  the game's own. A store watch of the current build helped here (a temporary hook in
   BozoEngine's `bozo::store` / `store128` and its handler in the port, `SHINO_WATCH2=<lo>-<hi>`: each store's game clock,
   function and return address; not kept).
 
