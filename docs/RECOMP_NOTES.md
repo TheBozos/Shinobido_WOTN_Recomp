@@ -1488,6 +1488,20 @@ at `0xf6b000` (the same records in another order: they are taken as frames come)
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 
+**The Settings' other rows, and the vibration** (2026-11-30). Brightness opens a chart of grey bands for the TV's own
+brightness ("lower the screen brightness so that everything under the red line can not be seen"): the game keeps no
+value and its presses change nothing (the settings' bytes at `0x64fec6`: the three volumes, then the aspect).
+Vibration: the game calls `scePadSetActDirect` (BozoEngine sends it to the controller's rumble). Its vibration
+(`0x2f0460`, each frame for a pad's player: +0 on, +0x20 a script, +0x28 its step, +0x2c / +0x34 a step's frames
+and ramp, +0x60 the motors) steps a small script each frame (`0x2f0a60`: 2 a level, 5 a ramp over frames, 6 a wait,
+0xfe a loop, 0xff the end) and sends the motors: at 60 a pattern ran 2.4 times as fast (low health's 16-step thump
+every 0.27 s against 0.64 s at 25; traced in BozoEngine's `setActDirect`, not kept). Fixed: at another rate, on a
+frame that makes up no console frame, the update stops where it stops for a pad without vibration (a native site on
+its `lbu` of +0 at `0x2f0510`, read as 0): the thump every 0.634 s at 60, a hit's swell (255, 233, 161, 88 ...) a
+step each console frame, the motors held between.
+Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
+each at 60, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

@@ -679,6 +679,17 @@ namespace shino
                 if (!otherRate() || consoleTicks(rdram) != 0)
                     return false;
                 return true;
+            // The pad's vibration (0x2f0460(a0 a pad's player: +0 on, +0x20 its script, +0x28 the step, +0x2c / +0x34
+            // a step's frames and ramp, +0x60 the motors for scePadSetActDirect)): each frame it steps a small script
+            // (0x2f0a60: 2 a level, 5 a ramp over frames, 6 a wait, 0xfe a loop, 0xff the end) and sends the motors, so
+            // at 60 a pattern (the 16-step thump of a low health) ran 2.4 times as fast. At another rate, on a frame that
+            // makes up no console frame, it stops where it would stop for a pad without vibration (+0 read as 0): the
+            // script by console frames, the motors left as they were sent.
+            case 0x002f0510u: // native site: lbu v1,0(s2): the pad's vibration on
+                if (!otherRate() || consoleTicks(rdram) != 0)
+                    return false;
+                ctx->r[3].sd[0] = 0;
+                return true;
             // The Mission Editor's map: a marker turned 5 degrees a frame up to 180 (+0x15c, 0x2611d0): by the frame's time.
             case 0x00261350u: // native site: add.s f1,f2,f1: the turn + 5
                 if (!otherRate())
