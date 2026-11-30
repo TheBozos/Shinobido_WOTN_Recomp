@@ -1874,6 +1874,19 @@ namespace shino::gs
             list.clear();
     }
 
+    void serializeMemory(bozo::state::Archive &a)
+    {
+        a.begin("gsmem");
+        a.raw(g_mem.data(), g_mem.size() * sizeof(uint32_t));
+        a.end();
+        if (a.loading())
+        {
+            ++g_generation;
+            g_pageGeneration.fill(g_generation);
+            ++g_changes;
+        }
+    }
+
     void reportState()
     {
         if (g_clear.clears)

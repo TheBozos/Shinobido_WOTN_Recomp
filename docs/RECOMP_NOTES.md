@@ -1429,7 +1429,18 @@ and tapped, the triggers, the command menu, Triangle):
   beside the target (`build/metest.state` at 3800, "Mission Start"). Paired with the play script: the ninja within 2
   units of 25's path for 7 s, then 7-12 (as elsewhere); the words that part are the frame counters, the mist puffs'
   positions (`0x358200` from `0x343900`: respawned at random) and a sound's voice record written once (`0x2ef3cc`).
-  Nothing new. (A state loaded into the window build does not redraw the editor's menus: explored from a fresh boot.)
+  Nothing new.
+- **Save states keep the GS local memory now.** A state loaded into the window build drew the editor's menus blank:
+  the states held no GS memory (the game sends most textures again each frame, so play came back after a frame), and
+  the editor's menus send theirs once. The port's section `shino` (`installState`, `shino_audio.cpp`) now ends with
+  the 4 MB of the GS translator's local memory (`gs::serializeMemory`, `shino_gs_state.cpp`, a section `gsmem`; after
+  a load every page counts as written, so its decoded textures are decoded again). States saved before have nothing
+  after the sound (`sectionLeft` 0) and load as before (`mission2`, `final1`, `hideout7`, `stone41g`, `h20`,
+  `play5200` checked). A state saved since is 4 MB larger (`build/meedit2.state`, 42 MB) and its menus are drawn.
+- **Placing** (Cross: Unit, Place, House 1: Cross sets, Circle turns, Square erases; `build/meplace.state` at 3140),
+  paired with the `place` script: the cursor rests where it does at 25 after every move; within a long hold the repeats
+  come a little more often at 60 (15 against 13 in 1.2 s, 10 against 8 in 0.8 s: where the console frames fall against
+  the press), one or two cells ahead while moving.
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 

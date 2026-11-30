@@ -1,6 +1,7 @@
 // Shinobido's GS translator: the GS registers the game's GIF packets set, its vertices drawn natively and its image
 // transfers kept for the textures (runtime/shino_gs_state.cpp). The GIF and VIF parsing is runtime/shino_gs.cpp.
 #pragma once
+#include "bozo/state.h"
 #include <cstdint>
 
 #include <memory>
@@ -84,6 +85,10 @@ namespace shino::gs
     void imageBegin();
     void imageData(const uint8_t *quadword);
     void reportState();
+    // Save states (the port's section, shino_audio.cpp's installState): the GS local memory. The game sends most
+    // textures again each frame, but some only once (the Mission Editor's menus): without it a loaded state drew
+    // them blank. After a load every page counts as written, so the textures decoded from it are decoded again.
+    void serializeMemory(bozo::state::Archive &a);
     // The flips so far (for traces keyed by frame).
     uint64_t flips();
 }

@@ -3,6 +3,7 @@
 // RPC (libsdr's sceSdRemote: SDRDRV's 0x80000701; the driver's own servers) as on the console's IOP; no IOP is
 // modelled. From Onimusha_Recomp's runtime/oni_audio.cpp.
 #include "shino_audio_modules.h"
+#include "shino_gs.h"
 #include "shino_port.h"
 #include "bozo/audio/mixer.h"
 #include "bozo/libs/guest.h"
@@ -127,10 +128,17 @@ namespace shino
     // Shinobido's save-state section: what the engine's own sections do not hold, the sound modules' IOP host (its
     // memory, tasks, RPC servers, libsd and the mixer). Without it a loaded state kept the IOP as it was: silent, and
     // the RPC servers the modules registered gone, so the next sceSdRemote went unanswered (a movie played after a
-    // load waited for its sound for ever). The game sends its textures, VU programs and VIF state again each frame.
+    // load waited for its sound for ever). The game sends its VU programs and VIF state again each frame, and most of
+    // its textures, but not all: the GS local memory is here too (shino_gs.h, serializeMemory).
     void installState(bozo::state::Sections &sections)
     {
-        sections.add({"shino", [](bozo::state::Archive &a) { sound->serialize(a); },
+        sections.add({"shino",
+                      [](bozo::state::Archive &a) {
+                          sound->serialize(a);
+                          // The GS local memory (shino_gs.h): states saved before it have nothing more here.
+                          if (!a.loading() || a.sectionLeft() > 0)
+                              gs::serializeMemory(a);
+                      },
                       [] { return sound ? sound->unsaveable() : std::string(); }});
     }
 } // namespace shino
