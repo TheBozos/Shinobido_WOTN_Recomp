@@ -1385,7 +1385,10 @@ from his body. After it `chief`'s fall at 60 follows 25's: the ninja within 1.5 
 stick's push across 3.4 against 3.3 units/s until 4.6 s (8-30 before), the landing 4.7 units apart (22.5 before); the
 ragdoll's turn after that differs (chaotic). Running is unchanged (`mission2`'s Left and Up-Left tests the same to the
 degree). Checked: at 25 the paired run identical (55 RAM dumps, the time trace); `mission2`, `mission4`, `kab_fight`,
-`final1`, `chief`, `fly1`, `hideout7`, `mosuE` 3,500 frames or more each at 60, no fault.
+`final1`, `chief`, `fly1`, `hideout7`, `mosuE` 3,500 frames or more each at 60, no fault. The chest carried
+(`stone41g`, Up held, seven frames in a row dumped at 60): its body's data (`0x1a79xxx`) moves only on the physics'
+steps, every other frame; every matrix within 12 units of the ninja (108, his bones and what he holds) moves every
+frame by about his own step (0.45-0.55), so nothing he carries is drawn at 25 a second.
 
 ## The port's pages in the pause menu (2026-11-29)
 
