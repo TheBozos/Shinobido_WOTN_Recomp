@@ -1447,6 +1447,12 @@ and tapped, the triggers, the command menu, Triangle):
   at every pair (6 to 101 and back) but the last, a 1.6 s hold lowering 18 steps at 25 and 19 at 60 (the press's
   place against the console frames, as above: at 60 the first console frame after a press can come a frame after
   it, at 25 always a whole frame).
+- **The other landscape tools**: Make Mountain (Square, Triangular, Mountain Peak; lift and lower as the pillar):
+  `build/memountain.state`, the `lift` script, the altitude as at 25 throughout but the long hold's last step (11 against
+  6, as the pillar). Make Cliff (Square, Triangular: All at once, Gradually; `build/mecliff.state`): the script's
+  presses change nothing without an area chosen, the pair together (170-275 words apart). Make Hill (select an area,
+  Start, Okay; `build/mehill.state`) not driven.
+- **Quick Save and Quick Load** (the Start menu's first two) at 60: each closes back to the map, no fault.
 - **Characters** (Cross: Character: Place, Rotate, Patrol Settings; Place lists Player, Ichijo, Akame, Sadame, the
   generals, Swordsman ...): a swordsman put three cells from the ninja and a test play (`build/meguard.state` at 3900),
   Unseen off: his motions last as at 25 (`a` 0.40 / 0.38 s, `d7` 1.32 / 1.33, `ec` 1.04 / 1.04, `72` 1.10 / 1.09).
