@@ -535,6 +535,13 @@ second (171, 176, 108 before). Checked: at 25 the paired run identical (the RAM:
 Further along the route (to frame 6600, every 4 s, each against PCSX2's nearest frame): the routes part (PCSX2 goes
 to the torch corner, the port stays along the white wall), but where they show the same things (the wall, the grass,
 guards in front, the message boxes) they look alike; the torches too small in the shared frames to compare their fire.
+The torch's fire, then: `build/courtyard.state` (frame 5200 of that route, the courtyard's entrance), the ninja
+teleported to (-25, 0, 5) (`SHINO_TELEPORT_AT=5205:-25,0,5`, Cross four times for the tutorial's messages) has the
+torch in view; PCSX2's route reaches it at 5550-5650. The fire is two PSMT4 textures drawn additively (ALPHA 0x48:
+Cs x As + Cd), alpha-tested not equal 0. Side by side the same: a pale yellow flame, translucent against the white
+wall, the same warm light on the wall. Its brightest 0.3% over 16 frames of the port and 10 of PCSX2's: 250, 217, 125
+against 250, 229, 153 (ranges 240-255 / 192-245 / 108-145 and 237-255 / 209-255 / 124-216): PCSX2's core a little
+whiter, its torch nearer the camera in those frames (more of the flame's particles over each other); not pursued.
 
 **PCSX2 references** (2026-11-30), as VP2S makes them: `tools/pcsx2/pcsx2_vpad_replay.py SCRIPT OUTDIR --until F
 --offset 100 --capture-from A --capture-to B --capture-every N` replays a pad script (the port's frames, 1/25 s) in
