@@ -1397,6 +1397,21 @@ and the fall keeps its fix (1.4 units from 25's through it); the fall and the ca
 (captures at 60); at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `fly1`, `hideout7`
 3,500 frames each at 60, no fault.
 
+**A guard's death, and the Mission Editor** (2026-11-30).
+- **A guard killed** (`mission2`, Kills on, `<frame>:char1` then Square): his body is the physics' from about 2 s (+0x58c
+  1) at both rates, slides 14.6 units in 1.2 s at 25 and 13.3 in 1.0 s at 60 (about 31 and 25 units/s at first) and rests;
+  the direction differs with where the blows landed. No change: the world keeps stepping every frame for it.
+- **The Mission Editor's form, fixed.** From a fresh boot (title: Start, Down, Down, Cross: New Game, Game Data, Mission
+  Editor; then Cross: Create New Mission; `build/meditor.state` at 1500, `build/meform.state` at 1600 on the form), paired
+  with the menu script: at 25 the form's Down moved the cursor one row, at 60 two (the move's sound, event `0x1b8` from
+  `0x3cc6c0`, twice: at the press and 6 frames later, the button still held 7). The form reads its own pad recorder
+  (`0x152080`, 16 entries of held, pressed, ..., repeat at +0xc), whose repeat (`0x1521a0`) counts the frames held
+  (+0x144, +1 at `0x152230`) against a delay (+0x124) and then a period (+0x12c), in frames. The count's step is a frame
+  timer now (`{0x152230, v1, 1}`: console frames at another rate). After it the paired run stays together (100-170 words
+  apart through it, the counters; 25,000 from 12 s before: the cursor on Mission Name at 60, opening the title's keyboard,
+  on a list at 25). Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`,
+  `scroll2` 3,500 frames each at 60, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

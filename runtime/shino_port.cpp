@@ -223,6 +223,7 @@ namespace shino
             case 0x00173b08u: // native site: addiu v0,v0,1: a character's frames (+0xbe0, every 30)
             case 0x00173ed4u: // native site: addiu v1,v1,1: a character's frames (+0xbe6, 3 and 7)
             case 0x0024eb38u: // native site: addiu v0,v0,1: the Hideout's frames against a limit (+0xa4 / +0xa8)
+            case 0x00152230u: // native site: addiu v1,v1,1: a pad recorder's repeat (+0x144 against +0x124, every +0x12c)
             case 0x0034e1a4u: // native site: addiu v0,v0,1: an enemy's frames (+0xd18, 120)
             case 0x00351198u: // native site: addiu v0,v0,1: an enemy's frames (+0xd18, 130)
             case 0x00354bf0u: // native site: addiu v0,v0,-1: an enemy's countdown (+0xce8)
@@ -275,6 +276,7 @@ namespace shino
             {0x00173b08u, 2, 1},
             {0x00173ed4u, 3, 1},
             {0x0024eb38u, 2, 1},
+            {0x00152230u, 3, 1},
             {0x0034e1a4u, 2, 1},
             {0x00351198u, 2, 1},
             {0x00354bf0u, 2, -1},
