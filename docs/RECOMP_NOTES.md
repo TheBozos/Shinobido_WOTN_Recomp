@@ -1450,8 +1450,14 @@ and tapped, the triggers, the command menu, Triangle):
 - **The other landscape tools**: Make Mountain (Square, Triangular, Mountain Peak; lift and lower as the pillar):
   `build/memountain.state`, the `lift` script, the altitude as at 25 throughout but the long hold's last step (11 against
   6, as the pillar). Make Cliff (Square, Triangular: All at once, Gradually; `build/mecliff.state`): the script's
-  presses change nothing without an area chosen, the pair together (170-275 words apart). Make Hill (select an area,
-  Start, Okay; `build/mehill.state`) not driven.
+  presses change nothing without an area chosen, the pair together (170-275 words apart). Both take their height from
+  the ground (L1 the eyedropper, which on a character picks the character): on the flat map nothing changes. Make Hill
+  (`build/mehill.state`: Cross, Cross at the first corner, move, Cross at the last), paired with the `hill` script: the
+  area's corners rest on the same cells at both rates after every move (a cell or two ahead within a hold, as the
+  map's cursor). Make Cliff by a 5.5 m pillar (`build/mecliff2.state` at 3470: the pillar lifted, Make Cliff, R1 marks
+  the pillar's cell and the next), paired with the `cliff` script: All at once (Cross) raises the marked cell to the
+  pillar at the same game time (Land Memory 6476 to 6464 at both), Gradually (Circle, taps and holds to 3.2 s)
+  changes nothing at either rate; the RAM 145-240 words apart throughout, as with nothing pressed.
 - **Quick Save and Quick Load** (the Start menu's first two) at 60: each closes back to the map, no fault.
 - **Characters** (Cross: Character: Place, Rotate, Patrol Settings; Place lists Player, Ichijo, Akame, Sadame, the
   generals, Swordsman ...): a swordsman put three cells from the ninja and a test play (`build/meguard.state` at 3900),
