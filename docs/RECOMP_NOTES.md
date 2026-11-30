@@ -1331,7 +1331,7 @@ characters' table's first) every frame at both rates.
   sites; Up and Left 75 at 25 by 4.4 s, 84 at 60, 38 without; Down (no swing) the same in all.
 - **The steering's share** (`0x110a54`, `vel += (target - vel) x share` a frame when the stick turns him past 30 degrees,
   `+0x36c`): 1 in every frame seen (`chief`, `fly1`, `mission2`, `k48`, 1,600 frames), so no site.
-- **Open: a long fall's steering.** In `chief` the ninja falls from 404 to -81; past +0x58c 1 (`0x1161f0`) his body is
+- **A long fall's steering (fixed below, "The physics stepped as on the console").** In `chief` the ninja falls from 404 to -81; past +0x58c 1 (`0x1161f0`) his body is
   the physics engine's (his velocity read back by `0x1108c8`, clamped to 200 by `0x1e5dd0`). Its fall is the same at both
   rates, but Up and Left held steer it to 32 units/s across at 60 against 10 at 25. The physics steps once a frame by the
   frame's time (`0x227da0`, the time at the world's +0); its solver (`0x1f6268`) pulls the body towards the animation's
@@ -1370,6 +1370,22 @@ characters' table's first) every frame at both rates.
   the game's own. A store watch of the current build helped here (a temporary hook in
   BozoEngine's `bozo::store` / `store128` and its handler in the port, `SHINO_WATCH2=<lo>-<hi>`: each store's game clock,
   function and return address; not kept).
+
+**The physics stepped as on the console** (2026-11-30). The long fall's steering (above: `chief`, 32 units/s across
+at 60 against 10) is the physics engine's own. Its manager's update (`0x1e7130`, the one caller of the world's step
+`0x227da0`) adds up the frame's step (+0x24) and steps the world by all of it each frame; but the world's island step
+(`0x2253b8`) takes the settings' step size (0.04, `0x191e710`'s +0 in that state: the manager's +0x70) for part of its
+work (`0x224d30`, `0x1efe38`, the solver's 1/h at `0x22593c`, the velocities' `0x1f6268`) and the frame's for the rest.
+At 25 both are 0.04. Tried: the ragdoll's drive gains x k (no change: the drive does not run in a fall); the frame's
+step in all four places (the fall 2.4 times too fast). Kept: at another rate the world is stepped as the console steps
+it, by 0.04 once that much has added up, the rest kept (at most one more step's): native sites at `0x1e7154` (the test),
+`0x1e7178` (the step) and `0x1e7184` (the rest). Bodies shown straight from the physics (a ragdoll's limbs, a dropped
+chest) then move 25 times a second, as on the console; the ninja still moves every frame by the velocity he reads back
+from his body. After it `chief`'s fall at 60 follows 25's: the ninja within 1.5 units through the fall (22 before), the
+stick's push across 3.4 against 3.3 units/s until 4.6 s (8-30 before), the landing 4.7 units apart (22.5 before); the
+ragdoll's turn after that differs (chaotic). Running is unchanged (`mission2`'s Left and Up-Left tests the same to the
+degree). Checked: at 25 the paired run identical (55 RAM dumps, the time trace); `mission2`, `mission4`, `kab_fight`,
+`final1`, `chief`, `fly1`, `hideout7`, `mosuE` 3,500 frames or more each at 60, no fault.
 
 ## The port's pages in the pause menu (2026-11-29)
 

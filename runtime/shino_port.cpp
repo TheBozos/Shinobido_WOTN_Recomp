@@ -168,6 +168,8 @@ namespace shino
         }
         bool g_mainWidened = false;
 
+        constexpr float kPhysicsStep = 0.04f; // the console's frame, the physics world's step at another rate
+
         bool nativeInstruction(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t pc)
         {
             switch (pc)
@@ -600,6 +602,35 @@ namespace shino
                     return false;
                 const float t = ctx->f[0];
                 ctx->f[12] = t > 0.0f ? std::pow(t, 1.0f / consoleFrames(rdram)) : t;
+                return true;
+            }
+            // The physics (the manager's update 0x1e7130, its world stepped by 0x227da0): the frame's step added up (+0x24)
+            // and the world stepped by all of it every frame. The world's solver takes its step size from the settings
+            // (0.04, the manager's +0x70) for some of its work and the frame's for the rest: at 60 a ragdoll's joints
+            // pulled its free root 2.4 times as hard (a long fall steered to 32 units/s across against 10). At another
+            // rate the world is stepped as on the console: by 0.04 once that much has added up, the rest kept (at most
+            // one more step's). The ninja still moves every frame by the velocity he reads back from his body.
+            case 0x001e7154u: // native site: c.ole.s f1,f0: the time added up, stepped only past 0.04
+                if (otherRate())
+                    ctx->f[0] = kPhysicsStep - 1e-5f;
+                return false;
+            case 0x001e7178u: // native site: lwc1 f12,0x24(s0): the step, 0.04
+                if (!otherRate())
+                    return false;
+                ctx->f[12] = kPhysicsStep;
+                return true;
+            case 0x001e7184u: // native site: sw zero,0x24(s0): the rest kept
+            {
+                if (!otherRate())
+                    return false;
+                const uint32_t a = ctx->r[16].uw[0];
+                if (a >= 0x100000u && a < 0x1FFFFE0u)
+                {
+                    float acc;
+                    std::memcpy(&acc, rdram + a + 0x24u, 4);
+                    acc = std::clamp(acc - kPhysicsStep, 0.0f, kPhysicsStep);
+                    std::memcpy(rdram + a + 0x24u, &acc, 4);
+                }
                 return true;
             }
             case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
