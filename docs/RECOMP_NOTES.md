@@ -1516,6 +1516,8 @@ goes on after it. The engine moved to its master for it (its other changes since
 native IOP threads' stacks; ReShade under the 2D; a work-free IOP clock, opt-in).
 Checked on it: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2`
 3,500 frames each at 60, no fault; a fresh boot at 60 past the title's movie.
+The attract loop then matches by game time: the movie 43.7 to 227.7 s at 25, 44.15 to 227.2 s at 60; the title
+again, and the next movie at 305.8 s at 25, 305.75 s at 60.
 
 ## The port's pages in the pause menu (2026-11-29)
 
