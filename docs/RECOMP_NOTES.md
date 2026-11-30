@@ -1316,6 +1316,29 @@ the libraries' and the renderer's counts (`0x626038`; `0x167512c`, `0x1676b5c`, 
 "looped this frame"), the Hideout's idle wait drawn at random (`0x24f62c`). `r105`'s guard positions and physics values
 part after the ninja's own path did. `w4` (137 words) not judged: its 60 run is 1.2 s off in game time after a load.
 
+**The field, paired** (2026-11-30). `w4`'s 60 run was not wrong but out of step: from 6.5 s in, the scripted play makes
+the scene heavy enough that the game drops a field every few frames (its step settles at 0.0188), and the pairing had
+taken its steps from a run without input. `build/scratch/realign60.py` makes the 60 pad script and dump frames again from
+the 60 run's own steps (twice: 1.2 s off, then 0.009 s); after it `w4`'s words are the load's (frames counted while it
+loads into the Hideout, then fixed; the screens the same at the same game times). Then 11 states in the field (`mission2`,
+`3`, `4`, `6`, `kab_fight`, `kab_start`, `chief`, `final1`, `k48`, `recon`, `carry`; the story's `h`-`s` states are saved
+at a mission's end or in the Hideout), paired and realigned (0.008 s); `build/scratch/ninja60.py` traces the ninja (the
+characters' table's first) every frame at both rates.
+- The ninja's paths stay within about 2 units through the run, the jumps, the attacks and the circle; they part later,
+  after small differences, as do the guards' and the physics' values that follow them.
+- **The camera's swing, checked from the same start** (`mission2`, standing, then one direction held 2.4 s): Left
+  (the camera swings round him) turns him 101 degrees from 2.4 to 4.0 s at 25, 106 at 60, 67 without the direction's
+  sites; Up and Left 75 at 25 by 4.4 s, 84 at 60, 38 without; Down (no swing) the same in all.
+- **The steering's share** (`0x110a54`, `vel += (target - vel) x share` a frame when the stick turns him past 30 degrees,
+  `+0x36c`): 1 in every frame seen (`chief`, `fly1`, `mission2`, `k48`, 1,600 frames), so no site.
+- **Open: a long fall's steering.** In `chief` the ninja falls from 404 to -81; past +0x58c 1 (`0x1161f0`) his body is
+  the physics engine's (his velocity read back by `0x1108c8`, clamped to 200 by `0x1e5dd0`). Its fall is the same at both
+  rates, but Up and Left held steer it to 32 units/s across at 60 against 10 at 25. The physics steps once a frame by the
+  frame's time (`0x227da0`, the time at the world's +0); its solver (`0x1f6268`) pulls the body towards the animation's
+  pose, a correction by step that acts 2.4 times as often at 60. Not found yet: the solver's share.
+- Harmless: a sound's strength (10 x its table's +8, `0x23f448`: a different sound played), the physics' contact counts
+  and indices (`0x1ea934`, `0x1eaa04`, `0x1ed700`), the renderer's counts (`0x4b10ac`, `0x4b8eb0`), an animation's loops.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
