@@ -146,7 +146,7 @@ disc (your ISO) ──► scripts/extract_iso.sh ──► game/ (SCES_539.31, I
 ## Build and run
 
 ```bash
-git clone --recurse-submodules https://github.com/TheBozos/Shinobido_WOTN_Recomp.git
+git clone https://github.com/TheBozos/Shinobido_WOTN_Recomp.git
 cd Shinobido_WOTN_Recomp
 scripts/extract_iso.sh "/path/to/Shinobido - Way of the Ninja (Europe) (En,Fr,De,Es,It).iso"   # disc files -> game/
 scripts/build_runtime.sh                       # recompile + runtime -> build/bozo
@@ -156,6 +156,11 @@ scripts/run.sh --frames 600                    # shino-headless: runs and report
 `build/bozo/shinobido.exe` is the window build. It reads the disc image at the repository's root under its No-Intro
 name (`Shinobido - Way of the Ninja (Europe) (En,Fr,De,Es,It).iso`); give another place with `--iso FILE` or
 configure with `-DSHINO_ISO=FILE`. `scripts/build_runtime.sh -DSHINO_WINDOW=OFF` builds the headless runner alone.
+
+BozoEngine comes from its releases: `cmake/bozo_engine.json` pins one by version and SHA-256, and configuring fetches
+it into `BozoEngine/` (only when the pin changes; `cmake -P cmake/bozo_engine_fetch.cmake` does it on its own). An
+engine bump is a newer release's version and hash there. To build on a BozoEngine checkout instead (engine work not
+released yet), configure with `-DBOZO_ENGINE_DIR=<checkout>`.
 
 Save states: F5 saves, F7 loads, F6 / Shift+F6 pick the slot (0-9). From the command line:
 `--save-state FILE --save-state-at N` and `--load-state FILE`. A state holds the sound too (since 2026-11-24:
@@ -223,7 +228,7 @@ pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,libarchive,pyt
 
 | Path | What |
 |---|---|
-| `BozoEngine/` | the engine (submodule, pinned) |
+| `BozoEngine/` | the engine (MIT): the release `cmake/bozo_engine.json` pins, fetched, not committed |
 | `runtime/` | the port: overrides, native sites, the runner and the window (`app/`: icon, manifest, version) |
 | `recomp/` | the symbol map of the stripped ELF and the names read by hand |
 | `tools/` | the ELF's preparation, the overrides list, the VU1 recompiler, the RPC pairing, the disassemblers |

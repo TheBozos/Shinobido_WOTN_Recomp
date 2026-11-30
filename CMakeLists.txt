@@ -15,7 +15,17 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(SHINO_GAME_DIR "${CMAKE_SOURCE_DIR}/game" CACHE PATH "User-owned extracted disc files")
 set(SHINO_ISO "${CMAKE_SOURCE_DIR}/Shinobido - Way of the Ninja (Europe) (En,Fr,De,Es,It).iso" CACHE FILEPATH
     "User-owned PAL disc image")
-set(BOZO_ENGINE_DIR "${CMAKE_SOURCE_DIR}/BozoEngine" CACHE PATH "Pinned native engine source")
+# BozoEngine: the release cmake/bozo_engine.json pins, fetched into BozoEngine/ (cmake/bozo_engine_fetch.cmake), unless
+# BOZO_ENGINE_DIR names another tree (a BozoEngine checkout, to work on the engine and the port together).
+set(BOZO_ENGINE_DIR "" CACHE PATH "BozoEngine's source tree (default: the release cmake/bozo_engine.json pins, in BozoEngine/)")
+if(NOT BOZO_ENGINE_DIR OR BOZO_ENGINE_DIR STREQUAL "${CMAKE_SOURCE_DIR}/BozoEngine")
+  include("${CMAKE_SOURCE_DIR}/cmake/bozo_engine_fetch.cmake")
+  set(BOZO_ENGINE_DIR "${bozo_engine_tree}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/cmake/bozo_engine.json")
+endif()
+if(NOT EXISTS "${BOZO_ENGINE_DIR}/CMakeLists.txt")
+  message(FATAL_ERROR "No BozoEngine at ${BOZO_ENGINE_DIR}")
+endif()
 option(SHINO_WINDOW "Build the SDL3 native game window (shinobido) next to shino-headless" ON)
 set(BOZO_APP ${SHINO_WINDOW} CACHE BOOL "" FORCE)
 set(BOZO_BUILD_TOOLS OFF CACHE BOOL "" FORCE)

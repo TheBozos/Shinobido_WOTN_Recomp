@@ -6,6 +6,7 @@
 source "$(dirname "$0")/common.sh"
 [ $# -gt 0 ] || { echo "usage: $0 <reference.elf>..."; exit 1; }
 mkdir -p "$ROOT/build/bozo"
+cmake -P "$ROOT/cmake/bozo_engine_fetch.cmake"  # the pinned BozoEngine release (its symbol matcher)
 refs=()
 for ref in "$@"; do refs+=(--ref "$ref"); done
 python -I "$ROOT/BozoEngine/tools/symbolmap/bozo_symbolmap.py" engine-names "$ROOT/BozoEngine" "$ROOT/build/bozo/want.txt"
