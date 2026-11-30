@@ -1339,6 +1339,25 @@ characters' table's first) every frame at both rates.
 - Harmless: a sound's strength (10 x its table's +8, `0x23f448`: a different sound played), the physics' contact counts
   and indices (`0x1ea934`, `0x1eaa04`, `0x1ed700`), the renderer's counts (`0x4b10ac`, `0x4b8eb0`), an animation's loops.
 
+**The ragdoll and the guards, at both rates** (2026-11-30).
+- **The long fall's ragdoll.** Its drive (`0x1e8000`, from `0x115eec`) sets each driven bone's velocity to (the
+  animation's pose - the body's) x gain x frames a second, the gains (`gp-0x7bd8`, `gp-0x7bd4`) 1.0: the whole error
+  in a frame, the same at both rates; the caps (100, 120, 100 units/s, 30 rad/s) are by the second. What steers the free
+  root harder at 60 is the joint solver's transfer from the driven limbs, a step at a time (the world steps once a frame
+  by its time, `0x227da0`); not found further.
+- **The guards with Unseen off.** `build/scratch/states60.py` traces every character every frame (`SHINO_TRACE_CHARACTERS=1`)
+  at both rates for 30 s from 7 states in the field (`mission2`, `3`, `4`, `6`, `k48`, `recon`, `play5200`) and compares
+  how long each motion (+0x2e4; +0x2ec the one asked for, `0x10c900`) lasts: their paths part at once (their random
+  draws are a frame's), but the alert, search and patrol motions last the same (`d`, `e`, `72`, `1bd`, `17`, `1be`:
+  0.84, 1.04, 1.45-2.08 s at both). Frame-timed but short: motion `1d`, a 2-frame passage (0.08 s at 25, 0.03 s at 60).
+- **Open: a guard's jitter at 60.** One guard in `k48` (`0x1b8da30`) turns back and forth by 1.9 degrees and steps
+  0.7 units back and forth every frame in motion 9, then asks for side steps left and right in turn every frame (`0x20`,
+  `0x21`: chosen at `0x15d544` by the sign of his wanted direction (+0x50) on his facing (+0x30), the target almost
+  ahead), and stands: 53 frames in 30 s, three times, each ending by itself. At 25 the same guard never does it. Its
+  start, the jitter in motion 9, not found. A store watch of the current build helped here (a temporary hook in
+  BozoEngine's `bozo::store` / `store128` and its handler in the port, `SHINO_WATCH2=<lo>-<hi>`: each store's game clock,
+  function and return address; not kept).
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
