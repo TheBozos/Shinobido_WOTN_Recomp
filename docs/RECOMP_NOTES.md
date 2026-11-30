@@ -543,6 +543,14 @@ wall, the same warm light on the wall. Its brightest 0.3% over 16 frames of the 
 against 250, 229, 153 (ranges 240-255 / 192-245 / 108-145 and 237-255 / 209-255 / 124-216): PCSX2's core a little
 whiter, its torch nearer the camera in those frames (more of the flame's particles over each other); not pursued.
 
+**Blood at 60** (2026-11-30). Show Blood (Settings; the byte `0x64feca`) is read in play by `0x1d2860`, `0x1d2a00`
+and `0x1d2cb0`. Traced through Kabuto's fight (temporary sites on them, the effect spawner `0x1d2e30` and the particle
+spawn `0x1ca620`): `0x1d2a00` runs on a hit (called from `0x1c5cb8`, 3 at 25 and 1 at 60 in those runs) and spawns no
+particles itself: it leaves the splat on the wall, which stays for the whole 20 s of the capture at 60. The bursts
+after the hits come from the effect spawner (`0x1c5748`, `0x1c5938`) and the emitter `0x1cb6e0`, the particles
+already stepped by game time (above). Nothing to fix found; the castle grounds' sword fights draw only the sword's
+trail (also fixed before), no spray.
+
 **PCSX2 references** (2026-11-30), as VP2S makes them: `tools/pcsx2/pcsx2_vpad_replay.py SCRIPT OUTDIR --until F
 --offset 100 --capture-from A --capture-to B --capture-every N` replays a pad script (the port's frames, 1/25 s) in
 PCSX2 through a virtual DualShock 4 that HidHide shows to PCSX2 alone (ViGEm; `VPAD_VIGEM_CLIENT` the client DLL) and
