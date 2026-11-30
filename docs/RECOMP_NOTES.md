@@ -1424,6 +1424,12 @@ and tapped, the triggers, the command menu, Triangle):
 - **A marker's turn** (+0x15c by 5 degrees a frame up to 180, `0x2611d0`; the counting build on the editor's own sites,
   140 from the sweeps in `0x250000`-`0x270000`, found it the one stepping a frame): by the frame's time (`0x261350`).
 - The form at 60 again: together with 25 throughout (100-170 words apart, the counters).
+- **A test play** (the map's Start menu: Quick Save, Quick Load, Test, Mission Settings, Save, Show Full Map, Edit
+  Finish; Cross on the map: Edit Landscape, Unit, Character): Test plays the mission on the editor's map, the ninja
+  beside the target (`build/metest.state` at 3800, "Mission Start"). Paired with the play script: the ninja within 2
+  units of 25's path for 7 s, then 7-12 (as elsewhere); the words that part are the frame counters, the mist puffs'
+  positions (`0x358200` from `0x343900`: respawned at random) and a sound's voice record written once (`0x2ef3cc`).
+  Nothing new. (A state loaded into the window build does not redraw the editor's menus: explored from a fresh boot.)
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 
