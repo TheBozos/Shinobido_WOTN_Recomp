@@ -482,7 +482,8 @@ call. Play holds 25 frames a second, down to 15 to 18 for a while near several g
 The pause menu's screens open and draw: Check Mission (three pages: the mission's picture and story, then its type,
 destination and requirements), Controls (the pad's diagram), Settings (sound, the BGM / SE / voice volumes, aspect
 ratio, brightness, blood, vibration, camera). Settings offers a 16:9 picture ("16:9 (Widescreen)"): the game renders
-it anamorphic, so the port's 4:3 window would squeeze it; a 16:9 window for that setting is still to do.
+it anamorphic, so the port's 4:3 window would squeeze it. Since 2026-11-30 it counts as the port's widescreen
+(docs/NATIVE_3D.md, "The game's own 16:9").
 
 To look at with a reference: a light disc under a crouching guard (dust, or a shadow blended the wrong way?), and the
 strong yellow light on some walls.

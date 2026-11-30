@@ -534,6 +534,17 @@ Checked (`SHINO_WIDESCREEN=1`, captures): the town, a mission, the Hideout and t
 (the ground at the bottom corners, the walls), the radar's needle centred in its ring (the town, a mission, the final
 fight); 4:3 is unchanged (the same picture, byte for byte).
 
+**The game's own 16:9** (2026-11-30). Settings' Aspect Ratio (the pause menu; the byte `0x64fec9`, 0 for 4:3) sets the
+cameras up for a 16 x 9 screen instead of 4 x 3 (`0x17df90` / `0x17dfb0` call `0x10b150(a0 the camera, f12 / f13 the
+screen)`): the aspect `gp-0x7ee4` 16/9, which widens the view's tangent as the port does, and `gp-0x7edc` (the aspect
+over 4/3), which `0x36f9d0` uses to place the radar's needle further right. The game draws that into its 4:3 frame for
+a 16:9 TV to stretch: in the port's 4:3 window everything was squeezed, and with the port's widescreen as well the view
+was widened twice. Now a native site at `0x10b150` sets every camera up for 4:3, and `0x10b1f0` counts the setting as
+the port's widescreen: the game's 16:9 alone gives the same picture as the port's widescreen (the captures identical,
+pixel for pixel), both together the same again, the needle in its ring. The setting is the game's, in its memory, so a
+save state or a game save keeps it. The radar's shift is also recognised as the port's own after a save state's load (a
+state saved widescreen and loaded 4:3 had kept the shift, and lost its needle off the edge).
+
 **The 2D in a 16:9 frame.** All of it but the screen clears (VIF1 DIRECT, drawn natively since: Stage 2h) is the HUD's program, `0x4f3f60`:
 the HUD, the pause menu, the Hideout's help pages (each one full-screen picture: its text, portrait and menu in one
 texture). `gs::screenPrimitives` narrows each primitive by its bounds, which a quad's two triangles share (by its

@@ -167,6 +167,7 @@ namespace shino
             return camera;
         }
         bool g_mainWidened = false;
+        constexpr uint32_t kAspectSetting = 0x64fec9; // the game's Aspect Ratio (Settings): 0 4:3, else 16:9
 
         constexpr float kPhysicsStep = 0.04f; // the console's frame, the physics world's step while the ninja's body is the physics'
 
@@ -1021,13 +1022,26 @@ namespace shino
             // projects and culls for 16:9 itself. The main camera's centred (Hor+); the others' (the radar's: its needle
             // at its view's top right) also shifted an eighth of the screen right, their drawing 3/4 as wide towards the
             // right edge as the HUD's right side is (its ring). Each view's GS set-up marked with its kind.
+            //
+            // The game's own 16:9 (Settings: Aspect Ratio, the byte 0x64fec9) sets its cameras up for a 16:9 screen
+            // (0x10b150(a0 the camera, f12 / f13 the screen's width and height; 16 x 9 from 0x17df90): the aspect
+            // gp-0x7ee4 16/9, and gp-0x7edc that over 4/3, which moves the radar's needle right, 0x36f9d0), drawn into
+            // the 4:3 frame for a TV to stretch. Here the game sets them up for 4:3 and the setting counts as the port's
+            // widescreen: the same view, shown 16:9, the HUD and the radar as there.
+            case 0x0010b150u: // native site: lw a2,0xf4(a0): a camera set up for a screen f12 x f13
+                if (ctx->f[13] > 0.0f && ctx->f[12] / ctx->f[13] > 1.5f)
+                    ctx->f[12] = ctx->f[13] * (4.0f / 3.0f);
+                return false;
             case 0x0010b1f0u: // native site: mul.s f0,f1,f0: a camera's (a0) horizontal tangent, its vertical x the aspect 4/3
             {
                 const uint32_t camera = ctx->r[4].uw[0];
-                const bool on = gs::widescreenOn(), main = camera == mainCamera(rdram);
+                if (ctx->f[0] > 1.5f) // set up for 16:9 before the site above was here (an older save state)
+                    ctx->f[0] = 4.0f / 3.0f;
+                const bool on = gs::widescreenOn() || rdram[kAspectSetting] != 0, main = camera == mainCamera(rdram);
                 if (main)
                     g_mainWidened = on;
-                ctx->f[0] = ctx->f[1] * ctx->f[0] * (on ? 4.0f / 3.0f : 1.0f);
+                const float wide = ctx->f[1] * ctx->f[0] * (4.0f / 3.0f);
+                ctx->f[0] = on ? wide : ctx->f[1] * ctx->f[0];
                 uint32_t view = 0;
                 std::memcpy(&view, rdram + ((camera + 0xf4u) & 0x1FFFFFFu), 4);
                 if (!main && view) // the projection's horizontal shift (view +0x78, read by 0x4377a0)
@@ -1036,9 +1050,10 @@ namespace shino
                     float shift;
                     std::memcpy(&shift, rdram + ((view + 0x78u) & 0x1FFFFFFu), 4);
                     auto mine = written.find(view);
-                    if (shift == (mine == written.end() ? 0.0f : mine->second))
+                    // the port's own: the one it wrote, or (after a save state's load) the widened view's
+                    if (shift == (mine == written.end() ? 0.0f : mine->second) || shift == wide / 16.0f)
                     {
-                        shift = on ? ctx->f[0] / 16.0f : 0.0f; // an eighth of the screen (measured: the radar's needle in its ring)
+                        shift = on ? wide / 16.0f : 0.0f; // an eighth of the screen (measured: the radar's needle in its ring)
                         std::memcpy(rdram + ((view + 0x78u) & 0x1FFFFFFu), &shift, 4);
                         written[view] = shift;
                     }
