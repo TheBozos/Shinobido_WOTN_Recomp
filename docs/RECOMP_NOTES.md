@@ -1290,21 +1290,31 @@ time, `rerun60.py` the 60 run again with a new build.
   missed the first press of each hold at 60 (a press on a frame making up no console frame). Its pace was the pad's
   repeat's; with that fixed at its source the site is gone. The menu now takes the same steps at the same game times at
   both rates (Next, item 7, at both).
+- **The camera's swing, fixed.** Running in a circle (Up and Left held: the stick is relative to the camera, the
+  camera turns towards his running), the camera swung round the ninja 2.2 times as slowly at 60 (`fly1`: 39 degrees
+  against 88 in 1.4 s; `r105`). His velocity is the same at both rates and he holds 45 degrees off the camera as the
+  stick says. The camera mode running (`0x137a40`, and seven more of the same shape) turns the direction it wants from
+  the camera's own (its matrix's +0x20) towards his running direction (+0x310) by `InterVector`, the share kept
+  `pow(c, 60 x step)` (by time already); then the eye eases towards the point behind that direction by its share
+  (`0x136834`, 0.1, fixed before by `1 - (1 - share)^k`). The camera turns by the product of the two a frame: 0.1 x
+  0.178 = 0.0178 a console frame at 25, 0.043 x 0.079 = 0.0034 a frame at 60 (0.0074 needed). With the eye's share in
+  console frames the direction's must be too: native sites after each `pow` (`0x137d14`, `0x139940`, `0x13a22c`,
+  `0x13a800`, `0x13abec`, `0x13b568`, `0x13bc84`, `0x13c40c`, the `mov.s f12,f0`) raise the share kept to 1/k (a
+  console frame's), only at another rate. All eight take the camera's own direction as the one kept. After it `r105`'s
+  circle at 60 follows 25's (the heading -74 and -50 degrees against -78 and -56 at 5.3 s and 6.1 s; -90 and -79 before;
+  the ninja 0.3 and 1.0 units from where he is at 25, 3.1 and 6.5 before); `fly1`'s, against a wall, turns 110 degrees
+  against 88 (its slide off the wall differs); the camera's trail on a straight run is unchanged (the direction's turn
+  does nothing when the two agree). The eye's easing measured in the circle: a step of 0.24 (25) or 0.1-0.15 (60) against
+  0.5-2.5 to go, so its snap does not take part.
 
-Checked: at 25 the paired run identical (55 RAM dumps outside the render packets, the time trace); the 18 states'
-60 runs again with the fix; `mission2`, `hideout7`, `scroll2`, `final1` 3,600 frames each at 60, no fault.
+Checked (both fixes): at 25 the paired run identical (55 RAM dumps, the time trace); `mission2`, `kab_fight`, `fly1`,
+`final1`, `hideout7`, `scroll2` 3,500 frames or more each at 60, no fault.
 
-Left from this comparison (each drifts, none judged yet): integer counters that rise 2.4 times as fast (one in each
-story state, `0x16cc440` in `h20`, `0x16caff0` in `h225`...; `0x625aec` and `0x626038` in the Hideout and the scrolls;
-`0x1676b5c` in `n75`, `0x16776cc` in `mosuE`, `0x167512c` in `hideout7`); values falling faster in `r105` (`0x1e30fc8`
-and its copies, 559 to 501 at 25, to 433 at 60) and `w4` (137 words, its 60 run 1.2 s off in game time after a load).
-The ninja running in a circle into a wall (`fly1`, `r105`: Up and Left held) turns less at 60 (39 degrees against 88 in
-1.4 s): his velocity is the same at both rates (about 34), he holds 45 degrees off the camera as the stick says, and
-the camera swings round him more slowly. The mode in use (`0x137a40`) turns its direction by `pow(0.95 x f24, 60 x
-step)` (already by time); the eye's and look-at point's easing (`0x136704`, `0x136834`, fixed by `1 - (1 - share)^k`)
-is what changes it: without that fix it swings 72 degrees. Not settled: in open ground the camera's trail was checked
-before, and this loop (the stick relative to a camera that chases the ninja's facing) may not be time-invariant even on
-the console's own terms.
+Judged harmless: the integer counters left were a raw frame count nothing reads (`gp-0x6c84`, `0x625aec`, `0x18c8a0`),
+the libraries' and the renderer's counts (`0x626038`; `0x167512c`, `0x1676b5c`, `0x16776cc` by `0x478030` and
+`0x4b8eb0`), an animation's loop count (+0x2e0, `0x183dcc`: a zero-length loop passes its end every frame; read only as
+"looped this frame"), the Hideout's idle wait drawn at random (`0x24f62c`). `r105`'s guard positions and physics values
+part after the ninja's own path did. `w4` (137 words) not judged: its 60 run is 1.2 s off in game time after a load.
 
 ## The port's pages in the pause menu (2026-11-29)
 

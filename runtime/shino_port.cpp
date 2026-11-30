@@ -580,6 +580,28 @@ namespace shino
                     return false;
                 ctx->f[2] = std::pow(pc == 0x003fb074u ? 1.25f : 0.8f, consoleFrames(rdram));
                 return true;
+            // The camera modes' direction (eight modes, 0x137a40 the one running): each frame the direction it wants is
+            // the camera's own (its matrix's +0x20) turned towards the ninja's (or a target's) by InterVector, the share
+            // kept pow(c, 60 x the step) (by time already); the eye then eases towards the point behind that direction by
+            // its share (0x1367c0, by console frames at another rate, above). The camera turns by the product of the two
+            // a frame, so with the eye's share in console frames the direction's must be too: the share kept is raised
+            // to 1/k here (the pow's result as a console frame's), only at another rate. Without it the camera swung
+            // round a ninja running in a circle 2.2 times as slowly at 60.
+            case 0x00137d14u: // native site: mov.s f12,f0: the direction's share kept (0.95 x f24)^(60 x step)
+            case 0x00139940u: // native site: mov.s f12,f0: (0.97)^(60 x step)
+            case 0x0013a22cu: // native site: mov.s f12,f0: (0.8)^(60 x step)
+            case 0x0013a800u: // native site: mov.s f12,f0: (0.98)^(60 x step)
+            case 0x0013abecu: // native site: mov.s f12,f0: (0.9)^(60 x step)
+            case 0x0013b568u: // native site: mov.s f12,f0: (0.475)^(60 x step)
+            case 0x0013bc84u: // native site: mov.s f12,f0: (0.475)^(60 x step)
+            case 0x0013c40cu: // native site: mov.s f12,f0: (0.475)^(60 x step)
+            {
+                if (!otherRate())
+                    return false;
+                const float t = ctx->f[0];
+                ctx->f[12] = t > 0.0f ? std::pow(t, 1.0f / consoleFrames(rdram)) : t;
+                return true;
+            }
             case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
             case 0x00136834u: // native site: mtc1 v0,f3: the eye's share (0.1)
             {
