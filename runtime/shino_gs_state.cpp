@@ -614,6 +614,18 @@ namespace shino::gs
             return false;
         }
 
+        // A textured draw whose texture is the frame buffer it draws into (TEX0's TBP its FRAME's, 32-bit): the GS reads
+        // the frame as it is at each primitive (the Hideout's glow: the scene blended onto itself shifted by 2 pixels).
+        // The renderer draws on the GPU, the local memory there not holding the picture: the draw samples a copy of the
+        // frame drawn so far (Material::sampleTarget), its u, v in GS pixels.
+        bool samplesOwnFrame(const Context &c, uint64_t attrs)
+        {
+            if (!((attrs >> 4) & 1u))
+                return false;
+            const uint32_t tbp = c.tex0 & 0x3FFFu, psm = (c.tex0 >> 20) & 0x3Fu;
+            return (psm == 0x00 || psm == 0x01) && tbp == (c.frame & 0x1FFu) * 32u;
+        }
+
         Material material(const Context &c, uint64_t attrs)
         {
             Material m;
@@ -623,6 +635,8 @@ namespace shino::gs
                 m.fromFrame = 1;
                 m.source = Material::kPreviousFrame;
             }
+            else if (samplesOwnFrame(c, attrs))
+                m.sampleTarget = true;
             // FRAME's FBMSK: a channel all of whose 8 bits are masked is not written (the game's depth-only draws mask
             // all 32: textured, about 16 a frame in play).
             const uint32_t fbmsk = static_cast<uint32_t>(c.frame >> 32);
@@ -670,9 +684,9 @@ namespace shino::gs
         {
             const Context *c = nullptr;
             uint64_t attrs = 0;
-            bool textured = false, fst = false, gouraud = false, previousFrame = false;
+            bool textured = false, fst = false, gouraud = false, previousFrame = false, ownFrame = false;
             const std::shared_ptr<Texture> *tex = nullptr;
-            float su = 1.0f, sv = 1.0f;
+            float su = 1.0f, sv = 1.0f, tw = 1.0f, th = 1.0f;
             Vertex operator()(const GsVertex &g, uint32_t colour) const
             {
                 Vertex r;
@@ -694,6 +708,11 @@ namespace shino::gs
                     r.u = g.u / q;
                     r.v = g.v / q;
                     r.q = q;
+                    if (ownFrame) // across the frame's texture (TW, TH) in GS pixels
+                    {
+                        r.u *= tw;
+                        r.v *= th;
+                    }
                 }
                 return r;
             }
@@ -708,9 +727,16 @@ namespace shino::gs
             m.fst = (attrs >> 8) & 1u;
             m.gouraud = (attrs >> 3) & 1u;
             m.previousFrame = samplesPreviousFrame(*m.c, attrs);
-            m.tex = m.textured && !m.previousFrame ? &texture(m.c->tex0) : &none; // no copy a primitive
+            m.ownFrame = !m.previousFrame && samplesOwnFrame(*m.c, attrs);
+            m.tex = m.textured && !m.previousFrame && !m.ownFrame ? &texture(m.c->tex0) : &none; // no copy a primitive
             const std::shared_ptr<Texture> &tex = *m.tex;
-            if (m.fst)
+            if (m.ownFrame) // u, v in GS pixels (UV: 1/16 pixel; STQ: scaled by TEX0's size in the maker)
+            {
+                m.tw = float(1u << ((m.c->tex0 >> 26) & 0xFu));
+                m.th = float(1u << ((m.c->tex0 >> 30) & 0xFu));
+                m.su = m.sv = 1.0f / 16.0f;
+            }
+            else if (m.fst)
             {
                 // The texture's size: decoded, or TEX0's for the previous frame (u, v across the frame, 0 to 1).
                 const float tw = tex ? float(tex->width) : m.previousFrame ? float(1u << ((m.c->tex0 >> 26) & 0xFu)) : 1.0f;
@@ -829,7 +855,7 @@ namespace shino::gs
             // A batch grows only while its vertices are the last made (another frame buffer's draws between: a new one).
             const uint32_t end = g_renderer.builtVertices();
             auto same = [&](const Batch &b, uint64_t serial) {
-                return b.made == serial && b.texture == tex && b.first + b.count == end && b.native == (matrix != nullptr) &&
+                return !b.material.sampleTarget && b.made == serial && b.texture == tex && b.first + b.count == end && b.native == (matrix != nullptr) &&
                        (!matrix || b.matrix == *matrix);
             };
             auto fresh = [&](const Material &material, uint64_t serial) {

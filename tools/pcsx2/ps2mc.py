@@ -3,6 +3,7 @@
 
     ps2mc.py check <card.ps2>                      ECC of every written page against the stored bytes
     ps2mc.py list <card.ps2>                       the root directory
+    ps2mc.py extract <card.ps2> <name> <out dir>   a save directory's files (and its directory entries, raw)
     ps2mc.py add <card.ps2> <out.ps2> <host dir>   a copy of the card with <host dir> as a save directory
 """
 import os
@@ -164,6 +165,24 @@ def main():
               f"alloc_end {card.alloc_end}, root {card.root_cluster}, ifc {card.ifc[0]}")
         return
     root = struct.unpack_from("<I", card.entries(card.root_cluster, 1)[0], 4)[0]
+    if cmd == "extract":  # extract <card.ps2> <name> <out dir>: a save directory's files, with its entries' raw dumps
+        name, outdir = sys.argv[3], sys.argv[4]
+        os.makedirs(outdir, exist_ok=True)
+        for e in card.entries(card.root_cluster, root):
+            if e[0x40:0x40 + 32].rstrip(bytes(1)).decode(errors="replace") != name:
+                continue
+            open(os.path.join(outdir, "_entry.bin"), "wb").write(e)
+            first, count = struct.unpack_from("<I", e, 16)[0], struct.unpack_from("<I", e, 4)[0]
+            for k, s in enumerate(card.entries(first, count)):
+                mode, _, length = struct.unpack_from("<HHI", s, 0)
+                fname = s[0x40:0x40 + 32].rstrip(bytes(1)).decode(errors="replace")
+                open(os.path.join(outdir, f"_entry_{k}.bin"), "wb").write(s)
+                print(f"{mode:04x} len {length} {fname}")
+                if mode & 0x10:
+                    data = card.read_chain(struct.unpack_from("<I", s, 16)[0])[:length]
+                    open(os.path.join(outdir, fname), "wb").write(data)
+            return
+        raise SystemExit("no " + name)
     if cmd == "list":
         for e in card.entries(card.root_cluster, root):
             mode, _, length, = struct.unpack_from("<HHI", e, 0)
@@ -176,7 +195,7 @@ def main():
     files = sorted(f for f in os.listdir(host) if os.path.isfile(os.path.join(host, f)))
     # The save directory: ".", "..", then its files.
     dir_first = card.write_data(b"\0" * card.csize)
-    subs = [entry(0x8427, 0, 0, root, "."), entry(0xA426, 0, 0, 0, "..")]
+    subs = [entry(0x8427, 0, 0, root, "."), entry(0x8427, 0, 0, 0, "..")]  # as MCMAN writes them (a real save's)
     for f in files:
         data = open(os.path.join(host, f), "rb").read()
         first = card.write_data(data)

@@ -574,16 +574,24 @@ repeated Cross and Up reached the courtyard). PCSX2's language is German here.
   (the logo, the copyright's lines and the menu's red item in the picture; PCSX2's boot takes 100-130 s and varies by
   seconds, so frames from launch missed the menu). From there Down, Cross reach Game Data each time.
 - `vpad.py`'s HidHide calls retry: HidHideCLI sometimes hung for minutes (another program using HidHide then?).
-As a folder card PCSX2's game finds no Shinobido data; as a card image (`build/scratch/pcsx2/cardfile/shinocard.ps2`)
-it finds the save and calls it damaged ("Die Speicherdaten ... sind beschädigt"), at boot. The port reads the same
-bytes and accepts them (its title then starts on Game Data, the save loads). At boot the game lists the folder
-(`sceMcGetDir`, 5 entries), reads the 535,824-byte data file whole, twice, then `icon.sys`; the entries' times are not
-it (the port dates every entry now when it loads its card, and the game takes them; the card's dated as the save,
-refused the same). No CRC-32 table in the executable, no plain sum or CRC over the file matching its first or last
-words. Left open: either the card image differs from what a PS2's MCMAN makes for a save (the directory's "."
-entries: 0x8427 / 0xa426 here, the port reports 0x80a3 as its reference did), or the port computes the save's check
-value otherwise than the console (then a recompiler bug, the port agreeing with itself). A save made in PCSX2 (the
-Mission Editor's construction data is quick to make) loaded in the port, and the reverse, would tell them apart.
+As a folder card PCSX2's game finds no Shinobido data. As a card image it first called the save damaged; the card tool
+wrote the save directory's ".." entry with mode 0xa426, where the cards' own saves (another game's, made by a PS2's
+MCMAN) have 0x8427. With that the game takes the save ("Option settings ... loaded successfully", in the save's
+English), and Game Data loads it into the Hideout. With a save on the card the title's menu starts on Game Data.
+Recipe: `ps2mc.py add <copy of a formatted card> <out.ps2> <the port's mc0/BESCES-53931DT>`, then
+`with_card.sh <out.ps2> -- python tools/pcsx2/pcsx2_from_title.py <script: 50:CROSS/4,100:CROSS/4,...> <out>`.
+
+**The Hideout's glow, fixed** (2026-11-30). With the save loaded in both, the Hideout's 3D was three quarters as
+bright in the port as in PCSX2 (the wall 134 against 185, the floor 0.73, the roof 0.75; the 2D menu the same), and
+the ninja red-tinged. The frame ends with two full-screen sprites (TEX0 `2000264021000`: TBP 0x1000, 512 x 512,
+32-bit, TCC 0) blended at alpha 0x14 (ALPHA 0x44), shifted by 2 pixels: the scene blended onto itself, a soft glow.
+TBP 0x1000 is the frame buffer they draw into (FBP 0x80). The port decoded it from the local memory as a texture,
+but draws on the GPU: the local memory there holds no picture (here a stale one), so each pass mixed 16% of it in:
+0.84 x 0.84 = 0.71. Such a draw now samples a copy of the frame drawn so far (`Material::sampleTarget`, BozoEngine's,
+made for TMB's heat haze), its u, v in GS pixels, one batch per primitive (the copy is made as a batch starts; each
+pass reads the one before). The Hideout's wall, floor and menu now within 2% of PCSX2's, the ninja as there; the
+darkest parts within a few levels (17 against 20). The 25-fps identity holds (a graphics change only), the
+60-fps routes run, speed as before (mission2 110 fps uncapped, both builds alternated).
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
