@@ -1353,8 +1353,12 @@ characters' table's first) every frame at both rates.
 - **Open: a guard's jitter at 60.** One guard in `k48` (`0x1b8da30`) turns back and forth by 1.9 degrees and steps
   0.7 units back and forth every frame in motion 9, then asks for side steps left and right in turn every frame (`0x20`,
   `0x21`: chosen at `0x15d544` by the sign of his wanted direction (+0x50) on his facing (+0x30), the target almost
-  ahead), and stands: 53 frames in 30 s, three times, each ending by itself. At 25 the same guard never does it. Its
-  start, the jitter in motion 9, not found. A store watch of the current build helped here (a temporary hook in
+  ahead), and stands: 53 frames in 30 s, three times, each ending by itself. At 25 the same guard never does it. The
+  jitter in motion 9 (a probe at `0x10bf88`, a watch of his position): each frame `0x112db0` turns him to face the
+  character he watches (+0x3e8, about 20 units off) at once (`0x10bf80` with no speed), and every other frame the
+  ground code puts his position back to the frame before's (+0x140, +0x148: the path from `0x10f238`, then `0x1c3230`
+  for his body), so his facing swings 1.9 degrees each way. The ledge step's sites are not it (without them, 68 flips).
+  Why the ground code takes that path every other frame: not found. A store watch of the current build helped here (a temporary hook in
   BozoEngine's `bozo::store` / `store128` and its handler in the port, `SHINO_WATCH2=<lo>-<hi>`: each store's game clock,
   function and return address; not kept).
 
