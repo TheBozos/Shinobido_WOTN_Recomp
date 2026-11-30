@@ -1652,8 +1652,12 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   as fast. Native sites at `0x136704` and `0x136834` (the share's `mtc1`) make it `1 - (1 - share)^k`, k the frame's
   time in console frames (only at another rate). After it, the paired run at 60 trails as at 25 (34.6, 36.7, 46.2
   units against 34.8, 37.1, 46.8 at the same game times, 31.5, 31.7, 37.1 before); at 25 the RAM outside the render
-  packets (55 dumps) and the ninja's trace are identical to the build before. `0x3fb450` is a camera shake on top,
-  not checked.
+  packets (55 dumps) and the ninja's trace are identical to the build before. `0x3fb450` is a camera shake on top
+  (checked 2026-11-30): the camera's update (`0x31a050`) calls it every frame with the camera's effect (+0x24's
+  +0x2e0); it only applies the frame's values (+0x60 up, +0x7c across, +0x98 a roll). Those come from `0x3fb700`, three
+  oscillators (+0x48, +0x64, +0x80) stepped by the timer's step: each value moves by its velocity x the step, turns at
+  its amplitude, and the amplitude falls by time once its timer runs out. So a shake lasts as long at 60 (a hit in
+  `mission2`: 0.57 s) and 60 only samples the same wave more finely (at 25 it turns about every frame). Left as is.
 - **The clouds, fixed.** Type 4 in the stage's list (`0x1cbba0`), updated by `0x1cbd70` (in this state at
   `0x1d642a0`), is the night sky's clouds: five sprites about 1000 units away (+0xd0, 0x90 apart), each stepped a frame
   by `0x1cc0e0`: its position by its velocity (1 unit, `sceVu0AddVector`), its fade (+0x80) by 0.1 up to 64 and back
