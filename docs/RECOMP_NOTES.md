@@ -486,7 +486,12 @@ it anamorphic, so the port's 4:3 window would squeeze it. Since 2026-11-30 it co
 (docs/NATIVE_3D.md, "The game's own 16:9").
 
 To look at with a reference: a light disc under a crouching guard (dust, or a shadow blended the wrong way?), and the
-strong yellow light on some walls.
+strong yellow light on some walls. Looked at again 2026-11-30 against the press shots (Spong's nine PS2 screens): in
+`docs/screenshots/2026-11-24-combat.png` the patch is a lighter quad with straight edges on the dirt by the guard; the
+references show pale dust on the ground in a courtyard fight and nothing under a crouching guard on gravel. In the
+current build guards crouching in the castle grounds' fight (`play5200`, the `a60` pad, Unseen off) have soft
+shadows and no patch: not seen again, that spot of the courtyard not reached. The yellow light is the lanterns the
+town's people carry (`mission2`: their walls and the ground lit warm about them); no reference shows the town at night.
 
 ## Cheats (2026-11-24)
 
