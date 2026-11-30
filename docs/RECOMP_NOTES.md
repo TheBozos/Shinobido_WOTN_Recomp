@@ -505,9 +505,33 @@ disc's draws (`SHINO_DUMP_PRIMS` with a temporary upload trace) are a small mesh
 the ninja (512-space 255-280, 368-416), drawn after this frame's upload of the gravel into their texture slot (TBP
 0x3ec0, 16 x 16 PSMCT16 read as 16 x 32 PSMT4; CLUT 0x3edc), with vertex colours 0x23 to 0x6c: the game's shadow, a
 second pass of the ground under a character in darker colours. In the port those colours come out as light as the lit
-ground or lighter. Depth is not it (at the disc's pixel the ground at z 1457, the pass at 1892, GEQUAL). Next: where
-that pass's colours come from (the renderer and its lights, VU or EE). `SHINO_PICK` now also prints each triangle's
-three z.
+ground or lighter. Depth is not it (at the disc's pixel the ground at z 1457, the pass at 1892, GEQUAL). `SHINO_PICK`
+now also prints each triangle's three z.
+
+**The disc, fixed** (2026-11-30). Not the colours: the texture caches returned the right decode every time (each hit
+checked against a fresh decode), but with the caches off the disc went, and with fresh copies of the same pixels too:
+the batching. With batches never merged the shadow came out PCSX2's soft dark one. Both draws there are alpha-tested
+with AFAIL FB_ONLY (TEST 0x5140b, the game's usual), which the port draws as a pair of batches: the pixels that pass
+(colour and depth), then those that fail (colour only). The GS takes each primitive's passing and failing pixels
+together, primitive after primitive; a pair grown over several primitives (merged pairs, or a whole VU packet in one
+pair) drew all their passes, then all their fails. Dropping the fails took the disc and the dust away, dropping the
+passes left only them: the dust about the ninja (overlapping puffs in one packet) had each puff's opaque middle write
+its depth first and hide the soft edges of the puffs drawn after it, a hard pale disc. Now a two-pass primitive whose
+source alpha (its vertices' alpha range through TCC / TFX with the texture's alpha range, kept per decode) passes the
+test everywhere, or fails it everywhere, is a single-pass draw that merges as before (the opaque ground, most of the
+scene); one that can do both gets a pair of its own, the VU packets' triangles placed one by one while their material
+is two-pass, a native object as a whole.
+
+And the texels' alpha: the translator stored a decoded texel's alpha scaled to 255 (`toRgba8`, 0x80 -> 255, since
+the first boot), while BozoEngine's renderer takes the GS's own (0x80 opaque: its shader multiplies the sampled alpha
+by 255 / 128, as `bozo::render::Texture` says). Every half-transparent texel counted twice, in blending and in the
+alpha test: the dust's puffs near opaque, passing the test where the GS fails them. Now kept as the GS has it. Along
+the PCSX2 route (a fresh boot, `build/scratch/pcsx2/run2_pad.txt`) the port's frames and PCSX2's now look alike: the
+message boxes, the lantern carrier's glow, the courtyard's dust (soft, no disc), the shadow on the willow path a soft
+dark blob. The town's lanterns light their walls less glaringly than in the captures before (the "strong yellow
+light" above may have been this too). Uncapped in the window: `kab_fight` 174, `final1` 175, `mission2` 116 frames a
+second (171, 176, 108 before). Checked: at 25 the paired run identical (the RAM: the renderer only); `mission2`,
+`kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames each at 60, no fault.
 
 **PCSX2 references** (2026-11-30), as VP2S makes them: `tools/pcsx2/pcsx2_vpad_replay.py SCRIPT OUTDIR --until F
 --offset 100 --capture-from A --capture-to B --capture-every N` replays a pad script (the port's frames, 1/25 s) in

@@ -356,11 +356,10 @@ namespace shino::gs
             const uint32_t a = aemZero ? 0u : ((c & 0x8000u) ? (texa >> 32) & 0xFFu : texa & 0xFFu);
             return r | g << 8 | b << 16 | a << 24;
         }
-        uint32_t toRgba8(uint32_t c) // GS alpha 0x80 = opaque -> 255
-        {
-            const uint32_t a = c >> 24;
-            return (c & 0xFFFFFFu) | (std::min(255u, a * 255u / 128u) << 24);
-        }
+        // A decoded texel as the renderer takes it: the GS's alpha as it is (0x80 opaque; its shader scales it, as
+        // bozo::render::Texture says). Scaled to 255 here before, a texel's alpha counted twice: half-transparent smoke
+        // and dust drawn near opaque, and passing alpha tests the GS fails.
+        uint32_t toRgba8(uint32_t c) { return c; }
 
         // The texture TEX0 names, decoded from the local memory (cached until a page it spans is written).
         std::shared_ptr<Texture> lookUpTexture(uint64_t tex0);
@@ -736,7 +735,46 @@ namespace shino::gs
         // Where a primitive's triangles go: its frame buffer's last batch (or last two: a two-pass draw), a new one when
         // the texture or the materials changed. False for ZTST NEVER (not drawn). The vectors stay good while no other
         // primitive is placed.
-        bool targetFor(const Maker &m, Batch *&into, Batch *&alsoInto, const std::array<float, 16> *matrix = nullptr)
+        // The alpha a texture's texels give, in the GS's units (0x80 opaque): the lowest and the highest, by its decode.
+        std::pair<uint32_t, uint32_t> texelAlpha(const Texture &t)
+        {
+            static std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> known;
+            if (auto f = known.find(t.version); f != known.end())
+                return f->second;
+            uint32_t lo = 255, hi = 0;
+            for (const uint32_t c : t.rgba)
+            {
+                lo = std::min(lo, c >> 24);
+                hi = std::max(hi, c >> 24);
+            }
+            if (t.rgba.empty())
+                lo = hi = 0x80;
+            if (known.size() >= 8192)
+                known.clear();
+            return known[t.version] = {lo, hi};
+        }
+        // The source alpha a primitive can have (the alpha test's input): its vertices' alpha (lo, hi) through TCC and
+        // TFX with the texture's texels (GS units, 0x80 one).
+        std::pair<uint32_t, uint32_t> sourceAlpha(const Maker &m, uint32_t lo, uint32_t hi)
+        {
+            if (!m.textured)
+                return {lo, hi};
+            const Texture *t = m.tex ? m.tex->get() : nullptr;
+            if (!t || m.previousFrame)
+                return {0u, 255u};
+            if (!((m.c->tex0 >> 34) & 1u)) // TCC RGB: the vertices' alpha
+                return {lo, hi};
+            const auto [tlo, thi] = texelAlpha(*t);
+            switch ((m.c->tex0 >> 35) & 3u)
+            {
+            case 0: return {(tlo * lo) >> 7, std::min(255u, (thi * hi + 127u) >> 7)}; // MODULATE (the high end rounded up)
+            case 2: return {std::min(255u, tlo + lo), std::min(255u, thi + hi)}; // HIGHLIGHT
+            default: return {tlo, thi};                                          // DECAL, HIGHLIGHT2
+            }
+        }
+
+        bool targetFor(const Maker &m, Batch *&into, Batch *&alsoInto, const std::array<float, 16> *matrix = nullptr,
+                       uint32_t alphaLo = 0, uint32_t alphaHi = 255)
         {
             const Context &c = *m.c;
             into = alsoInto = nullptr;
@@ -809,21 +847,51 @@ namespace shino::gs
                 list.push_back(std::move(b));
             };
             const size_t n = list.size();
-            if (!made.twoPass || !made.drawPass)
+            // A two-pass draw (TEST's AFAIL: the pixels failing the alpha test drawn otherwise): the GS takes each
+            // primitive's passing and failing pixels together, primitive after primitive. A pair of batches grown over
+            // several primitives draws all their passes, then all their fails: where they overlap, another picture (the
+            // dust about a running character: each puff's opaque middle wrote its depth first and hid the soft edges of
+            // the puffs drawn after it, a hard pale disc where PCSX2 shows a soft cloud). So a primitive whose alpha
+            // (the source alpha's range) passes the test everywhere, or fails it everywhere, is one single-pass draw,
+            // and one that can do both gets a pair of its own.
+            int alphaOutcome = 0; // 1 all pass, -1 all fail, 0 either
+            if (made.twoPass && made.drawPass)
             {
-                const uint64_t serial = made.serial + (made.twoPass ? 1u : 0u);
+                using F = Material::AlphaFunc;
+                const uint32_t ref = made.pass.alphaRef;
+                auto passes = [&](uint32_t a) {
+                    switch (made.pass.alphaFunc)
+                    {
+                    case F::Less: return a < ref;
+                    case F::LessEqual: return a <= ref;
+                    case F::Equal: return a == ref;
+                    case F::GreaterEqual: return a >= ref;
+                    case F::Greater: return a > ref;
+                    case F::NotEqual: return a != ref;
+                    case F::Never: return false;
+                    default: return true;
+                    }
+                };
+                const bool monotonic = made.pass.alphaFunc != F::Equal && made.pass.alphaFunc != F::NotEqual;
+                if (monotonic || alphaLo == alphaHi)
+                {
+                    const bool lo = passes(alphaLo), hi = passes(alphaHi);
+                    if (lo == hi)
+                        alphaOutcome = lo ? 1 : -1;
+                }
+            }
+            if (!made.twoPass || !made.drawPass || alphaOutcome != 0)
+            {
+                const bool fail = made.twoPass && (!made.drawPass || alphaOutcome < 0);
+                const uint64_t serial = made.serial + (fail ? 1u : 0u);
                 if (!(n && same(list[n - 1], serial)))
-                    fresh(made.twoPass ? made.fail : made.pass, serial);
+                    fresh(fail ? made.fail : made.pass, serial);
                 into = &list.back();
             }
             else
             {
-                if (!(n >= 2 && same(list[n - 2], made.serial) && same(list[n - 1], made.serial + 1) &&
-                      list[n - 2].first == list[n - 1].first))
-                {
-                    fresh(made.pass, made.serial);
-                    fresh(made.fail, made.serial + 1);
-                }
+                fresh(made.pass, made.serial);
+                fresh(made.fail, made.serial + 1);
                 into = &list[list.size() - 2];
                 alsoInto = &list.back();
             }
@@ -889,7 +957,18 @@ namespace shino::gs
             const std::shared_ptr<Texture> &tex = *make.tex;
             ++g_prims;
             Batch *into = nullptr, *alsoInto = nullptr;
-            targetFor(make, into, alsoInto);
+            {
+                uint32_t lo = 255, hi = 0;
+                for (uint32_t i = 0; i < count; ++i)
+                {
+                    lo = std::min(lo, v[i].rgba >> 24);
+                    hi = std::max(hi, v[i].rgba >> 24);
+                }
+                if (!gouraud || type == 6) // flat: the last vertex's colour (a sprite's second corner)
+                    lo = hi = v[count - 1].rgba >> 24;
+                const auto [alo, ahi] = sourceAlpha(make, lo, hi);
+                targetFor(make, into, alsoInto, nullptr, alo, ahi);
+            }
             Vertex tri[6]; // the primitive's triangles
             uint32_t made = 0;
             if (type == 6) // sprite: two corners
@@ -1069,7 +1148,7 @@ namespace shino::gs
             const bool stq = !((attrs >> 8) & 1u), gouraud = (attrs >> 3) & 1u;
             static const bool sum = std::getenv("SHINO_CHECKSUM") != nullptr;
             Maker make;
-            bool placed = false, drawn = false;
+            bool placed = false, drawn = false, twoPass = false;
             Batch *into = nullptr, *alsoInto = nullptr;
             for (uint32_t l = 0; l < loops; ++l)
                 for (uint32_t k = 0; k < nreg; ++k, ++at)
@@ -1112,16 +1191,29 @@ namespace shino::gs
                         continue;
                     if (!((hi >> 47) & 1u)) // ADC clear: drawn
                     {
+                        const GsVertex *t = g_queue.data() + g_queue.size() - 3;
                         if (!placed)
                         {
                             make = makerFor(attrs);
                             drawn = targetFor(make, into, alsoInto);
                             placed = true;
+                            twoPass = g_made.twoPass && g_made.drawPass; // then each triangle by its own alpha (targetFor)
                             notePacketDraw(g_queue.data() + g_queue.size() - 3, 3, attrs & 7u, attrs);
                             noteDraw();
                         }
+                        if (twoPass)
+                        {
+                            uint32_t lo = t[2].rgba >> 24, hi = lo;
+                            if (gouraud)
+                                for (int k = 0; k < 2; ++k)
+                                {
+                                    lo = std::min(lo, t[k].rgba >> 24);
+                                    hi = std::max(hi, t[k].rgba >> 24);
+                                }
+                            const auto [alo, ahi] = sourceAlpha(make, lo, hi);
+                            drawn = targetFor(make, into, alsoInto, nullptr, alo, ahi);
+                        }
                         ++g_prims;
-                        const GsVertex *t = g_queue.data() + g_queue.size() - 3;
                         const uint32_t flat = t[2].rgba;
                         const Vertex a = make(t[0], gouraud ? t[0].rgba : flat), b = make(t[1], gouraud ? t[1].rgba : flat),
                                      d = make(t[2], gouraud ? t[2].rgba : flat);
@@ -1294,7 +1386,14 @@ namespace shino::gs
         }
         noteDraw(); // widescreen: the views drawn for 16:9 by the game
         Batch *into = nullptr, *alsoInto = nullptr;
-        if (!targetFor(make, into, alsoInto, &m))
+        uint32_t lo = 255, hi = 0; // the vertices' alpha (Gouraud: the triangles' corners)
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            lo = std::min(lo, vertices[i].rgba >> 24);
+            hi = std::max(hi, vertices[i].rgba >> 24);
+        }
+        const auto [alo, ahi] = count ? sourceAlpha(make, lo, hi) : std::pair<uint32_t, uint32_t>{0u, 255u};
+        if (!targetFor(make, into, alsoInto, &m, alo, ahi))
             return;
         Vertex *p = place(into, alsoInto, count);
         std::copy(vertices, vertices + count, p);
