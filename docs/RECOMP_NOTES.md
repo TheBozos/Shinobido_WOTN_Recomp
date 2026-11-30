@@ -1447,6 +1447,16 @@ and tapped, the triggers, the command menu, Triangle):
   at every pair (6 to 101 and back) but the last, a 1.6 s hold lowering 18 steps at 25 and 19 at 60 (the press's
   place against the console frames, as above: at 60 the first console frame after a press can come a frame after
   it, at 25 always a whole frame).
+- **Characters** (Cross: Character: Place, Rotate, Patrol Settings; Place lists Player, Ichijo, Akame, Sadame, the
+  generals, Swordsman ...): a swordsman put three cells from the ninja and a test play (`build/meguard.state` at 3900),
+  Unseen off: his motions last as at 25 (`a` 0.40 / 0.38 s, `d7` 1.32 / 1.33, `ec` 1.04 / 1.04, `72` 1.10 / 1.09).
+- **Saving a mission** (Start: Save, the card, New File, Yes): "Construction data saved." at 60, the file on the card
+  (`BESCES-53931CT000`). Its Save Date was 2001/06/18 03:00:00 whatever the day: the engine's card library stamps
+  files with its fixed date (`mc.date`, 2001-06-18 12:00, Japan time; the game shows GMT) and its `sceCdReadClock`
+  answers the fixed date unless `cd.hostClock`, which nothing set. Now a window shown (or `SHINO_HOST_CLOCK=1`) sets
+  `cd.hostClock` and each frame `mc.date` to the local time plus 9 hours (the game takes 9 off for its GMT): the save
+  shows the player's time (2026/11/30 13:36:29 at 13:36:29). Hidden and headless runs keep the fixed date (the paired
+  run at 25 identical).
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 

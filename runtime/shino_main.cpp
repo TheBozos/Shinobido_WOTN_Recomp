@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <cstring>
 #include <exception>
 #include <string>
@@ -233,6 +234,14 @@ int main(int argc, char **argv)
     // A PAL disc (SYSTEM.CNF: VMODE = PAL): the game's graphics init asks for the console's own video mode (0), which
     // is PAL's 50 fields a second here; the movie player asks for PAL explicitly.
     host.libraries().palConsole = !fps60;
+    // The console's clock (sceCdReadClock: the date saves carry, the Mission Editor's construction data among them):
+    // the host's in a window shown (or with SHINO_HOST_CLOCK=1), as a console's is the real date; hidden and headless
+    // runs keep the engine's fixed date (2001/06/18), so scripted runs stay the same from run to run.
+    host.libraries().cd.hostClock = std::getenv("SHINO_HOST_CLOCK") != nullptr;
+#ifdef SHINO_WITH_WINDOW
+    if (window && !windowOptions.hidden)
+        host.libraries().cd.hostClock = true;
+#endif
     d.setFunctions(shino_function_table, shino_function_count, shino_resume_table, shino_resume_count);
     bozo::port::Registry registry;
     shino::install(d.runtime(), registry);
@@ -270,6 +279,21 @@ int main(int argc, char **argv)
             pacer.setCap(static_cast<uint32_t>(294912000.0 / double(spanned * field) + 0.5));
         }
         lastFrameCycles = now;
+        // The memory card's dates (the date a file made or written gets: the Mission Editor's "Save Date"): the engine's
+        // fixed one unless the host's clock is the console's (above); then the host's, in Japan time as a PS2 keeps it:
+        // the game takes 9 hours off for a console set to GMT (no time zone is offered it), so the local time plus 9
+        // hours shows the player's own time.
+        if (host.libraries().cd.hostClock)
+        {
+            const std::time_t now = std::time(nullptr);
+            std::tm utc = *std::gmtime(&now);
+            utc.tm_isdst = -1;
+            const std::time_t t = now + (now - std::mktime(&utc)) + 9 * 3600; // local time, read as UTC, + 9 h
+            if (const std::tm *g = std::gmtime(&t))
+                host.libraries().mc.date = {static_cast<uint8_t>(g->tm_sec), static_cast<uint8_t>(g->tm_min),
+                                            static_cast<uint8_t>(g->tm_hour), static_cast<uint8_t>(g->tm_mday),
+                                            static_cast<uint8_t>(g->tm_mon + 1), static_cast<uint16_t>(g->tm_year + 1900)};
+        }
         // SHINO_DUMP_RAM_AT=<frame>,<frame>...: the EE's RAM at each of those frames' end, as build/ram_<frame>.bin (the
         // memory searches that found the cheats' fields, docs/RECOMP_NOTES.md).
         if (static const char *at = std::getenv("SHINO_DUMP_RAM_AT"); at)
