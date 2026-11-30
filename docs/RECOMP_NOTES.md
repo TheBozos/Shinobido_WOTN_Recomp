@@ -1519,6 +1519,11 @@ Checked on it: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`
 The attract loop then matches by game time: the movie 43.7 to 227.7 s at 25, 44.15 to 227.2 s at 60; the title
 again, and the next movie at 305.8 s at 25, 305.75 s at 60.
 
+**Letters, and speed at 60** (2026-11-30). The Hideout's letters (`build/hideout2.state`: Next, Letters, a letter)
+show their text whole, not letter by letter; only the character's motion moves (by time). Speed at 60, 1,800 frames
+from each state with its pad script, the load included: `kab_fight` 168, `final1` 177, `mission2` 104 frames a
+second headless; uncapped in the window (`PS2X_FRAME_CAP=0`, an RTX 5070 Ti) 171, 176, 108: 60 holds with room.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
