@@ -28,6 +28,8 @@ def window_of(pid):
     def cb(h, _):
         p = wintypes.DWORD(); user32.GetWindowThreadProcessId(h, ctypes.byref(p))
         if p.value == pid and user32.IsWindowVisible(h) and user32.GetWindowTextLengthW(h) > 0:
+            if user32.IsIconic(h):  # minimized (e.g. the desktop shown): nothing to capture; restored, not focused
+                user32.ShowWindow(h, 4)  # SW_SHOWNOACTIVATE
             r = wintypes.RECT(); user32.GetClientRect(h, ctypes.byref(r))
             found.append((r.right * r.bottom, h))
         return True

@@ -603,6 +603,16 @@ is, the renderer as a modulation (0x80 neutral, doubled) unless the material ask
 (`Material::directColour`, which the other ports set for untextured draws; this one did not). Now set: the bar 77-105
 against 76-104. In play the only other untextured colour is a full-screen tint at half alpha (05,04,02 here; 14,1f,1d
 in Kabuto's fight and the final fight), drawn twice as strong before.
+
+**The Hideout's screens and the mission's way in, against PCSX2** (2026-11-30, the port's save in both; the Hideout's
+presses from frame 800 after PCSX2's title, from 18350 in `build/hideout2.state`: port frame f is PCSX2's f - 17550).
+Alike: Mission Scroll's garden, the Missions list, a mission's scroll, Letters, Results, Advice, Equipment's shed,
+Options, To Garden, the loading screen's tips (means 36.5 against 36.1), the cutscene before the mission (PCSX2's frames
+1850-2025 each nearest the port's 17270 later, 3-5 levels RMS apart at the two resolutions) and the mission's start.
+The port reads about 2% brighter throughout (164 where PCSX2 has 160, 12 where it has 10.5; the 2D pages as the 3D),
+left as is. The port loads in under a second where PCSX2 takes about 10 s, so the loading screen's tips flash by.
+`pcsx2_from_title.py` restores PCSX2's window (without focus) when it is minimized: a minimized window has no client
+area, and the run lost it (twice, from 47 s on).
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
