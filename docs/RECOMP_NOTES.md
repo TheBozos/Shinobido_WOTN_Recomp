@@ -1466,6 +1466,21 @@ and tapped, the triggers, the command menu, Triangle):
 Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
 each at 60, no fault.
 
+**The Mission Settings keyboard** (2026-11-30). Mission Settings (the Start menu) edits the description with an
+on-screen keyboard (`build/mesettings.state` at 3110, its keyboard open in `build/mekeys.state` at 3200), paired with
+the `keys` script: a 1 s hold of Right put the cursor on D at 25 and on L at 60, and the text differed from then on.
+Its repeat is its own (`0x3bfbf0`, a1 one direction of the keyboard's `+0x98`..`+0xe0`: +0 held, +2 fires, +4 frames,
++6 the threshold): each frame held it fires when the count is 0, counts +1, and at the threshold starts over with the
+threshold lowered (15, then 7, then one less a time down to 1), all by frames. Its reader (`0x3c0e20`, the cursor)
+acts only on frames that make up a console frame: at 60 the press's own fire was lost (a frame between) and the
+repeats came 2.4 times as often. Fixed: at another rate, on a frame that makes up no console frame, the repeat
+neither fires nor counts (sites at its count's load `0x3bfbf8`, read as not 0, and its `+1` at `0x3bfc0c`), so a press
+fires on the next console frame. After it the keyboard pairs: D at both, the cursor and the text's width the same at
+every pair once a move ends; what still differs is the frame timer, the field rate and a pool of 0x140-byte records
+at `0xf6b000` (the same records in another order: they are taken as frames come).
+Checked: at 25 the paired run identical; `mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `scroll2` 3,500 frames
+each at 60, no fault.
+
 ## The port's pages in the pause menu (2026-11-29)
 
 `runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and

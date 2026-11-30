@@ -663,6 +663,21 @@ namespace shino
                     return false;
                 ctx->r[1].sd[0] = 1;
                 return true;
+            // The keyboard's repeat (0x3bfbf0(a1 a direction: +0 held, +2 fires, +4 frames, +6 the next repeat's frame); the
+            // name and text keyboards): called each frame the direction is held, it fires when the count is 0, counts +1, and
+            // at the threshold starts over with the threshold lowered (15, then 7, then one less each time down to 1). Its
+            // reader (0x3c0e20, the cursor) acts only on frames that make up a console frame: at another rate, on the others
+            // it neither fires nor counts (the count is read as not 0, the +1 adds nothing), so a press fires on the next
+            // console frame and the repeats come at the console's times.
+            case 0x003bfbf8u: // native site: lh v1,4(a1): the frames (0: fire)
+                if (!otherRate() || consoleTicks(rdram) != 0)
+                    return false;
+                ctx->r[3].sd[0] = 1;
+                return true;
+            case 0x003bfc0cu: // native site: addiu v1,v1,1: the count
+                if (!otherRate() || consoleTicks(rdram) != 0)
+                    return false;
+                return true;
             // The Mission Editor's map: a marker turned 5 degrees a frame up to 180 (+0x15c, 0x2611d0): by the frame's time.
             case 0x00261350u: // native site: add.s f1,f2,f1: the turn + 5
                 if (!otherRate())
