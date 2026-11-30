@@ -630,6 +630,8 @@ namespace shino::gs
         {
             Material m;
             m.textured = (attrs >> 4) & 1u;
+            // Untextured: the GS draws the vertex colour as it is (0xff full), not as a modulation (0x80 neutral)
+            m.directColour = !m.textured;
             if (samplesPreviousFrame(c, attrs))
             {
                 m.fromFrame = 1;

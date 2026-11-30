@@ -592,6 +592,17 @@ made for TMB's heat haze), its u, v in GS pixels, one batch per primitive (the c
 pass reads the one before). The Hideout's wall, floor and menu now within 2% of PCSX2's, the ninja as there; the
 darkest parts within a few levels (17 against 20). The 25-fps identity holds (a graphics change only), the
 60-fps routes run, speed as before (mission2 110 fps uncapped, both builds alternated).
+
+**Untextured colours, fixed** (2026-11-30). From the save, the Hideout's Mission Scroll, Missions, the first offer
+("Get back what I loaned them": Down, Cross, Start, Left, Cross) to its Mission Start, in both (the port from
+`build/hideout2.state`, PCSX2 from the title, the same presses from the Hideout's menu at frame 800): the scene alike
+(means 52, 45, 37 against 50, 43, 36), the lantern's wisp in both, its lattice thinner at the port's resolution. The
+health bar was twice PCSX2's red (153-210 against 76-104 down the bar). It is two untextured Gouraud quads replacing
+what is under them (ALPHA 0x44, alpha 0x80), red 0x54-0x8f then 0x45-0x6d: the GS draws an untextured colour as it
+is, the renderer as a modulation (0x80 neutral, doubled) unless the material asks for the colour itself
+(`Material::directColour`, which the other ports set for untextured draws; this one did not). Now set: the bar 77-105
+against 76-104. In play the only other untextured colour is a full-screen tint at half alpha (05,04,02 here; 14,1f,1d
+in Kabuto's fight and the final fight), drawn twice as strong before.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
