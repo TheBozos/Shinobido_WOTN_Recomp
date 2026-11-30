@@ -559,6 +559,31 @@ directions on it too, and PCSX2's per-game settings for the game (`Documents/PCS
 SCES-53931_96CE136B.ini`: its own controller settings, the left stick on the SDL pad) bind it; the shared settings are
 untouched. PCSX2's loads run their own times: the menus' presses hold, a route in play drifts (`ng4.txt` then
 repeated Cross and Up reached the courtyard). PCSX2's language is German here.
+
+**The port's save in PCSX2** (2026-11-30). To compare later scenes than the first courtyard, the port's game save
+(Hideout, Next, Save Game: `mc0/BESCES-53931DT/`, made from `build/hideout2.state`) was put on a card for PCSX2:
+- `tools/pcsx2/with_card.sh CARD -- COMMAND` runs a command with PCSX2's slot 1 the card CARD (an 8 MB image or a
+  folder card), slot 2 off, PCSX2's memory card folder CARD's own (on D:) and folder cards unfiltered
+  (`McdFolderAutoManage` false); those settings' lines alone are put back after, whatever happens (other sessions
+  change PCSX2's settings too); refused while a PCSX2 runs. PCSX2 takes a card's name inside its memory card
+  folder: an absolute path is joined to it, and a junction there to a folder card reads as an empty card.
+- `tools/pcsx2/ps2mc.py add BASE OUT DIR` (from TLOTR_TTA_Recomp) adds a save folder to a copy of a formatted card
+  image (a copy of the player's `Mcd001.ps2`, kept in `build/scratch`); its file reads back the same through the
+  card's FAT.
+- `tools/pcsx2/pcsx2_from_title.py SCRIPT OUT` boots the game and starts a pad script when the title's menu is up
+  (the logo, the copyright's lines and the menu's red item in the picture; PCSX2's boot takes 100-130 s and varies by
+  seconds, so frames from launch missed the menu). From there Down, Cross reach Game Data each time.
+- `vpad.py`'s HidHide calls retry: HidHideCLI sometimes hung for minutes (another program using HidHide then?).
+As a folder card PCSX2's game finds no Shinobido data; as a card image (`build/scratch/pcsx2/cardfile/shinocard.ps2`)
+it finds the save and calls it damaged ("Die Speicherdaten ... sind beschädigt"), at boot. The port reads the same
+bytes and accepts them (its title then starts on Game Data, the save loads). At boot the game lists the folder
+(`sceMcGetDir`, 5 entries), reads the 535,824-byte data file whole, twice, then `icon.sys`; the entries' times are not
+it (the port dates every entry now when it loads its card, and the game takes them; the card's dated as the save,
+refused the same). No CRC-32 table in the executable, no plain sum or CRC over the file matching its first or last
+words. Left open: either the card image differs from what a PS2's MCMAN makes for a save (the directory's "."
+entries: 0x8427 / 0xa426 here, the port reports 0x80a3 as its reference did), or the port computes the save's check
+value otherwise than the console (then a recompiler bug, the port agreeing with itself). A save made in PCSX2 (the
+Mission Editor's construction data is quick to make) loaded in the port, and the reverse, would tell them apart.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,

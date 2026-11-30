@@ -27,7 +27,15 @@ DPAD = {(1, 0, 0, 0): 0, (1, 0, 0, 1): 1, (0, 0, 0, 1): 2, (0, 1, 0, 1): 3, (0, 
         (0, 1, 1, 0): 5, (0, 0, 1, 0): 6, (1, 0, 1, 0): 7}   # (up, down, left, right) -> hat; else 8 = none
 
 def hidhide(*args):
-    out = subprocess.run([HIDHIDE_CLI, *args], capture_output=True, text=True, timeout=30)
+    # HidHideCLI sometimes hangs for a while (another program using HidHide then?): tried again, up to five times
+    for attempt in range(5):
+        try:
+            out = subprocess.run([HIDHIDE_CLI, *args], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, creationflags=0x08000000)
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == 4:
+                raise
+            time.sleep(10)
     if out.returncode: raise RuntimeError(f'HidHideCLI {args} failed: {out.stderr.strip()}')
     return out.stdout
 
