@@ -7,7 +7,7 @@ window captured with PrintWindow (pcsx2_vpad_replay.py): no focus taken.
 SCRIPT: `frame:BUTTON/held` as the port's pad scripts, frames (1/25 s) after the title is seen.
 Captures every E seconds (default 0.5) for S seconds (default 60) after the title, named by their frame from it.
 """
-import argparse, os, shutil, subprocess, sys, time
+import argparse, os, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 from vpad import VirtualPad
 from pad_script_to_p2m2 import parse
@@ -75,11 +75,8 @@ def main():
     ap.add_argument('--keep-looks', action='store_true', help='keep the looks for the title (OUTDIR/looks)')
     a = ap.parse_args()
     os.makedirs(a.outdir, exist_ok=True)
-    presses = parse(open(a.script, encoding='utf-8').read())
-    events = []
-    for start, duration, name in presses:
-        events += [(start * FRAME, name, True), ((start + duration) * FRAME, name, False)]
-    events.sort(key=lambda e: e[0])
+    presses = sorted((start * FRAME, duration * FRAME, name) for start, duration, name in parse(
+        open(a.script, encoding='utf-8').read()))
     probe = os.path.join(a.outdir, '_probe.png')
     with VirtualPad() as pad:
         time.sleep(1)
@@ -112,17 +109,46 @@ def main():
                 return 1
             print(f'title at {time.perf_counter() - launched:.1f} s after launch')
             t0 = time.perf_counter()
-            held, nxt, at = set(), 0.0, 0
-            while (now := time.perf_counter() - t0) < a.seconds:
-                while at < len(events) and events[at][0] <= now:
-                    _, name, down = events[at]
-                    (held.add if down else held.discard)(name)
-                    pad.set(held)
-                    at += 1
-                if now >= nxt:
-                    capture(h, os.path.join(a.outdir, f'pcsx2_{int(now / FRAME):06d}.png'))
-                    nxt += a.every
-                time.sleep(0.005)
+            # The pad on a thread of its own: a capture can block for seconds (PrintWindow), and a press due then
+            # would be pressed and released at once (missed) or released late (held: the menu's cursor repeats).
+            # A press is released its duration after it went down; a late one delays the rest of the script by as
+            # much (presses due together after a stall would otherwise go down at once).
+            stop = threading.Event()
+
+            def drive():
+                held, at, late = {}, 0, 0.0
+                while not stop.is_set():
+                    now = time.perf_counter() - t0
+                    changed = False
+                    for name, until in list(held.items()):
+                        if until <= now:
+                            del held[name]
+                            changed = True
+                    if at < len(presses) and presses[at][0] + late <= now:
+                        start, duration, name = presses[at]
+                        if now - start - late > 0.1:
+                            print(f'{name} at {start / FRAME:.0f} pressed {(now - start - late) / FRAME:.0f} frames late;'
+                                  f' the rest of the script delayed as much', file=sys.stderr)
+                            late = now - start
+                        held[name] = now + duration
+                        changed = True
+                        at += 1
+                    if changed:
+                        pad.set(set(held))
+                    time.sleep(0.002)
+
+            driver = threading.Thread(target=drive, daemon=True)
+            driver.start()
+            nxt = 0.0
+            try:
+                while (now := time.perf_counter() - t0) < a.seconds:
+                    if now >= nxt:
+                        capture(h, os.path.join(a.outdir, f'pcsx2_{int(now / FRAME):06d}.png'))
+                        nxt = max(nxt + a.every, time.perf_counter() - t0)  # after a stall: on, not catching up
+                    time.sleep(0.005)
+            finally:
+                stop.set()
+                driver.join()
         finally:
             proc.kill()
             if os.path.exists(probe):

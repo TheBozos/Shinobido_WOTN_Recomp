@@ -6,6 +6,7 @@
 #include "bozo/ee/dispatcher.h"
 #include "bozo/host/free_host.h"
 #include "bozo/port.h"
+#include "bozo/render/renderer.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
@@ -117,6 +118,13 @@ int main(int argc, char **argv)
     const bool fps60 = shino::fps60();
     const uint32_t fieldsPerSecond = fps60 ? 60u : 50u;
     options.framePeriodCycles = 294912000 / fieldsPerSecond; // PAL (VMODE = PAL in SYSTEM.CNF)
+    // The GS's colour arithmetic (Renderer::setGsArithmetic): texel x colour / 128 and the fog's / 256 truncated, as the
+    // GS computes them. Exact (rounded once), the night missions' fogged scenes read 3-5 levels brighter than PCSX2's
+    // (median 37 where it has 32); truncated, within 1-2 (docs/RECOMP_NOTES.md). SHINO_GS_ARITHMETIC=0: exact.
+    {
+        const char *e = std::getenv("SHINO_GS_ARITHMETIC");
+        bozo::render::Renderer::instance().setGsArithmetic(!(e && *e == '0'));
+    }
     bool window = false;
     bool mute = false; // --mute: no sound through the speakers (hidden runs, tests, captures)
 #ifdef SHINO_WITH_WINDOW

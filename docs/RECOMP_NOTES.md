@@ -609,10 +609,29 @@ presses from frame 800 after PCSX2's title, from 18350 in `build/hideout2.state`
 Alike: Mission Scroll's garden, the Missions list, a mission's scroll, Letters, Results, Advice, Equipment's shed,
 Options, To Garden, the loading screen's tips (means 36.5 against 36.1), the cutscene before the mission (PCSX2's frames
 1850-2025 each nearest the port's 17270 later, 3-5 levels RMS apart at the two resolutions) and the mission's start.
-The port reads about 2% brighter throughout (164 where PCSX2 has 160, 12 where it has 10.5; the 2D pages as the 3D),
-left as is. The port loads in under a second where PCSX2 takes about 10 s, so the loading screen's tips flash by.
+The port read about 2% brighter throughout (164 where PCSX2 has 160, 12 where it has 10.5; the 2D pages as the 3D):
+the GS's colour arithmetic, on since (below). The port loads in under a second where PCSX2 takes about 10 s, so the loading screen's tips flash by.
 `pcsx2_from_title.py` restores PCSX2's window (without focus) when it is minimized: a minimized window has no client
 area, and the run lost it (twice, from 47 s on).
+
+**The GS's colour arithmetic, on** (2026-12-01). In the mission "Get back what I loaned them" (its start, PCSX2's frame
+2050 against the port's 19600, the same offset as the Hideout's) the port's night scene read 3-5 levels brighter than
+PCSX2's, evenly: the middle of the picture's levels 37 where PCSX2 has 32, 11 where it has 8, 97 where it has 95, while
+the health bar (an untextured colour) matched to a level. Not the display (PMODE 0x66: circuit 2 alone; DISPFB 24-bit,
+FRAME 32-bit), not native 3D (`SHINO_NATIVE_3D=0` the same picture), not the vignette's black quads (they reach the
+corners only). The scene's triangles are fogged (F 27-120 near the ninja) and blended: the GS truncates texel x colour
+/ 128 and the fog's (F x C + (255 - F) x FOG) / 256, the renderer computed them exactly (`Renderer::setGsArithmetic`,
+a port's choice, off by default). On now (`runtime/shino_main.cpp`; `SHINO_GS_ARITHMETIC=0` the exact one): the middle
+35, and an 8 x 8 grid of the picture's means within 1-2 levels of PCSX2's but the lantern-lit door (it flickers) and the
+corners (the vignette's quads have TEST.DATE: drawn only where the frame's alpha is below 0x80, which the renderer of
+BozoEngine 0.7.0 cannot test; 0.7.1 can, with the draws' alpha written). The Hideout (18341 against PCSX2's 793), 2% brighter before:
+now the same levels up to the middle (36 against 36) and 3-4 above at the top (214 against 210). No cost seen (alternated
+runs, the machine loaded by other sessions: mission2 85 frames a second on against 80 off, Kabuto's fight 164 against
+170). The engine's shader blend for every draw
+(a test) changed nothing more: these draws blend on the GPU's blender. `pcsx2_from_title.py` presses on a thread of
+its own: a capture blocking for seconds (seen: 10 s) pressed and released Start at once (missed) or held Down long
+enough to repeat (the cursor three missions on); a press is now held its duration from when it went down, and a late
+one delays the rest of the script by as much.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
