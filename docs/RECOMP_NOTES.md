@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.0, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.3 since 2026-12-01, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -39,6 +39,12 @@ release `cmake/bozo_engine.json` pins, 0.7.0, fetched into `BozoEngine/`), model
   libpad (`scePadInit`, `scePadPortOpen`; `scePadRead` candidate `0x2d40a0`), the fileio client (`sceOpen`..),
   libmpeg. TTA's way: read from the code into `recomp/shino_symbols_reviewed.txt`, pairing each `sceSifCallRpc`
   caller with its server id and function number.
+- The engine pin (2026-12-01, 0.7.0 -> 0.7.3): the first build after it drew play without the ninja, the lantern
+  or the compass's star (the game the same: RAM identical). The fetch unpacked the release with the archive's dates
+  (02:43 that day), older than the port's objects, so Ninja kept `shino_gs_state.cpp` and `shino_render.cpp`, built
+  against 0.7.0's `renderer.h`: the `Material`s they make in the old layout. `cmake/bozo_engine_fetch.cmake` now
+  dates every unpacked file now; the same build after a refetch, and a fresh one, identical to 0.7.0's picture (to
+  the pixel) and the checks as before. A build that looks wrong after a pin change: a fresh `GAME_BUILD` first.
 - `tools/shino_overrides_list.py` lists the `registerFunction(0x...)` overrides and `case 0x...u: // native site`
   lines of `runtime/`; `bozo-externals` adds the library and kernel stubs from the symbol map (159 stubs).
 - The runner passes the symbol map to the host (`FreeOptions::symbolMap`, `--symbols FILE`): the host binds the
