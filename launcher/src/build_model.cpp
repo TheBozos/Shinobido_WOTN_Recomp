@@ -7,16 +7,16 @@
 namespace
 {
     // tools/shino_build.py's STEPS (the build on BozoEngine), with their usual seconds on a player's build with the kit
-    // (16 threads, SSD; a first build, measured 2026-11-23): configuring (SDL3, ImGui), converting the textures and
-    // meshes, and compiling take most of it.
+    // (16 threads, SSD; the published 0.1.0's first build, measured 2026-12-01): configuring (SDL3, ImGui, BozoEngine)
+    // and compiling the recompiled game take most of it.
     struct StepInfo
     {
         const char *id;
         double weight;
     };
     const StepInfo kSteps[] = {
-        {"verify", 1},  {"extract", 2},   {"configure", 130}, {"tools", 11},
-        {"recompile", 9}, {"packs", 90}, {"compile", 62},     {"stage", 1},
+        {"verify", 2},    {"extract", 5},    {"configure", 60}, {"tools", 10},
+        {"recompile", 2}, {"compile", 360}, {"stage", 1},
     };
 
     int indexOf(const std::vector<BuildStep> &steps, const std::string &id)

@@ -250,6 +250,24 @@ class ReleaseTests(unittest.TestCase):
                 archive.writestr('Shinobido_WOTN_Recomp_Bozo/source/hidden.dat', b'\x7fELF' + b'\0' * 100)
             self.assertTrue(any('an ELF file' in error for error in make_release.verify_zip(path)))
 
+    def test_launcher_default_size_is_the_games(self):
+        # The launcher's "Game default" names and writes the window size the game opens with when video.ini has none.
+        runtime = (ROOT / 'runtime' / 'shino_main.cpp').read_text(encoding='utf-8')
+        w = re.search(r'windowOptions\.width = (\d+);', runtime).group(1)
+        h = re.search(r'windowOptions\.height = (\d+);', runtime).group(1)
+        launcher = (ROOT / 'launcher' / 'src' / 'main.cpp').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'Game default \((\d+) \\xC3\\x97 (\d+)\)', launcher), [(w, h)])
+        self.assertIn(f'out.width = {w};', launcher)
+        self.assertIn(f'out.height = {h};', launcher)
+
+    def test_launcher_steps_are_the_builds(self):
+        # The launcher's bar counts a step shino_build never runs as never done: the same steps, the same weights.
+        model = (ROOT / 'launcher' / 'src' / 'build_model.cpp').read_text(encoding='utf-8')
+        table = re.search(r'kSteps\[\] = \{(.*?)\};', model, re.S).group(1)
+        steps = [(n, float(w)) for n, w in re.findall(r'\{"(\w+)", ([\d.]+)\}', table)]
+        self.assertEqual([n for n, _ in steps], shino_build.STEPS)
+        self.assertEqual(dict(steps), {k: float(v) for k, v in shino_build.STEP_WEIGHTS.items()})
+
 
 
 class DiscBuildTests(unittest.TestCase):

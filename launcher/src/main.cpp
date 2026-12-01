@@ -77,8 +77,6 @@ static const char *stepTitle(const std::string &id)
         return L("Preparing the recompiler", "Préparation du recompilateur");
     if (id == "recompile")
         return L("Recompiling the game's code", "Recompilation du code du jeu");
-    if (id == "packs")
-        return L("Converting textures and meshes", "Conversion des textures et des modèles");
     if (id == "configure")
         return L("Configuring the build", "Configuration de la compilation");
     if (id == "compile")
@@ -1304,7 +1302,7 @@ static void drawSettings(App &app, float inner)
     {
         char buf[96];
         if (w == 0)
-            std::snprintf(buf, sizeof(buf), L("Game default (640 \xC3\x97 448)", "Par défaut (640 \xC3\x97 448)"));
+            std::snprintf(buf, sizeof(buf), L("Game default (960 \xC3\x97 720)", "Par défaut (960 \xC3\x97 720)"));
         else
             std::snprintf(buf, sizeof(buf), "%d \xC3\x97 %d", w, h);
         return std::string(buf);
@@ -1338,8 +1336,8 @@ static void drawSettings(App &app, float inner)
         VideoConfig out = v;
         if (out.width == 0) // the runner's own default size, written out
         {
-            out.width = 640;
-            out.height = 448;
+            out.width = 960; // runtime/shino_main.cpp's window size when video.ini has none
+            out.height = 720;
         }
         out.save(app.p.videoIni);
         app.video.exists = true;

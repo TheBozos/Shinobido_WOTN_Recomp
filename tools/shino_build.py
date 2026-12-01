@@ -71,9 +71,10 @@ class BuildError(Exception):
 
 # --progress-lines: RecompLauncher's setup step (recomplauncher.json's prepare) reads "progress <0 to 1> <text>" lines.
 PROGRESS_LINES = False
-# Each step's share of the bar: its seconds on a first build from the release zip with the kit (measured 2026-12-01:
-# 0.1, 0.4, 67, 10, 2.5, 74, 0.1 s on 16 threads).
-STEP_WEIGHTS = {'verify': 1, 'extract': 1, 'configure': 67, 'tools': 10, 'recompile': 3, 'compile': 74, 'stage': 1}
+# Each step's share of the bar: its seconds on a first build from the release zip with the kit (the published 0.1.0,
+# 2026-12-01: configure 58, tools 9, recompile 1, compile 356 s on 16 threads). The launcher's kSteps
+# (launcher/src/build_model.cpp) are the same.
+STEP_WEIGHTS = {'verify': 2, 'extract': 5, 'configure': 60, 'tools': 10, 'recompile': 2, 'compile': 360, 'stage': 1}
 
 
 def emit(*parts):
@@ -662,27 +663,6 @@ class Build:
                        'toolchain': self.find_toolchain(), 'kit': self.kit, 'exe': name,
                        'files': [os.path.basename(p) for p in staged]}, f, indent=1)
         emit('INFO', 'stage', '%s, %.1f MB, %d DLLs staged' % (name, os.path.getsize(dest) / 1e6, len(staged) - 1))
-
-    def stage_folder(self, src, dest):
-        """A converted folder (textures/, meshes/: ~800 MB together) into the game folder: hard links on the same
-        drive, else copies; files no longer in src are removed."""
-        if not os.path.isfile(os.path.join(src, 'index.txt')):
-            raise BuildError('no %s (the packs step did not finish)' % os.path.join(src, 'index.txt'))
-        os.makedirs(dest, exist_ok=True)
-        names = set(os.listdir(src))
-        for old in os.listdir(dest):
-            if old not in names:
-                os.remove(os.path.join(dest, old))
-        for name in names:
-            s, d = os.path.join(src, name), os.path.join(dest, name)
-            if os.path.exists(d):
-                if os.path.samefile(s, d):
-                    continue
-                os.remove(d)
-            try:
-                os.link(s, d)
-            except OSError:
-                shutil.copy2(s, d)
 
     def write_built_from(self):
         """<game>/built_from.ini: the release stamp (<Shinobido_WOTN_Recomp>/release.ini, written by tools/make_release.py) of the

@@ -749,6 +749,13 @@ bundled compiler check, the launcher's `--version` and `--self-check` (a file of
 game prepared from the disc with the kit's Python (7 steps, 411 s, through the non-ASCII path's junctions, removed
 after) and started with RecompLauncher's arguments: the intro movie, the cards in the user folder. Not checked here:
 the launcher's window clicked through by hand, and the workflow on GitHub (it needs the branch pushed).
+The published 0.1.0 (the workflow's zip, 149.7 MB) checked the same way on D: (`PS2X_USER_DIR` there): `--version`
+0.1.0 / f5693eb, the disc check, then the launcher's own `--selftest <iso>` (every screen in English and French, the
+build through its buttons' code: 7:14, configure 58 s, compile 356 s; the game played 40 s and closed, exit 0, no
+crash report; the update check "0.1.0, the latest"). The install then holds 4.4 GB (`game/` 3.8 GB, most of it
+`disc.iso`; `build/` 0.6 GB): the "about 10 GB" the launcher asks for is a margin. Its Settings showed "Game
+default (640 × 448)", Onimusha's size, and wrote it to `video.ini`: the port's window is 960 × 720
+(`runtime/shino_main.cpp`); fixed, with a test that ties the two.
 
 ## Cheats (2026-11-24)
 
@@ -1016,7 +1023,10 @@ at stage 2 for good: it served lords at random.
   for good: lost. Quitting from the pause menu with it at his back: "Mission Failed!" (the guide's quit-and-keep is
   for garden objects after the ending). Not settled by fixed pad scripts: how the carry is meant to go down (a walk
   at part tilt, putting it down, throwing it): nothing here points at the port (the game's physics and its rules), but
-  it wants a hand with a controller: `build/stone41g.state` in the window build is the place to try.
+  it wants a hand with a controller: `build/stone41g.state` in the window build is the place to try. The same run at
+  25 and at 60 a frame (`build/scratch/stone/carry.sh`: Right, Triangle, Up held) goes the same way: his hand on the
+  chest, the chest on the ground, then left behind as he runs: the frame rate is not what drops it. Pad scripts push a
+  stick only to its end (BozoEngine's `ScriptInput`), so a slow walk with it is not scriptable as they are.
 
 ### The ending (2026-11-26)
 
