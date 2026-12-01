@@ -271,9 +271,12 @@ int main(int argc, char **argv)
     uint64_t lastFrameCycles = 0;
     host.onFrame = [&](uint64_t f, const R5900Context *ctx)
     {
-        if (static bool rateSet = false; fps60 && !rateSet) // a save state keeps the field rate it was made with
+        if (static bool rateSet = false; !rateSet) // a save state keeps the field rate it was made with: this run's
         {
-            d.kernel().fieldRate(60000, 1001);
+            if (fps60)
+                d.kernel().fieldRate(60000, 1001);
+            else if (d.kernel().field() && d.kernel().field() < 5400000u) // PAL's 5,898,240 cycles
+                d.kernel().fieldRate(50, 1); // a state made at 60 brought NTSC's: the game at 60 frames a second
             rateSet = true;
         }
         const uint64_t now = d.now();

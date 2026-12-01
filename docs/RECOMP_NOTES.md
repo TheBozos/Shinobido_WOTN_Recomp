@@ -653,6 +653,20 @@ next (PCSX2's own runs put the doorway's townsman left or right of it). The port
 one pair of runs, 1-3% lighter in another: the scene's, not the port's. `SHINO_PICK` reported every strip's degenerate
 join (no area: all its sides 0) as over the pixel; such triangles are now left out.
 `SHINO_SKIP_TBP=<hex>` leaves out the GS path's draws from the texture at that TBP (with `SHINO_NATIVE_3D=0` for the 3D).
+
+**A state made at 60, loaded at 25** (2026-12-01). The same walk in both (Up 100 frames, Right 40, Up 60 from the
+mission's start): PCSX2's ninja crossed the courtyard to the steps in 66 frames, the port's in 125. The input was the
+same (the pad in analog and pressure mode, ID 0x79, the stick at 0x00 with Up), and the port moved him 0.56 a frame at
+25 and at 60 alike: `SHINO_60FPS=0` did nothing after loading `build/msn_start.state`, made at 60. The state brings the
+60's frame timer (gp-0x6cec: 60.0 vblanks a second, 1/60 s each), a frame every vblank (gp-0x6850 = 1, the game's own 2
+from boot) and NTSC's fields, and at 25 nothing set them back: the game played at 60 frames a second, a pad script's
+frames 60ths of a second in play where PCSX2's are 25ths (the menus are not paced, so they had lined up). Now at 25 the
+kernel's fields are PAL's after the load (`shino_main.cpp`) and a timer at 60.0 (which the game at 25 never writes: its
+constructor's 50.0) is the console's again in the vblank handler: 50.0, 1/50, 2 vblanks a frame, its last 8 frames'
+counts 2 (`shino_render.cpp`; the mirror of the 25 state loaded at 60). From that state at 25: 25 frames a second, 1.32
+a frame (2.4 times), and the walk with PCSX2's to the frame (0-5 apart) up to the gate, where the doorway's townsman
+(in a place of his own in each run, PCSX2's too) walks into him and the paths part. Earlier comparisons in play from
+states made at 60 (the walk on 2026-11-30: "PCSX2 about 50 frames ahead") had this; the screens' did not.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,

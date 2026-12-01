@@ -327,6 +327,21 @@ namespace shino
                         if (const uint32_t n = rd32(at); n == 0u || n > 8u || (fromConsoleRate && n == 2u))
                             wr32(at, 1u);
                 }
+            // At 25, a state saved at 60 brings the 60's timer (60.0 vblanks a second, 1/60 s each, a frame every vblank),
+            // which the game at 25 never writes (its constructor's 50.0): it played on at 60 frames a second, its pad
+            // scripts' frames 60ths of a second in play where the console's are 25ths. The console's again: 50.0, 1/50,
+            // a frame every 2 vblanks (the game's own setting at boot, 0x1082ac), its last 8 frames' counts 2.
+            if (!fps60)
+                if (const uint32_t timer = rd32(kGp - 0x6CECu); timer >= 0x100000u && timer < 0x1FFFF00u && rd32(timer) == 0x42700000u)
+                {
+                    wr32(timer, 0x42480000u); // 50.0
+                    wr32(timer + 4, std::bit_cast<uint32_t>(1.0f / 50.0f));
+                    for (uint32_t at = timer + 0x20u; at < timer + 0x40u; at += 4u)
+                        if (rd32(at) <= 1u)
+                            wr32(at, 2u);
+                    if (rd8(kVblanksPerFrame) == 1u && !std::getenv("SHINO_FRAME_VBLANKS"))
+                        wr8(kVblanksPerFrame, 2u);
+                }
             const uint8_t count = rd8(kVblanks), minimum = rd8(kVblanksPerFrame);
             if (static const char *t = std::getenv("SHINO_TRACE_VBLANK"); t && gs::flips() >= std::strtoull(t, nullptr, 10) &&
                                                                           gs::flips() < std::strtoull(t, nullptr, 10) + 4)
