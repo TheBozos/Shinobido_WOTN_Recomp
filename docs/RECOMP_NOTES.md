@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.3 since 2026-12-01, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.4 since 2026-12-01, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -713,8 +713,10 @@ default for the other ports): within 0.17 dB in every band from 200 Hz up. The r
 port 2.2 dB more, which is PCSX2's DC filter (a first-order high-pass near 37 Hz: |H| 0.56 and 56 degrees at 25 Hz;
 the port's recording through y = x - x1 + 0.995 y1 then matches in every band within 0.13 dB, the 5-second drum hits
 correlating 0.99 where they had 0.79). Not copied: an emulator's choice, the console's analog output has its own. The
-port's output has a DC offset of -14 (of 32768) on the right: inaudible. The port turns the Gaussian interpolation on
-once a BozoEngine release has it (`build/scratch/snd/port_gaussian.patch`: `SHINO_GAUSSIAN=0` the old one).
+port's output has a DC offset of -14 (of 32768) on the right: inaudible. On since BozoEngine 0.7.4 (made for it: 0.7.3
+and #189) in `runtime/shino_main.cpp` (`SHINO_GAUSSIAN=0` the old one): the same Hideout from the release's build
+within 0.17 dB of PCSX2's in every band from 200 Hz up, the picture the same to the pixel as 0.7.3's, the checks as
+before, and no cost seen (Kabuto's fight in alternated runs 167 / 155 then 147 / 147 frames a second, off / on).
 Pitfall met on the way: a pad script's Cross at 1000 skips the intro movie (its sound then no longer the PSS's), and
 the title's menu takes presses from about 1400.
 ## Cheats (2026-11-24)

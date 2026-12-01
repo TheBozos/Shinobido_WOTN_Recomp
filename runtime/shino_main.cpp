@@ -6,6 +6,7 @@
 #include "bozo/ee/dispatcher.h"
 #include "bozo/host/free_host.h"
 #include "bozo/port.h"
+#include "bozo/audio/mixer.h"
 #include "bozo/render/renderer.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
@@ -124,6 +125,13 @@ int main(int argc, char **argv)
     {
         const char *e = std::getenv("SHINO_GS_ARITHMETIC");
         bozo::render::Renderer::instance().setGsArithmetic(!(e && *e == '0'));
+    }
+    // The SPU2's own 4-point Gaussian interpolation of the voices (Mixer::setGaussianInterpolation): with Catmull-Rom the
+    // Hideout's music read 1-6 dB brighter than PCSX2's above 4 kHz (as loud below); with it, within 0.2 dB in every band
+    // from 200 Hz up (docs/RECOMP_NOTES.md). SHINO_GAUSSIAN=0: Catmull-Rom.
+    {
+        const char *e = std::getenv("SHINO_GAUSSIAN");
+        bozo::audio::Mixer::setGaussianInterpolation(!(e && *e == '0'));
     }
     bool window = false;
     bool mute = false; // --mute: no sound through the speakers (hidden runs, tests, captures)
