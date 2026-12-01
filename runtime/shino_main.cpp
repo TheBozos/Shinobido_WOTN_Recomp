@@ -19,8 +19,18 @@
 #include <ctime>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN // (no winsock: its s_host macro)
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #ifdef SHINO_WITH_WINDOW
 #include "bozo/app/app.h"
 #include "bozo/app/audio_device.h"
@@ -31,6 +41,41 @@
 
 namespace
 {
+    // The folder of this executable ("" when unknown).
+    std::filesystem::path executableFolder()
+    {
+#ifdef _WIN32
+        std::wstring buffer(32768, L'\0');
+        const DWORD n = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (n == 0 || n >= buffer.size())
+            return {};
+        buffer.resize(n);
+        return std::filesystem::path(buffer).parent_path();
+#else
+        std::error_code ec;
+        const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", ec);
+        return ec ? std::filesystem::path() : self.parent_path();
+#endif
+    }
+
+    // A game folder staged by tools/shino_build.py (the release's launcher builds it on the player's PC) holds what the
+    // build's absolute paths name in a developer's tree: the prepared ELF (shino.elf), the symbol map
+    // (shino_symbols.txt) and the disc image (disc.iso) beside the executable. Each is taken from there when present, so
+    // the folder can be moved; --elf, --iso and --symbols still come first. Only a folder the stage step made (it writes
+    // shino_build.json): a developer's build folder is left as it is. (Onimusha_Recomp's scheme.)
+    void useStagedFolder(bozo::host::FreeOptions &options)
+    {
+        const std::filesystem::path here = executableFolder();
+        std::error_code ec;
+        if (here.empty() || !std::filesystem::exists(here / "shino_build.json", ec))
+            return;
+        if (std::filesystem::exists(here / "shino.elf", ec))
+            options.elf = (here / "shino.elf").string();
+        if (std::filesystem::exists(here / "disc.iso", ec))
+            options.iso = (here / "disc.iso").string();
+        if (std::filesystem::exists(here / "shino_symbols.txt", ec))
+            options.symbolMap = (here / "shino_symbols.txt").string();
+    }
     // SHINO_ANSWER_DANGER=1 (play drivers): after some missions a rival ninja comes ("I sense danger... This might be
     // the end for me... Continue anyway?", the mission flow's states 13 then 14; the cursor starts on No). The assist answers
     // Yes (Left, then Cross), then fights until the flow leaves play: every 120 frames a teleport just behind the
@@ -162,6 +207,7 @@ int main(int argc, char **argv)
     options.iso = SHINO_DEFAULT_ISO;
     // SCES_539.31 is stripped: the symbol map (recomp/shino_symbols.txt) names the functions the engine answers.
     options.symbolMap = SHINO_SYMBOL_MAP;
+    useStagedFolder(options); // (a release's game folder: shino.elf, disc.iso and shino_symbols.txt beside it)
     // The boot waits for the IOP sound modules' RPC servers before any frame ends: they advance while it waits.
     options.advanceLibrariesWhileStalled = true;
     options.frames = window ? 0 : 600;
@@ -221,6 +267,16 @@ int main(int argc, char **argv)
         }
     }
 #ifdef SHINO_WITH_WINDOW
+    // The memory cards of a played game live in the user folder (%APPDATA%\Shinobido_WOTN_Recomp: mc0, mc1, or
+    // PS2X_USER_DIR), so a save outlives the session without --card-dir. Headless and scripted runs (a pad script, a
+    // hidden window's captures) keep fresh cards in memory unless given --card-dir, so a test never touches the
+    // player's saves; SHINO_MEMORY_CARDS=1 keeps them in memory for a played game too. (Onimusha_Recomp's rule.)
+    if (window && !windowOptions.hidden && options.padScript.empty() && options.cardDir.empty() &&
+        !std::getenv("SHINO_MEMORY_CARDS") && !bozo::app::userDirectory().empty())
+    {
+        options.cardDir = bozo::app::userDirectory().string();
+        std::printf("[shino] memory cards in %s\n", options.cardDir.c_str());
+    }
     // The player's video settings (video.ini and the Video tab: the size, mode, render scale, widescreen ...; PS2X_*
     // over them) for a run shown; a hidden (scripted) run keeps the window's defaults, its captures the same size.
     bozo::app::video::offerWidescreen(true);

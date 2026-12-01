@@ -143,6 +143,21 @@ disc (your ISO) ──► scripts/extract_iso.sh ──► game/ (SCES_539.31, I
 - A CPU with AVX2 (the runtime is built for `x86-64-v3`)
 - Your own copy of `SCES-53931` (check the hash above)
 
+## Play (the release)
+
+1. Download `Shinobido_WOTN_Recomp-<version>-bozo.zip` from the
+   [releases](https://github.com/TheBozos/Shinobido_WOTN_Recomp/releases) and check its SHA-256 against the release
+   page (`Get-FileHash` in PowerShell).
+2. Unzip it anywhere except Program Files (about 10 GB free) and start **Shinobido Launcher.exe**.
+3. Select your disc image of the European release (`SCES-53931`: a .iso, or a .bin with its .cue), **Prepare the
+   game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
+
+Nothing of the game is in the download. Saves and settings stay in `%APPDATA%\Shinobido_WOTN_Recomp`. The launcher
+offers updates. [RecompLauncher](https://recomplauncher.com) can install it too (`recomplauncher.json`). What changed in
+each release: [CHANGELOG.md](CHANGELOG.md). How a release is made: `tools/make_release.py`, `tools/make_build_kit.py`,
+`.github/workflows/release.yml` and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) (the scheme of TMB_Recomp
+and Onimusha_Recomp; the launcher in `launcher/`, the build driver `tools/shino_build.py`).
+
 ## Build and run
 
 ```bash

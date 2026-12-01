@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes for players. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+The first release: Shinobido: Way of the Ninja (Europe, SCES-53931) as a native PC game, built on your PC from your own disc by **Shinobido Launcher**. Nothing of the game is in the download.
+
+### Added
+- **The whole game, boot to credits:** the movies with their sound, the Hideout, every kind of mission, the bosses, the story and its ending, natively on PC (the game's code recompiled; its 3D drawn by BozoEngine's renderer, its sound modules recompiled).
+- **60 frames a second** (the console's is 25), with the game's timers, jumps, falls and physics kept on the console's path; 25 a second is one switch away (`SHINO_60FPS=0`).
+- **The picture and the sound checked against PCSX2**: the Hideout, the pause and Equipment screens, five missions including the final one, play frame by frame, and the music to within 0.2 dB in every band (the SPU2's own Gaussian interpolation).
+- The window's settings (F2): display mode, render scale, frame rate, anti-aliasing, texture smoothing, widescreen (the 3D drawn at 16:9), controls, save states (F5 / F7), and cheats (infinite health, one-hit kills, unseen, teleports).
+- The game's own saves (its memory cards) kept in `%APPDATA%\Shinobido_WOTN_Recomp`.
+- **Shinobido Launcher**: checks your disc image (.iso, or .bin with its .cue) against the European release, prepares the game with the bundled build kit (offline: no MSYS2, git or Python to install), starts it, offers updates. English and French.
+- RecompLauncher support: the release carries a `recomplauncher.json` (the disc checked against Redump's European dump, the video settings, the memory cards backed up).
+
+### Known limits
+- The whole game was played through by scripted test runs (with cheats and teleports), not by hand with a controller. One spot is known not to be checked by hand: carrying the glowing stone's chest down from the top of Dandala Peak.
+- Tested on one PC. Windows only (Linux is not qualified).
+- The volume options take effect once the game has loaded its options from a memory card, as on the console: a New Game with no save plays at full volume until the options are changed.
