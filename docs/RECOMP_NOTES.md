@@ -677,6 +677,19 @@ lantern post fading out as the camera nears it) and "Do it in secret" (Down four
 into the yard): from Mission Start on, frame by frame within 2-6 (means within 1-3; the rain's streaks flicker), the
 walks and attacks after it too. So: the four missions' starts, the pause and Equipment screens and the Hideout's pages
 all as PCSX2 shows them.
+
+**The last day's save in PCSX2: "The final enemy"** (2026-12-01). From `build/final_eve.state` (the Hideout at day 100,
+252,397 Mon, "Switch player" in its menu) the port saved the game (Next, Down, Cross on Save Game, then Cross four
+times: "Assassin", 24:50:37) into an empty card folder, and `ps2mc.py add` put it on a fresh copy of the player's card
+(`build/scratch/late/cardfile/latecard.ps2`; the copy's one page of bad ECC is the player's card's own, the working
+card has it too). PCSX2 loads it from the title as before. Its presses from 800 are the port's from the state's frame +
+50 (Mission Scroll, Missions, Down twice to "The final enemy", Cross, Start, then Left and Cross for "This looks like a
+tough mission... Am I really ready?"). The mission's Loading, its cutscene (the moon, the three at the shrine's gate,
+the subtitles: "The moon has risen. We should head for the shrine.", "When this is done...", "For the Asuka!") frame by
+frame within 2-3 once aligned (PCSX2 loads about 160 frames longer; this scene starts after its load), PCSX2's second
+Loading before Mission Start (none in the port), and the fight: its smoke, fire and explosions alike, the enemies'
+icons along the top the same; the fight itself goes its own way in each run. In both, "Abandon the mission?" comes up
+in the fight without Start: the game's.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
