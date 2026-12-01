@@ -986,6 +986,18 @@ at stage 2 for good: it served lords at random.
   tunnel (-24, -17, -11), lifted (Triangle) and carried in (Up): "Return to your hideout?", "Mission Complete!", the
   fragment's memory scenes, "第二章 忍びの道 人の道" (chapter 2), Soul Fragment 3 on the Etc shelf, the status hint
   "A traitor.....?! They tricked me!" (day 34, `build/frag3_ok.state`).
+- Can it be carried out by hand? (2026-12-01, for a release: the run above moved the chest in memory.) serenitychan's
+  guide (GameFAQs, `ps2/925999-shinobido-imashime/faqs/46433`; the game is listed as Shinobido Imashime) has the
+  intended way for items up high: "grab all 4 and chuck them down the side, then when you've got the 4th take it to the
+  exit" (a collection mission: thrown down, picked up below, carried out); and "Long Grapple Hook helps this mission",
+  the stone at "the very TOP of the mountain". So a drop is not a dead end. From `build/stone41g.state` (frame 554880):
+  the ninja put at (204.5, 471, 295.5), Right briefly and Triangle, has the chest at his back; Triangle again does
+  nothing seen; Up held (the stick's full tilt, a run) and the chest stays behind, knocked over, and can go over the
+  far side into a ravine: it stops at (-67, -271, 417), below the ground (the ninja put there falls through the dark),
+  for good: lost. Quitting from the pause menu with it at his back: "Mission Failed!" (the guide's quit-and-keep is
+  for garden objects after the ending). Not settled by fixed pad scripts: how the carry is meant to go down (a walk
+  at part tilt, putting it down, throwing it): nothing here points at the port (the game's physics and its rules), but
+  it wants a hand with a controller: `build/stone41g.state` in the window build is the place to try.
 
 ### The ending (2026-11-26)
 
