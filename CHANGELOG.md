@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
+The launcher, fixed after checking the published 0.1.0 end to end. The game's own code is the same as 0.1.0's. An installed 0.1.0 updates from the launcher, which then asks for a Rebuild as after any update (your saves and settings are kept).
+
 ### Fixed
 - Shinobido Launcher's Settings: "Game default" now names the game's own window size (960 × 720) and writes that one; it said and wrote 640 × 448, which opened the game in a smaller window.
 - Shinobido Launcher's progress bar while preparing the game: it counted a step this build does not have (converting textures, from Onimusha's launcher), so it stopped short of the end and overestimated the time left; the steps' shares are now this game's own (compiling is most of it).
