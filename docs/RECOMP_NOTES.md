@@ -667,6 +667,16 @@ counts 2 (`shino_render.cpp`; the mirror of the 25 state loaded at 60). From tha
 a frame (2.4 times), and the walk with PCSX2's to the frame (0-5 apart) up to the gate, where the doorway's townsman
 (in a place of his own in each run, PCSX2's too) walks into him and the paths part. Earlier comparisons in play from
 states made at 60 (the walk on 2026-11-30: "PCSX2 about 50 frames ahead") had this; the screens' did not.
+
+**Play at 25 against PCSX2** (2026-12-01, `SHINO_60FPS=0`: in play a port frame is then PCSX2's frame, f - 17550).
+From the first mission's start, in place: three attacks (Square), a jump (Cross), a dash (Circle), Triangle, a crouch
+(R1 held), a step left, a lock-on (L1 held) and an attack: frame by frame alike (the difference 7, the scaling's and the
+lantern's), the jump's take-off and the step a frame or two apart (PCSX2's presses land by the clock, within a frame or
+two). The save's other two offers, from the Hideout to play: "My document" (Down three times: a lane between walls, a
+lantern post fading out as the camera nears it) and "Do it in secret" (Down four times: a roof in the rain, the drop
+into the yard): from Mission Start on, frame by frame within 2-6 (means within 1-3; the rain's streaks flicker), the
+walks and attacks after it too. So: the four missions' starts, the pause and Equipment screens and the Hideout's pages
+all as PCSX2 shows them.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
