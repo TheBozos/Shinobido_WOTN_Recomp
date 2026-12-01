@@ -22,7 +22,7 @@ class DS4_REPORT(ctypes.Structure):
 # Pad script names -> DS4 buttons (SDL: FaceSouth=Cross, Back=Share, Start=Options, Guide=PS).
 BUTTONS = {'SQUARE': 1 << 4, 'CROSS': 1 << 5, 'CIRCLE': 1 << 6, 'TRIANGLE': 1 << 7, 'L1': 1 << 8, 'R1': 1 << 9,
            'L2': 1 << 10, 'R2': 1 << 11, 'SELECT': 1 << 12, 'START': 1 << 13, 'L3': 1 << 14, 'R3': 1 << 15}
-SPECIAL = {'GUIDE': 1}
+SPECIAL = {'GUIDE': 1, 'TOUCHPAD': 2}  # the touchpad's click: with_audio_capture.sh's start / stop
 DPAD = {(1, 0, 0, 0): 0, (1, 0, 0, 1): 1, (0, 0, 0, 1): 2, (0, 1, 0, 1): 3, (0, 1, 0, 0): 4,
         (0, 1, 1, 0): 5, (0, 0, 1, 0): 6, (1, 0, 1, 0): 7}   # (up, down, left, right) -> hat; else 8 = none
 

@@ -22,7 +22,8 @@ BUTTONS = {
     'R1': (1, 3, 15), 'L1': (1, 2, 14), 'R2': (1, 1, 17), 'L2': (1, 0, 16),
 }
 
-def parse(text):
+def parse(text, extra=()):
+    # extra: names past the PS2's buttons the caller's pad has (the virtual DualShock 4's TOUCHPAD)
     presses = []
     for item in text.replace('\n', ',').split(','):
         item = item.strip()
@@ -31,7 +32,7 @@ def parse(text):
         frame, rest = item.split(':')
         names, _, duration = rest.partition('/')
         for name in names.split('+'):
-            if name not in BUTTONS:
+            if name not in BUTTONS and name not in extra:
                 raise ValueError(f'unknown button {name!r} in {item!r}')
             presses.append((int(frame), int(duration or 1), name))
     return presses

@@ -76,7 +76,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.outdir, exist_ok=True)
     presses = sorted((start * FRAME, duration * FRAME, name) for start, duration, name in parse(
-        open(a.script, encoding='utf-8').read()))
+        open(a.script, encoding='utf-8').read(), extra={'TOUCHPAD'}))  # TOUCHPAD: with_audio_capture.sh's toggle
     probe = os.path.join(a.outdir, '_probe.png')
     with VirtualPad() as pad:
         time.sleep(1)

@@ -690,6 +690,27 @@ frame within 2-3 once aligned (PCSX2 loads about 160 frames longer; this scene s
 Loading before Mission Start (none in the port), and the fight: its smoke, fire and explosions alike, the enemies'
 icons along the top the same; the fight itself goes its own way in each run. In both, "Abandon the mission?" comes up
 in the fight without Start: the game's.
+
+**The sound against PCSX2** (2026-12-01). `tools/pcsx2/with_audio_capture.sh OUTDIR -- COMMAND` records PCSX2's
+sound alone: its media capture (audio only, WAV, 16-bit 48 kHz, the SPU2's samples: PCSX2's output stays muted),
+started and stopped by the virtual pad's touchpad (`TOUCHPAD` in a pad script, twice: a hotkey bound to it for the
+run), the files in OUTDIR on D: (the touchpad is also PCSX2's Screenshot: its pictures land there too). As
+`with_card.sh`, only the lines it sets are put back after. Checked against the disc first: New Game's `S110` in PCSX2
+is 0.635-0.641 times the PSS's own PCM (correlation 0.9999), in the port 0.638 (1.0000): the two at the same scale.
+Then the same scene in both: the Hideout loaded from the same save at the title (the port from a fresh boot with the
+save on its card: Cross at 1000 skips the intro, 1450-1700 load the save, the Hideout at about 1800), 45 s with no
+input. The music the same to the sample (lag found by correlation): from 200 Hz to 4 kHz within 0.2 dB, coherence
+1.000; above that the port brighter, +1 dB at 4-8 kHz, +2.6 at 8-12, +4 at 12-16, +6.4 above. BozoEngine's mixer
+resampled the voices by 4-point Catmull-Rom; the SPU2 by its 4-point Gaussian table (as the PS1's SPU, psx-spx "SPU
+ADPCM Pitch"), which rolls the highs off. With it (TheBozos/BozoEngine#189, `Mixer::setGaussianInterpolation`, off by
+default for the other ports): within 0.17 dB in every band from 200 Hz up. The rest is PCSX2's: below 200 Hz the
+port 2.2 dB more, which is PCSX2's DC filter (a first-order high-pass near 37 Hz: |H| 0.56 and 56 degrees at 25 Hz;
+the port's recording through y = x - x1 + 0.995 y1 then matches in every band within 0.13 dB, the 5-second drum hits
+correlating 0.99 where they had 0.79). Not copied: an emulator's choice, the console's analog output has its own. The
+port's output has a DC offset of -14 (of 32768) on the right: inaudible. The port turns the Gaussian interpolation on
+once a BozoEngine release has it (`build/scratch/snd/port_gaussian.patch`: `SHINO_GAUSSIAN=0` the old one).
+Pitfall met on the way: a pad script's Cross at 1000 skips the intro movie (its sound then no longer the PSS's), and
+the title's menu takes presses from about 1400.
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
