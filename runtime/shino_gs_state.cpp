@@ -977,6 +977,11 @@ namespace shino::gs
         {
             if (type == 0 || type == 7)
                 return; // points, the undefined type: not drawn
+            // SHINO_SKIP_TBP=<hex>: the GS path's draws from the texture at that TBP left out (what a layer adds to the
+            // picture; with SHINO_NATIVE_3D=0 for the 3D's).
+            if (static const char *skip = std::getenv("SHINO_SKIP_TBP"); skip &&
+                (g_s.ctx[(attrs >> 9) & 1u].tex0 & 0x3FFFu) == std::strtoull(skip, nullptr, 16))
+                return;
             noteDraw();
             notePacketDraw(v, count, type, attrs);
             const Maker make = makerFor(attrs);
@@ -1064,6 +1069,9 @@ namespace shino::gs
                         const Vertex &a = out[i], &b = out[i + 1], &d = out[i + 2];
                         auto side = [&](const Vertex &p, const Vertex &q) { return (q.x - p.x) * (py - p.y) - (q.y - p.y) * (px - p.x); };
                         const float s0 = side(a, b), s1 = side(b, d), s2 = side(d, a);
+                        // A triangle of no area (a strip's degenerate joins) has every side 0: over no pixel.
+                        if ((b.x - a.x) * (d.y - a.y) == (b.y - a.y) * (d.x - a.x))
+                            continue;
                         if (!((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0)))
                             continue;
                         std::printf("[shino:pick] at=%.0f,%.0f type=%u tex=%d tex0=%llx tex1=%llx clamp=%llx abe=%d fge=%d f=%u alpha=%llx test=%llx fst=%d %ux%u "
@@ -1154,7 +1162,8 @@ namespace shino::gs
         bool packedFast(const uint8_t *vuMemory, uint32_t at, uint64_t regs, uint32_t nreg, uint32_t loops)
         {
             static const bool traced = std::getenv("SHINO_DUMP_PRIMS") || std::getenv("SHINO_PICK") ||
-                                       std::getenv("SHINO_SURVEY") || std::getenv("SHINO_DUMP_KICKS");
+                                       std::getenv("SHINO_SURVEY") || std::getenv("SHINO_DUMP_KICKS") ||
+                                       std::getenv("SHINO_SKIP_TBP");
             if (traced || loops == 0)
                 return false;
             bool xyz = false;

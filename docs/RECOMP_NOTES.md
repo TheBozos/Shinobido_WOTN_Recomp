@@ -623,8 +623,7 @@ corners only). The scene's triangles are fogged (F 27-120 near the ninja) and bl
 / 128 and the fog's (F x C + (255 - F) x FOG) / 256, the renderer computed them exactly (`Renderer::setGsArithmetic`,
 a port's choice, off by default). On now (`runtime/shino_main.cpp`; `SHINO_GS_ARITHMETIC=0` the exact one): the middle
 35, and an 8 x 8 grid of the picture's means within 1-2 levels of PCSX2's but the lantern-lit door (it flickers) and the
-corners (the vignette's quads have TEST.DATE: drawn only where the frame's alpha is below 0x80, which the renderer of
-BozoEngine 0.7.0 cannot test; 0.7.1 can, with the draws' alpha written). The Hideout (18341 against PCSX2's 793), 2% brighter before:
+corners (below: the lanterns' light, not the port). The Hideout (18341 against PCSX2's 793), 2% brighter before:
 now the same levels up to the middle (36 against 36) and 3-4 above at the top (214 against 210). No cost seen (alternated
 runs, the machine loaded by other sessions: mission2 85 frames a second on against 80 off, Kabuto's fight 164 against
 170). The engine's shader blend for every draw
@@ -632,6 +631,28 @@ runs, the machine loaded by other sessions: mission2 85 frames a second on again
 its own: a capture blocking for seconds (seen: 10 s) pressed and released Start at once (missed) or held Down long
 enough to repeat (the cursor three missions on); a press is now held its duration from when it went down, and a late
 one delays the rest of the script by as much.
+
+**The pause menu, the Equipment screen and a second mission, against PCSX2** (2026-12-01; the port from
+`build/msn_start.state`, PCSX2 from the title with the same presses at f - 17550; its script frames are 25ths of a
+second, so a run reaching the mission's 2,500 needs `--seconds` 100 and more). In play Start opens the pause menu, but
+not while "Mission Start!" is on screen (pressed there it is lost). The pause list, Check Mission's three pages, Controls
+and Settings (each page's opening and closing on the same frames), and Select's Equipment screen: the same pictures, every
+frame's means within a level (the frame-by-frame difference 3-4, PCSX2's scaling). The one frame apart was a page's fade
+in, caught a frame or two earlier. The second offer ("The barbarians and the town", Down twice in the list: the list
+comes up at about 18560, the first Down goes from News to the first offer) the same from its Loading screen to play
+(means within 1). Its cutscene before Mission Start runs on a clock that keeps counting while the mission loads: PCSX2
+(about 9 s of Loading) shows its last part, the port (under a second) all of it, and both reach Mission Start within the
+captures' step (about 19660): the console's load eats the start of the scene, as in PCSX2.
+
+The corners, looked at again: the vignette's quads (TEX0 `...3a20`, TEST 0x5140b, the game's usual: alpha test GEQUAL
+0x40, AFAIL FB_ONLY, depth GEQUAL, no DATE, not as written before) are drawn at z 65535, so only over what is farther
+than that: left out (`SHINO_SKIP_TBP=3a20`), the frame the same to the bit. The ground at the bottom corners is one
+unfogged triangle under a large light decal from the same texture page (colour 0x7f7f7f, alpha 0x16): the light of the
+lanterns the townspeople carry, which follows where they are, and they are not on the same frames from one run to the
+next (PCSX2's own runs put the doorway's townsman left or right of it). The port's corners 5-13% darker than PCSX2's in
+one pair of runs, 1-3% lighter in another: the scene's, not the port's. `SHINO_PICK` reported every strip's degenerate
+join (no area: all its sides 0) as over the pixel; such triangles are now left out.
+`SHINO_SKIP_TBP=<hex>` leaves out the GS path's draws from the texture at that TBP (with `SHINO_NATIVE_3D=0` for the 3D).
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
