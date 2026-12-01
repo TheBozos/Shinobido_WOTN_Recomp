@@ -90,6 +90,15 @@ namespace shino
                         g_mixer->inputVolume(g, 0), g_mixer->inputVolume(g, 1), g_mixer->masterVolume(g, 0),
                         g_mixer->masterVolume(g, 1), g_mixer->mix(g));
         std::printf("\n");
+        // SHINO_TRACE_VOICES=1 (with SHINO_TRACE_SOUND): each sounding voice's settings, group/voice (the volumes the
+        // game's driver sets: its BGM and SE options scale them, e.g. the music's 0x3fac at 10 and 0x2c92 at 7).
+        if (static const bool voices = std::getenv("SHINO_TRACE_VOICES") != nullptr; voices)
+            for (int g = 0; g < 2; ++g)
+                for (int v = 0; v < 24; ++v)
+                    if (g_mixer->envelope(g, v) > 0)
+                        std::printf("[shino:voice] %d/%02d vol %04x/%04x pitch %04x env %04x adsr %04x/%04x start %x\n", g, v,
+                                    g_mixer->volume(g, v, 0), g_mixer->volume(g, v, 1), g_mixer->pitch(g, v),
+                                    g_mixer->envelope(g, v), g_mixer->adsr(g, v, 0), g_mixer->adsr(g, v, 1), g_mixer->start(g, v));
     }
 
     void installAudio(bozo::libs::Libraries &libraries, uint8_t *)

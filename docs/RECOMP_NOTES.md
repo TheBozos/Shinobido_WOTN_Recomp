@@ -717,6 +717,17 @@ port's output has a DC offset of -14 (of 32768) on the right: inaudible. On sinc
 and #189) in `runtime/shino_main.cpp` (`SHINO_GAUSSIAN=0` the old one): the same Hideout from the release's build
 within 0.17 dB of PCSX2's in every band from 200 Hz up, the picture the same to the pixel as 0.7.3's, the checks as
 before, and no cost seen (Kabuto's fight in alternated runs 167 / 155 then 147 / 147 frames a second, off / on).
+In a mission (2026-12-01): the first mission's actions at 25 (the in-place sequence above), PCSX2 recorded from
+2300 to 3100. From `build/msn_start.state` the port's music came out 1.35-1.44 times PCSX2's in every band; from a
+fresh boot loading the same save at the title (PCSX2's presses + 1400 frames: `build/scratch/snd/pa2.txt`) it is
+0.97-1.01, correlating 0.92-0.94 (the sound effects a frame or two apart, as the presses). The difference is the
+game's volume options: the music's voices (a stereo stream on two voices, pitch 0x0eb3) at 0x2c92 after the save's
+options load (BGM 7), at 0x3fac in the state's line (a New Game from a fresh boot with no save, BGM shown as 7 but
+never applied: 10/7 = 1.43, the ambience's voice likewise). Not the port's: with no Shinobido save on the card,
+PCSX2's title music is the port's fresh boot's to 0.996 (gain and correlation). The game sends its volumes to its
+sound driver when it loads options from the card (or they are changed); until then the driver plays at full. Sound
+comparisons need the same options on both sides: load the save in both. `SHINO_TRACE_VOICES=1` (with
+`SHINO_TRACE_SOUND=<n>`) lists each sounding voice's volume, pitch, envelope, ADSR and start.
 Pitfall met on the way: a pad script's Cross at 1000 skips the intro movie (its sound then no longer the PSS's), and
 the title's menu takes presses from about 1400.
 ## Cheats (2026-11-24)
