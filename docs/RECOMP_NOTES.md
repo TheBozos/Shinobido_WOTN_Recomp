@@ -731,6 +731,25 @@ comparisons need the same options on both sides: load the save in both. `SHINO_T
 `SHINO_TRACE_SOUND=<n>`) lists each sounding voice's volume, pitch, envelope, ADSR and start.
 Pitfall met on the way: a pad script's Cross at 1000 skips the intro movie (its sound then no longer the PSS's), and
 the title's menu takes presses from about 1400.
+## The release scheme (2026-12-01)
+
+The player's download as TMB_Recomp's and Onimusha_Recomp's (adapted from Onimusha's): `tools/make_release.py` makes
+`Shinobido_WOTN_Recomp-<version>-bozo.zip` from a commit (its source, the pinned BozoEngine release, the build kit of
+`tools/make_build_kit.py`, `Shinobido Launcher.exe` built offline with the kit, the licences, `CHANGELOG.md` and
+`recomplauncher.json`); the launcher (`launcher/`) checks the player's disc and runs `tools/shino_build.py` with the
+kit's Python (verify the executable's SHA-1, extract `SCES_539.31`, `SYSTEM.CNF` and `IOP/MODULES/*.IRX`, configure
+with `SHINO_GUI_SUBSYSTEM`, recompile, compile, stage `game/`: `shinobido.exe`, `shino.elf`, `shino_symbols.txt`,
+`disc.iso` and `shino_build.json`, which makes the runtime take those files from beside the exe). A played game keeps
+its memory cards in the user folder (`%APPDATA%\Shinobido_WOTN_Recomp`, or `PS2X_USER_DIR`): they were in memory only
+without `--card-dir`. RecompLauncher's disc check is Redump's dump (redump.org/disc/23314: 3,914,039,296 bytes, CRC-32
+`baa48aec`). `.github/workflows/release.yml` drafts a release from a `v*` tag; `docs/RELEASE_CHECKLIST.md`.
+Checked locally for 0.1.0 (ded235d): a kit from the pins (the installed MSYS2 holds all 51 pinned versions; 441 MB,
+114 s); the zip (149.6 MB, 8,460 entries, audited: no game file); extracted under a non-ASCII path ("Jeux é"): the
+bundled compiler check, the launcher's `--version` and `--self-check` (a file of zeros refused as not a disc), the
+game prepared from the disc with the kit's Python (7 steps, 411 s, through the non-ASCII path's junctions, removed
+after) and started with RecompLauncher's arguments: the intro movie, the cards in the user folder. Not checked here:
+the launcher's window clicked through by hand, and the workflow on GitHub (it needs the branch pushed).
+
 ## Cheats (2026-11-24)
 
 `runtime/shino_cheats.cpp`, applied at each frame's end on the game thread; the window's Cheats tab (F2,
