@@ -695,7 +695,8 @@ the subtitles: "The moon has risen. We should head for the shrine.", "When this 
 frame within 2-3 once aligned (PCSX2 loads about 160 frames longer; this scene starts after its load), PCSX2's second
 Loading before Mission Start (none in the port), and the fight: its smoke, fire and explosions alike, the enemies'
 icons along the top the same; the fight itself goes its own way in each run. In both, "Abandon the mission?" comes up
-in the fight without Start: the game's.
+in the fight without Start: the game's. The day's other offer, "Barbarian hunting" (Total Destruction; Down once in the
+list), a town street in overcast daylight: from Mission Start on, frame by frame within 3.8-6, means within 1-2.
 
 **The sound against PCSX2** (2026-12-01). `tools/pcsx2/with_audio_capture.sh OUTDIR -- COMMAND` records PCSX2's
 sound alone: its media capture (audio only, WAV, 16-bit 48 kHz, the SPU2's samples: PCSX2's output stays muted),
