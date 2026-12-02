@@ -1136,6 +1136,26 @@ namespace shino
             // TOP: the buffer the program reads; the next uses the other (BASE, BASE + OFFSET).
             v.vi[0] = 0;
             const uint32_t pc = pcBytes & v.pcMask;
+            // SHINO_DUMP_VU1_AT=<frame>: VU1 memory at each program start of that frame, as
+            // build/scratch/vu1dump/<n>.bin (n in order) with pc and top in index.txt, to compare two modes.
+            if (static const long dumpAt = std::getenv("SHINO_DUMP_VU1_AT") ? std::atol(std::getenv("SHINO_DUMP_VU1_AT")) : -1;
+                dumpAt >= 0 && !v.vu0 && native3d::frame() == static_cast<uint32_t>(dumpAt))
+            {
+                static int n = 0;
+                char name[128];
+                std::snprintf(name, sizeof name, "build/scratch/vu1dump/%05d.bin", n);
+                if (std::FILE *f = std::fopen(name, "wb"))
+                {
+                    std::fwrite(v.data, 1, 16u * (v.qwMask + 1u), f);
+                    std::fclose(f);
+                }
+                if (std::FILE *f = std::fopen("build/scratch/vu1dump/index.txt", n ? "a" : "w"))
+                {
+                    std::fprintf(f, "%05d pc %04x top %u itop %u%c", n, pc, g_cv->top, g_cv->itop, 10);
+                    std::fclose(f);
+                }
+                ++n;
+            }
             static const bool vu0Compiled = !std::getenv("SHINO_VU0_INTERP"); // SHINO_VU0_INTERP=1: VU0 interpreted
             static const bool verifying = std::getenv("SHINO_VU_VERIFY") != nullptr;
             // Native 3D (shino_native3d.cpp): a renderer's program stops at a variant drawn natively and the batch is drawn

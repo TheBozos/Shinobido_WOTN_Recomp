@@ -212,12 +212,18 @@ namespace shino::native3d
                             std::memcpy(bone, &wbits, 16);
                             const uint32_t b0 = 696u + (bone[0] & 0xFFFFu), b1 = 696u + (bone[1] & 0xFFFFu),
                                            b2 = 696u + (bone[2] & 0xFFFFu), b3 = 696u + (bone[3] & 0xFFFFu);
+                            // A bone's rows as the VU reads them: exponent 255 is a number there, not a NaN or an
+                            // infinity, so a bone weighted 0 adds 0 whatever it holds. (Bone 0, 696-699, follows the
+                            // output packets, 430-695: the VU's packets leave it finite, but natively nothing is built
+                            // there and it keeps the VIF's last data, NaN patterns included; a NaN times 0 made a whole
+                            // row 0 and threw the vertex across the screen: player reports, 2026-12-02.)
+                            auto rowOf = [&](uint32_t q) { return Clamp ? cl(ldq(mem, q)) : ldq(mem, q); };
                             for (uint32_t r = 0; r < 4; ++r)
                             {
-                                __m128 acc = mulC<Clamp>(ldq(mem, b0 + r), bc<0>(wq));
-                                acc = maddC<Clamp>(acc, ldq(mem, b1 + r), bc<1>(wq));
-                                acc = maddC<Clamp>(acc, ldq(mem, b2 + r), bc<2>(wq));
-                                out4[r] = maddC<Clamp>(acc, ldq(mem, b3 + r), bc<3>(wq));
+                                __m128 acc = mulC<Clamp>(rowOf(b0 + r), bc<0>(wq));
+                                acc = maddC<Clamp>(acc, rowOf(b1 + r), bc<1>(wq));
+                                acc = maddC<Clamp>(acc, rowOf(b2 + r), bc<2>(wq));
+                                out4[r] = maddC<Clamp>(acc, rowOf(b3 + r), bc<3>(wq));
                             }
                         };
                         if constexpr (Clamp)
@@ -257,6 +263,28 @@ namespace shino::native3d
                     if (!skinned.template operator()<false>()) [[unlikely]]
                     {
                         ++g_setupClamped;
+                        // SHINO_TRACE_CLAMP_ROWS=<n>: the first n clamped vertices' inputs (debugging broken bodies).
+                        if (static int left = std::getenv("SHINO_TRACE_CLAMP_ROWS") ? std::atoi(std::getenv("SHINO_TRACE_CLAMP_ROWS")) : 0; left > 0)
+                        {
+                            --left;
+                            auto hex = [&](uint32_t qw) {
+                                uint32_t w[4];
+                                std::memcpy(w, mem + 16u * (qw & 0x3FFu), 16);
+                                std::printf(" %03x:%08x %08x %08x %08x", qw & 0x3FFu, w[0], w[1], w[2], w[3]);
+                            };
+                            std::printf("[shino:clamp] vertex %u of %u, base %u, morph %g; pos/uv/col/nrm/w", k, count, base, weight);
+                            for (uint32_t q = 0; q < 5; ++q)
+                                hex(in + q);
+                            uint32_t bone[4];
+                            std::memcpy(bone, &wbits, 16);
+                            for (int b = 0; b < 4; ++b)
+                            {
+                                std::printf("\n[shino:clamp]  bone %u rows", bone[b] & 0xFFFFu);
+                                for (uint32_t r = 0; r < 4; ++r)
+                                    hex(696u + (bone[b] & 0xFFFFu) + r);
+                            }
+                            std::printf("\n");
+                        }
                         skinned.template operator()<true>();
                     }
                     st4(out.position[k], position);
@@ -2246,6 +2274,11 @@ namespace shino::native3d
         }
         r.packets.clear();
     }
+
+    uint64_t clampedVertices() { return g_setupClamped; }
+    static uint32_t s_gameFrame = 0;
+    void setFrame(uint32_t frame) { s_gameFrame = frame; }
+    uint32_t frame() { return s_gameFrame; }
 
     void report()
     {

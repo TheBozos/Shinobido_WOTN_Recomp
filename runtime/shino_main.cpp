@@ -11,6 +11,7 @@
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
+#include "shino_native3d.h"
 #include "shino_functions.h"
 #include "shino_port.h"
 #include <algorithm>
@@ -539,6 +540,16 @@ int main(int argc, char **argv)
                     ++p;
             }
         shino::cheats::setFrame(f);
+        shino::native3d::setFrame(static_cast<uint32_t>(f));
+        // SHINO_TRACE_CLAMP=<n>: the frames whose skinning took the clamped path for n vertices or more.
+        if (static const long clampTrace = std::getenv("SHINO_TRACE_CLAMP") ? std::atol(std::getenv("SHINO_TRACE_CLAMP")) : 0; clampTrace > 0)
+        {
+            static uint64_t last = 0;
+            const uint64_t now = shino::native3d::clampedVertices();
+            if (now - last >= static_cast<uint64_t>(clampTrace))
+                std::printf("[shino:clamp] frame %u: %llu vertices\n", static_cast<unsigned>(f), static_cast<unsigned long long>(now - last));
+            last = now;
+        }
         shino::cheats::apply(d.runtime().memory.ram()); // the frame boundary: the game thread
         pacer.frameEnd();
         shino::traceSound(f);

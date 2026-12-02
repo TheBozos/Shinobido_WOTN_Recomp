@@ -1854,6 +1854,27 @@ render scale and widescreen applied and saved (the picture 16:9, the panel kept 
 Close Game ending the run at the frame its Yes was pressed; the 25 paired run (its pause included) identical in RAM
 and the ninja's trace.
 
+## Bodies in pieces: bone 0's leftovers (2026-12-02)
+
+Two player reports on 0.1.1 (RecompLauncher; Ryzen 5000 and RTX 2060 / 3050 PCs): "the bodies break into pieces" up
+close, "graphical glitches" on enemies and in executions. Their logs: no fault, but the skinned vertices that took
+the clamped path (the unclamped chain not finite) were 1.4-2.0% of all, against 0.13% in our runs. Reproduced from
+`build/play5200.state` with `build/scratch/a60/pad60.txt` at 60 (`SHINO_REAL_TIME=0`: the same frames each run): at
+frame 6402 a guard's foot drawn as a streak across the floor and his body bent, natively; the VU's run
+(`SHINO_NATIVE_OBJECTS=0`) draws him whole. The EE's RAM was the same in both (dumps at 6390 and 6402), so the port's
+drawing, not the game. `SHINO_DUMP_VU1_AT=<frame>` (VU1 memory at each program start of a frame, in
+`build/scratch/vu1dump/`) in both modes: from program 373, 112 batches whose positions differ, their inputs the same
+but for "bone 0" (rows 696-699). Those rows follow the characters' output packets (430-695): the VU's packets run
+into them, so on the console they hold the last packet's leftovers, finite, and the batches weight them 0. Natively
+no packet is built in VU memory and they keep the VIF's last data, NaN patterns included (`fffffff9`); the blend's
+`0 x NaN` made the whole row NaN, clamped to 0, and a vertex weighted 1 to another bone lost that row's lane (z -2.2
+for the VU's -1.35). The VU reads exponent 255 as a number (anything times 0 is 0): the clamped path now clamps the
+bones' rows as it loads them (`cl(ldq)`; the fast path, all finite, is unchanged). After it frame 6401's 594
+programs leave every batch's positions as the VU's (0 of 112 differ) and frame 6403 is the VU's picture; six scenes at
+60 (`mission2`, `kab_fight`, `final1`, `chief`, `hideout7`, `fly1`), 4,000-7,700 frames each, no fault.
+`SHINO_TRACE_CLAMP=<n>` lists the frames with n clamped vertices or more, `SHINO_TRACE_CLAMP_ROWS=<n>` the first n's
+inputs (weights, bones' rows).
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is

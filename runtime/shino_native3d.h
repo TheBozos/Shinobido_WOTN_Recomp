@@ -41,6 +41,11 @@ namespace shino::native3d
     // (slot 1's w) against the native batch's.
     void compare(const vu::Unit &v);
     void report();
+    // Skinned vertices so far whose unclamped chain was not finite (the clamped path: SHINO_TRACE_CLAMP).
+    uint64_t clampedVertices();
+    // The game frame (runtime/shino_main.cpp, each frame), for the dumps of SHINO_DUMP_VU1_AT.
+    void setFrame(uint32_t frame);
+    uint32_t frame();
     // Verify: while the VU runs a compared batch's variant, its XGKICKs' GIF packets are read here (each vertex's ST,
     // RGBAQ and XYZF2) to compare with the native batch's (compare()).
     // SHINO_NATIVE_OBJECTS (with SHINO_NATIVE_3D=1): unset or 1, the main renderer's and the characters' objects whose
