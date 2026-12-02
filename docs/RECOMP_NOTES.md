@@ -1875,6 +1875,25 @@ programs leave every batch's positions as the VU's (0 of 112 differ) and frame 6
 `SHINO_TRACE_CLAMP=<n>` lists the frames with n clamped vertices or more, `SHINO_TRACE_CLAMP_ROWS=<n>` the first n's
 inputs (weights, bones' rows).
 
+## A player's report on 0.1.1: missing HUD, the frame rate (2026-12-02)
+
+A RecompLauncher report ("Plays Great", RTX 5070 Ti) named "enemy health bars / alchemy tabs" missing and the F2 frame
+rate locked at 60. Checked against PCSX2:
+- **Enemy health bars: the game has none in a fight.** "The final enemy" from the day-100 card
+  (`build/scratch/late/cardfile/latecard.ps2`, the `xf` presses plus L1 held from 2750 and Square every 25 frames to
+  3060): locked on and fighting, PCSX2 shows the player's bar, the enemies' eye icons along the top and the compass,
+  nothing over the enemies; the port's fights the same (at 60 and at 25 from `build/msn_start.state`, the Guard mission
+  "Protect Kagekatsu Nikko" from `build/hideout8.state`). The game's data has a `MoldID_HpGauge` among the mission's 2D
+  layouts (`Mission_Chip`): not seen drawn by either yet (a boss's or a charge's gauge?).
+- **Alchemy: the same as PCSX2.** Equipment, Alchemy (Down, Cross; the help book opens on the first visit, Triangle
+  closes it): the jar row, "Seeing Wind", the item list and its tab strip (Item, Med, Ing, Etc; the game's own strip
+  draws "Med" and "Ing" clipped) alike, the hint alternating "End" / "R1 Change Window" every 6 s in both. Not checked:
+  a jar holding compounds (the A-E values' row; the day-100 save's jars are empty).
+- **The frame rate is a real gap.** F2's "Match the monitor, smoothed" needs the port's draws keyed for the renderer's
+  in-between frames (`Renderer::setKey` / `setParts`, or `drawTracked` for screen-space triangles). This port keys
+  none: the window presents at the monitor's rate one game frame late, every in-between frame the older frame as it was:
+  60 a second seen, more input lag. The option should be left out here, or the native 3D path should key its objects.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
