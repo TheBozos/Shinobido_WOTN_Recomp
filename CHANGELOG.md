@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-02
+
+The launcher offers the update; it then asks for a Rebuild, as after any update (your saves and settings are kept).
+
 ### Fixed
 - Characters' bodies sometimes drawn in pieces (a foot or a sleeve stretched across the screen, for a frame or a few), mostly up close, in fights and executions, at 60 frames a second: leftover data in the VU's memory, harmless on the console, spoiled the skinning of the PC's renderer. Reported by two players on 0.1.1.
 
