@@ -1193,6 +1193,8 @@ namespace shino
                     return;
             }
             static std::vector<uint8_t> objectBefore, objectNative;
+            if (stops)
+                native3d::objectStart(v, pc, g_cv->top, g_cv->itop);
             bool compareObject = false;
             if (stops && native3d::objectsMode() == 1 && native3d::programNative(v, pc, g_cv->top, g_cv->itop, true))
                 return; // a whole object natively: no VU code

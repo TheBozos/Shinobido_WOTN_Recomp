@@ -2095,6 +2095,35 @@ namespace shino::native3d
         g_screen.differs += words != 0;
     }
 
+    void objectStart(const vu::Unit &v, uint32_t pc, uint32_t top, uint32_t itop)
+    {
+        if (pc != 0u) // (an MSCNT: the object's next batch)
+            return;
+        const ObjectRenderer *r = objectRenderer(g_packet);
+        if (!r || itop == 0u || bozo::render::Renderer::instance().frameRate() == 0) // (the game's rate: nothing keyed)
+        {
+            gs::nativeObject(0);
+            return;
+        }
+        // What the object is: its renderer, its flags (1023.x) and its first batch as it comes in (the vertices before
+        // the setup: a character's in its bind pose), the same from one frame to the next wherever it is drawn.
+        uint64_t h = 0xCBF29CE484222325ull;
+        auto mix = [&](const void *p, size_t n) {
+            const uint8_t *b = static_cast<const uint8_t *>(p);
+            for (size_t i = 0; i < n; ++i)
+                h = (h ^ b[i]) * 0x100000001B3ull;
+        };
+        const uint32_t flags = word(v, 1023, 0) & 0xFFFFu, stride = r->characters ? 5u : 4u;
+        mix(&g_packet, 4);
+        mix(&flags, 4);
+        mix(&itop, 4);
+        const uint32_t vertices = std::min<uint32_t>(itop, 6u);
+        for (uint32_t q = 0; q < stride * vertices; ++q)
+            if (r->characters ? (q % stride) != 2u : (q % stride) < 2u) // (not the colours: lit, or a fade)
+                mix(v.data + 16u * ((top + q) & v.qwMask), 16);
+        gs::nativeObject(h ? h : 1u);
+    }
+
     void programStart(const vu::Unit &v, uint32_t top, uint32_t itop)
     {
         g_rawValid = mode() == Mode::Verify && objectRenderer(g_packet) != nullptr;

@@ -587,8 +587,17 @@ namespace shino::gs
             // others are window pixels already (an identity matrix).
             bool native = false;
             std::array<float, 16> matrix{};
+            uint64_t key = 0, kind = 0; // a native draw's object (nativeObject): its key and kind, 0 none
         };
         std::unordered_map<uint32_t, std::vector<Batch>> g_frameDraws; // FRAME.FBP -> draws in order
+        // The object the native draws belong to (nativeObject), and the kinds' counts this frame (emptied at the flip).
+        uint64_t g_objectKey = 0, g_objectKind = 0;
+        // Interpolating, the object's vertices drawn from its first batch's centre (its matrix's origin then the
+        // object's own place: the renderer tells a camera cut and a teleport by how far the origins move on the screen;
+        // the scenery's matrix is the camera's alone, its origin the world's, anywhere about the screen)
+        bool g_objectCentred = false;
+        float g_objectCentre[3] = {};
+        std::unordered_map<uint64_t, uint32_t> g_objectKinds;
         // The frame's vertices are made straight into the renderer's frame being built (Renderer::appendVertices): a
         // batch is a range of them, drawn at the flip (drawRange) without a copy; a two-pass draw's batches share one.
         bozo::render::Renderer &g_renderer = bozo::render::Renderer::instance();
@@ -858,7 +867,7 @@ namespace shino::gs
             const uint32_t end = g_renderer.builtVertices();
             auto same = [&](const Batch &b, uint64_t serial) {
                 return !b.material.sampleTarget && b.made == serial && b.texture == tex && b.first + b.count == end && b.native == (matrix != nullptr) &&
-                       (!matrix || b.matrix == *matrix);
+                       (!matrix || (b.matrix == *matrix && b.key == g_objectKey));
             };
             auto fresh = [&](const Material &material, uint64_t serial) {
                 Batch b;
@@ -867,6 +876,8 @@ namespace shino::gs
                 {
                     b.native = true;
                     b.matrix = *matrix;
+                    b.key = g_objectKey;
+                    b.kind = g_objectKind;
                     b.material.useQ = false; // the matrix gives the perspective
                 }
                 b.texture = tex;
@@ -1405,6 +1416,24 @@ namespace shino::gs
         }
     }
 
+    void nativeObject(uint64_t kind)
+    {
+        g_objectKind = kind;
+        g_objectCentred = false;
+        if (kind == 0u || g_renderer.frameRate() == 0) // (the game's rate: no frames between, the batches merged as before)
+        {
+            g_objectKey = 0;
+            return;
+        }
+        // (the kind's n-th this frame: a key no other object of the frame has, the same next frame while the scene
+        // draws its objects in the same order; the renderer matches alike ones by place when that changes)
+        uint64_t k = kind ^ (0x9E3779B97F4A7C15ull * (uint64_t(++g_objectKinds[kind]) + 1u));
+        k ^= k >> 31;
+        k *= 0xBF58476D1CE4E5B9ull;
+        k ^= k >> 29;
+        g_objectKey = k ? k : 1u;
+    }
+
     void nativeTriangles(uint64_t prim, const float matrix[16], const Vertex *vertices, uint32_t count)
     {
         if (prim != ~0ull)
@@ -1421,6 +1450,26 @@ namespace shino::gs
             m[4 * col + 0] -= ox * m[4 * col + 3];
             m[4 * col + 1] -= oy * m[4 * col + 3];
         }
+        const bool centred = g_objectKey != 0u && count != 0u && g_renderer.frameRate() != 0;
+        if (centred)
+        {
+            if (!g_objectCentred)
+            {
+                double sum[3] = {};
+                for (uint32_t i = 0; i < count; ++i)
+                {
+                    sum[0] += vertices[i].x;
+                    sum[1] += vertices[i].y;
+                    sum[2] += vertices[i].z;
+                }
+                for (int k = 0; k < 3; ++k)
+                    g_objectCentre[k] = static_cast<float>(sum[k] / count);
+                g_objectCentred = true;
+            }
+            const float *o = g_objectCentre;
+            for (int r = 0; r < 4; ++r) // m x T(o): column 3 is m (o, 1)
+                m[12 + r] += o[0] * m[r] + o[1] * m[4 + r] + o[2] * m[8 + r];
+        }
         noteDraw(); // widescreen: the views drawn for 16:9 by the game
         Batch *into = nullptr, *alsoInto = nullptr;
         uint32_t lo = 255, hi = 0; // the vertices' alpha (Gouraud: the triangles' corners)
@@ -1434,6 +1483,13 @@ namespace shino::gs
             return;
         Vertex *p = place(into, alsoInto, count);
         std::copy(vertices, vertices + count, p);
+        if (centred)
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                p[i].x -= g_objectCentre[0];
+                p[i].y -= g_objectCentre[1];
+                p[i].z -= g_objectCentre[2];
+            }
         g_prims += count / 3;
         if (static const bool sum = std::getenv("SHINO_CHECKSUM") != nullptr; sum) // the native batches' own: matrix and vertices
         {
@@ -1931,10 +1987,16 @@ namespace shino::gs
         if (auto it = g_frameDraws.find(fbp); it != g_frameDraws.end())
             for (const Batch &b : it->second)
             {
+                // Frames between the game's (the Video tab's frame rate over 60): a native object's batches keyed, drawn
+                // with its matrix between the two frames' (Renderer::setKey); the rest as the newer frame has them.
+                renderer.setKey(b.native ? b.key : 0u, b.native ? b.kind : 0u);
                 if (b.first + b.count <= renderer.builtVertices()) // (the vertices since the last flip only)
                     renderer.drawRange(b.material, b.native ? b.matrix.data() : kIdentity, b.first, b.count, b.texture);
                 shown += b.count / 3;
             }
+        renderer.setKey(0u);
+        g_objectKinds.clear();
+        g_objectKey = g_objectKind = 0;
         if (static const bool onShinoTestQuad = std::getenv("SHINO_TEST_QUAD") != nullptr; onShinoTestQuad) // presentation check: a red quad over the frame
         {
             Material m;

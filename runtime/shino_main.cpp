@@ -288,6 +288,9 @@ int main(int argc, char **argv)
             bozo::app::video::edited().mode = bozo::app::video::WindowMode::Borderless;
         windowOptions.videoSettings = true;
     }
+    // A hidden run's frame rate (the tests of the frames between the game's): PS2X_FRAME_RATE, n a second or "monitor"
+    else if (const char *rate = std::getenv("PS2X_FRAME_RATE"); rate && *rate)
+        bozo::render::Renderer::instance().setFrameRate(std::strcmp(rate, "monitor") == 0 ? -1 : std::clamp(std::atoi(rate), 0, 1000));
 #endif
     // SHINO_REAL_TIME=0: a window run on the EE clock alone (nothing host-timed: the same frames as headless), for
     // captures to compare between builds or modes.

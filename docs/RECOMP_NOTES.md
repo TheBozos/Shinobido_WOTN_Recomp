@@ -1893,6 +1893,37 @@ rate locked at 60. Checked against PCSX2:
   in-between frames (`Renderer::setKey` / `setParts`, or `drawTracked` for screen-space triangles). This port keys
   none: the window presents at the monitor's rate one game frame late, every in-between frame the older frame as it was:
   60 a second seen, more input lag. The option should be left out here, or the native 3D path should key its objects.
+  Done (below).
+
+## Frames between the game's (2026-12-02)
+
+F2's frame rate above 60 ("Match the monitor", or n a second) now draws frames between the game's: the renderer draws
+the newer frame with each keyed object's matrix between its two frames' (`Renderer::setKey`, matched by kind; engine
+`present_gl.cpp` `matchFrames`). The port keys its native 3D objects:
+- **What an object is.** At each object's setup (a native renderer's program at pc 0: `native3d::objectStart`, called
+  from `shino_vu1.cpp` for every program of a renderer drawn natively, made here or on the VU) a hash of its renderer, its
+  flags (1023.x), its batch size and its first six vertices as they come in (positions, UVs, normals, a character's
+  bone weights; not the colours: lit or fading). A character's come in in the bind pose, so the kind holds frame to
+  frame. `gs::nativeObject(kind)`: the key is the kind and how many of it the frame drew before; the GS layer keeps it
+  with each native batch (batches of two objects no longer merge) and sets it before `drawRange` at the flip. Other
+  renderers (the menus' text, the radar's needle, set `0x59d290`) key nothing: drawn as the newer frame has them, as are
+  the 2D and the particles (screen-space sprites).
+- **The matrices.** The main renderer's scenery comes in world space with the camera's matrix alone (1008-1011, the same
+  for all of it); a character's matrix is the camera's times its own place (its facing and pose in the bones). Whole
+  matrices are lerped (no camera / object parts). The renderer tells a teleport and a camera cut by how far each matrix's
+  origin moves on the screen: the scenery's origin is the world's, anywhere about (or far off) the screen, and a small
+  turn of the camera made every frame of a fight a "cut" (0 of 507 batches drawn between). So while interpolating, each
+  object's vertices are drawn from its first batch's centre (all its batches the same offset: the renderer gives an
+  object's later batches its first's matrix): its origin then its own place. At the game's rate (frame rate 0) nothing
+  is keyed or moved: the batches and the picture are as before.
+- **Checked** (hidden window runs, `PS2X_FRAME_RATE=120`, which a hidden run now takes, and
+  `PS2X_CAPTURE_SEQUENCE`/`_AT`: consecutive presents with the renderer's report): a fight from `build/msn_start.state`,
+  494-620 of 508-620 keyed batches drawn between, the picture whole (camera, characters, blood decals together); the
+  last mission's opening cutscene (it plays at 25 game frames a second: 4.8 presents a frame), its cuts drawn as the new
+  shot (0 of 91, 0 of 390 between across them) and smooth again the next frame; the Hideout's menus (the 3D and the
+  signboards between, the 2D as is). What stays at the game's rate: the characters' poses (their bones; their place and
+  facing move between), the particles, and the HUD. F3's large number counts the game's frames (60 in play), its
+  second line the presents. A frame between adds a game frame (17 ms) of input lag.
 
 ## Next
 

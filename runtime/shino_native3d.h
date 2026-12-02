@@ -56,6 +56,9 @@ namespace shino::native3d
     // A program starting at pc (bytes) with its batch at TOP (top), ITOP (itop) vertices: made here (drawn when
     // submit) when it is a native object's; false when the VU must run it.
     bool programNative(vu::Unit &v, uint32_t pc, uint32_t top, uint32_t itop, bool submit);
+    // A program of a renderer drawn natively starting at pc (bytes): at an object's setup (pc 0) the object the native
+    // draws that follow belong to (gs::nativeObject: the frames between the game's), none for other renderers.
+    void objectStart(const vu::Unit &v, uint32_t pc, uint32_t top, uint32_t itop);
     // The 2D program of set 0x4f3f60 (its screen-space triangles) made here whole, drawn when submit: false when not it.
     bool screenProgram(vu::Unit &v, uint32_t pc, uint32_t top, uint32_t itop, bool submit);
     // Verify: the VU having run it, its packets against the ones built here.

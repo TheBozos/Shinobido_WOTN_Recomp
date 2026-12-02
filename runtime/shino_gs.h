@@ -19,6 +19,10 @@ namespace shino::gs
     // (column c is matrix[4c..4c+3]: GS pixels times w, GS Z times w, w), drawn with PRIM `prim`'s attributes (~0: the
     // PRIM set) and its context's registers and texture, in the frame's order with the GS packets' draws.
     void nativeTriangles(uint64_t prim, const float matrix[16], const bozo::render::Vertex *vertices, uint32_t count);
+    // The object the next native draws belong to (frames between the game's: Renderer::setKey): `kind` what it is
+    // (its mesh: the same from one frame to the next), 0 none (drawn as the newer frame has it). Its key is the kind and
+    // how many of that kind the frame drew before it.
+    void nativeObject(uint64_t kind);
     // A native 2D draw: primitives of PRIM `prim` whose vertices are already the GS's (XY 12.4 as XYZ2 takes it, Z, F,
     // RGBA, S T Q), drawn as the GS translator draws its own (the same vertices, sprites, Q), the last vertex of each
     // with ADC set not drawn; the GS's registers left as the packets would leave them (PRIM, RGBAQ, ST, Q).
