@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-02
+
+The launcher offers the update; it then asks for a Rebuild, as after any update (your saves and settings are kept).
+
 ### Fixed
 - Settings (F2), Video, Frame rate: "Match the monitor" (and a set rate over 60) now draws frames between the game's, as it says: on a 120, 144 or 240 Hz monitor the camera and the characters move at the monitor's rate, the cutscenes too (they play at 25 frames a second). It changed nothing before: each of the game's frames was shown several times. The game itself still runs at 60; the characters' poses, the particles and the HUD move at the game's rate, and the frames between add one game frame (17 ms) of input lag. The F3 counter's large number is the game's frames a second (60); the presents a second, below it, are the monitor's. Reported by a player on 0.1.1.
 
