@@ -4,6 +4,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- **A Linux download**, `Shinobido_WOTN_Recomp-<version>-linux.tar.gz`: the same launcher for Linux
+  (`shinobido-launcher`), the code and the SDL3 and Dear ImGui sources. It builds the game with your system's compiler,
+  Python and FFmpeg; **Prepare the game** names the packages to install for your distribution when one is missing, and
+  the Update button installs the next Linux release. Saves and settings are in `~/.local/share/shinobido-recomp`.
+- RecompLauncher can install and run the Linux download too (`recomplauncher.json`: `kit/python3`, the system's, for
+  the setup step; `game/shinobido` to play).
+
 ## [0.1.3] - 2026-12-02
 
 The launcher offers the update; it then asks for a Rebuild, as after any update (your saves and settings are kept).

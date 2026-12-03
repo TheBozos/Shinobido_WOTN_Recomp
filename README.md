@@ -4,10 +4,10 @@
 
 # Shinobido_WOTN_Recomp
 
-**A native PC port of *Shinobido: Way of the Ninja* (PAL, `SCES-53931`), made by statically recompiling the game's PlayStation 2 code to C++. Windows first; Linux and macOS later.**<br>
+**A native PC port of *Shinobido: Way of the Ninja* (PAL, `SCES-53931`), made by statically recompiling the game's PlayStation 2 code to C++. Windows and Linux; macOS later.**<br>
 Built on [BozoEngine](https://github.com/TheBozos/BozoEngine), The Bozos' own toolchain: the game's EE code recompiled to C++, every library and kernel call it makes answered by native code. No PS2 hardware model at any level: no GS, VU, VIF/GIF, DMA, IOP or SPU2.
 
-![Platform](https://img.shields.io/badge/platform-Windows%20(Linux%20%7C%20macOS%20later)-1b8cff)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(macOS%20later)-1b8cff)
 ![Compiler](https://img.shields.io/badge/compiler-GCC%20%7C%20Clang-1b8cff)
 ![Based on](https://img.shields.io/badge/based%20on-BozoEngine-17a35b)
 ![Status](https://img.shields.io/badge/status-playable%20to%20the%20ending-17a35b)
@@ -70,7 +70,7 @@ Next:
 - **Drawing from the game's model functions**: meshes and textures read once per model, not from each frame's
   packets ([docs/NATIVE_3D.md](docs/NATIVE_3D.md), "The plan").
 - **Speed** for slower PCs: in a busy frame the recompiled game code is now the largest part, then VU0's programs.
-- **Linux and macOS** builds.
+- A **macOS** build.
 
 [docs/RECOMP_NOTES.md](docs/RECOMP_NOTES.md) has every boot step, how the drawing works and what is next;
 [docs/NATIVE_3D.md](docs/NATIVE_3D.md) the native renderer.
@@ -135,7 +135,8 @@ disc (your ISO) ──► scripts/extract_iso.sh ──► game/ (SCES_539.31, I
 
 ## Requirements
 
-- Windows 10/11 with [MSYS2](https://www.msys2.org/) (UCRT64); Linux and macOS are the goal, not built yet
+- Windows 10/11 with [MSYS2](https://www.msys2.org/) (UCRT64), or a 64-bit Linux with X11 or Wayland; macOS is the
+  goal, not built yet
 - CMake 3.21+, Ninja, GCC 13+ or Clang with C++20
 - GNU make and curl (the movies' minimal FFmpeg is built from its source once: scripts/build_ffmpeg.sh)
 - `bsdtar` (libarchive) to extract the disc, Python 3
@@ -153,7 +154,25 @@ disc (your ISO) ──► scripts/extract_iso.sh ──► game/ (SCES_539.31, I
    game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
 
 Nothing of the game is in the download. Saves and settings stay in `%APPDATA%\Shinobido_WOTN_Recomp`. The launcher
-offers updates. [RecompLauncher](https://recomplauncher.com) can install it too (`recomplauncher.json`). What changed in
+offers updates.
+
+**Linux.** Download `Shinobido_WOTN_Recomp-<version>-linux.tar.gz` and check it (`sha256sum`). It holds the same
+launcher (`shinobido-launcher`), our code and the SDL3 and Dear ImGui sources, but no compiler: the game is built with
+your system's. Install GCC, CMake, Ninja, pkg-config, Python 3 and the FFmpeg (`libavcodec`, `libavutil`), X11 or
+Wayland, OpenGL and audio development files; on Debian or Ubuntu:
+
+```bash
+sudo apt install build-essential cmake ninja-build pkg-config python3 libavcodec-dev libavutil-dev libx11-dev \
+  libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev \
+  libwayland-dev libdecor-0-dev libegl-dev libgl-dev libpipewire-0.3-dev libpulse-dev libasound2-dev libudev-dev
+```
+
+On Fedora, Arch or openSUSE, **Prepare the game** names the packages when one is missing. Then `tar xzf` it anywhere
+with about 10 GB free, run `Shinobido_WOTN_Recomp_Bozo/shinobido-launcher` and follow step 3 above. The disc picker is
+your desktop's file dialog (xdg-desktop-portal) or zenity. Saves and settings are in `~/.local/share/shinobido-recomp`;
+Update installs the next Linux release.
+
+[RecompLauncher](https://recomplauncher.com) can install either download too (`recomplauncher.json`). What changed in
 each release: [CHANGELOG.md](CHANGELOG.md). How a release is made: `tools/make_release.py`, `tools/make_build_kit.py`,
 `.github/workflows/release.yml` and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) (the scheme of TMB_Recomp
 and Onimusha_Recomp; the launcher in `launcher/`, the build driver `tools/shino_build.py`).

@@ -29,7 +29,8 @@
   ],
   "prepare": {
     "program": [
-      "kit/python/python.exe"
+      "kit/python/python.exe",
+      "kit/python3"
     ],
     "args": [
       "-I",
@@ -51,7 +52,8 @@
   },
   "start": {
     "program": [
-      "game/shinobido.exe"
+      "game/shinobido.exe",
+      "game/shinobido"
     ],
     "args": [
       "--elf",
@@ -379,6 +381,11 @@
   "system": {
     "windows": {
       "version": "10",
+      "graphics": {
+        "opengl": "3.3"
+      }
+    },
+    "linux": {
       "graphics": {
         "opengl": "3.3"
       }

@@ -1925,6 +1925,38 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   facing move between), the particles, and the HUD. F3's large number counts the game's frames (60 in play), its
   second line the presents. A frame between adds a game frame (17 ms) of input lag.
 
+## Linux (2026-12-03)
+
+TMB_Recomp's Linux port (its #128, from SoulCaliburIII_Recomp's), taken over piece by piece: the launcher's platform
+layer (`launcher/src/platform_linux.cpp`), `shino_build.py`'s prerequisites check and Linux kit, the updater's
+`.tar.gz`, `make_release.py --linux`, the workflow's Linux job (Ubuntu 22.04, for an old glibc), RecompLauncher's
+`kit/python3` and `game/shinobido`, the tests. The game itself needed no change: the runtime was already guarded
+(`_WIN32` in two files only), and the engine builds on Linux (its CI).
+
+Checked in Docker (the `tmb-linux:24.04` image: Ubuntu 24.04, GCC 13, the system's FFmpeg 6.1, Xvfb):
+- the game built from the disc by `shino_build.py` in 15 minutes; the movies play (the system's FFmpeg);
+- from `build/play5200.state`, 1,000 frames: the draw checksums (`SHINO_CHECKSUM_EVERY=50`, the GS translator's and the
+  native batches') equal the Windows build's at every check, and the EE's RAM (`SHINO_DUMP_RAM_AT`) is the same at
+  frames 5300, 5700 and 6200;
+- the picture on the GPU: Mesa's D3D12 driver on this PC's RTX 5070 Ti, in the container (`--device /dev/dxg`,
+  `/usr/lib/wsl` mounted, `GALLIUM_DRIVER=d3d12`), draws frame 5800 as the Windows build does, at about 125 game
+  frames a second uncapped.
+- Mesa's software rasterizer (llvmpipe, and Zink on lavapipe) leaves a wedge of the floor out at the bottom right of
+  that frame: floor triangles that cross behind the camera (w < 0; their depth for those vertices wraps as the GS's
+  does), clipped differently there. Not seen on the GPU; a software-only quirk, left as is.
+- the release archive (`make_release.py --linux`, 23.6 MB): audited, unpacked into a path with spaces and accents, the
+  launcher's self-check passes (it needs only libc and libm); its self-test (`--selftest <iso>`, Xvfb, llvmpipe)
+  prepared the game from the disc in 14:53, went through every screen (the update check through the system's libcurl
+  included), played 40 s and closed it: exit 0, no crash report. The launcher builds on Ubuntu 22.04's GCC 11 too
+  (the workflow's Linux job).
+
+Not checked yet: the Update button from one Linux release to the next (there is none before the first; the updater's
+`.tar.gz` path is in the tests), RecompLauncher's own run of the Linux archive, and a real Linux desktop (Wayland,
+the desktop portal's file dialog, a gamepad, sound).
+
+A native WSL build (Ubuntu 26.04, GCC 15) stopped at `ranlib` reading a large object on `/mnt/d` ("Cannot allocate
+memory": WSL's shared folders map large files badly); WSL's own disk is on C:, so it was not retried there.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
