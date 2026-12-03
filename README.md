@@ -54,7 +54,9 @@ What the PC adds:
   the HUD kept in proportion. The movies and the menus' pictures stay 4:3.
 - **The 3D at the window's resolution**, not the console's 512 or 640 wide, and sharper still with the Video tab's
   render scale (2 to 4: the 3D drawn that many times larger and averaged down) and anti-aliasing (MSAA 2x to 8x);
-  texture smoothing (trilinear, anisotropic) and texture packs too.
+  texture smoothing (trilinear, anisotropic), texture upscaling (2x, 4x) and texture packs: your own PNGs (an AI
+  upscaler's, hand edits) drawn instead of the game's textures, from a dump of your own disc's
+  ([docs/TEXTURE_PACKS.md](docs/TEXTURE_PACKS.md)).
 - **The window's options** (F2): the Video tab (size, mode, the above, the frame rate, widescreen) and a Cheats tab
   (infinite health, one-hit kills, guards that never spot the ninja, teleports, the mission's goal).
 - **The same in the game's menus**: R1 / L1 from the pause menu's list or the title's main menu open the port's pages,

@@ -333,6 +333,7 @@ enum class Tab
 {
     Play,
     Settings,
+    Textures,
     Maintenance
 };
 
@@ -350,6 +351,7 @@ struct Paths
     std::string release, source, kit, python, script, buildOut, buildLogs, game, gameExe, elf, iso;
     std::string releaseIni, builtFrom; // the source's release stamp, and the one of the code the game was built from
     std::string user, launcherIni, videoIni, logs, crashes;
+    std::string textureDump, texturePack; // the game's texture dump and the player's texture pack (docs/TEXTURE_PACKS.md)
 };
 
 struct App
@@ -382,6 +384,13 @@ struct App
     long gameExit = 0;
     bool gameProblem = false;
     std::string launchError;
+    // The PNG files in texture_dump and texture_pack (counted at start, after a game and when the option changes).
+    size_t dumpedTextures = 0, packTextures = 0;
+    void countTextures()
+    {
+        dumpedTextures = plat::listFiles(p.textureDump, ".png").size();
+        packTextures = plat::listFiles(p.texturePack, ".png").size();
+    }
 
     // The update check, and the code the game was built from (an update unzipped over the release: Rebuild).
     UpdateCheck updates;
@@ -454,8 +463,11 @@ struct App
         p.videoIni = plat::str(u / L"video.ini");
         p.logs = plat::str(u / L"logs");
         p.crashes = plat::str(u / L"crashes");
+        p.textureDump = plat::str(u / L"texture_dump");
+        p.texturePack = plat::str(u / L"texture_pack");
 
         cfg.load(p.launcherIni);
+        countTextures();
         g_fr = (cfg.language.empty() ? plat::systemLanguage() : cfg.language) == "fr";
         video.load(p.videoIni);
 
@@ -871,6 +883,10 @@ struct App
         launchError.clear();
         notice.clear();
         std::string error;
+        // The Textures tab's "Save textures": the game writes each texture it draws to texture_dump
+        // (runtime/shino_texture_dump.h). Off: the variable as the launcher was given it.
+        static const std::string s_dumpGiven = plat::getEnv("SHINO_TEXTURE_DUMP");
+        plat::setEnv("SHINO_TEXTURE_DUMP", cfg.textureDump ? p.textureDump : s_dumpGiven);
         // The game on BozoEngine: its prepared ELF and disc image beside it.
         if (!game.start(p.gameExe, {"--elf", p.elf, "--iso", p.iso}, p.game, false, error))
         {
@@ -896,6 +912,7 @@ struct App
                 crashReport = f.first;
             }
         gameProblem = crashReport.empty() && gameExit != 0;
+        countTextures();
         win::show();
         hidden = false;
     }
@@ -932,12 +949,12 @@ static void drawHeader(App &app, float W)
         }
         return;
     }
-    const char *names[3] = {L("Play", "Jouer"), L("Settings", "Réglages"), L("Maintenance", "Maintenance")};
+    const char *names[4] = {L("Play", "Jouer"), L("Settings", "Réglages"), L("Textures", "Textures"), L("Maintenance", "Maintenance")};
     float total = 0;
     for (const char *n : names)
         total += ui::measure(n, 17).x + S(30) + S(8);
     ImGui::SetCursorScreenPos(ImVec2(W - gutter - total, S(30)));
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         if (i)
             ImGui::SameLine(0, S(8));
@@ -1406,27 +1423,84 @@ static void drawSettings(App &app, float inner)
     (void)inner;
 }
 
+// A row of the Textures and Maintenance tabs: a button, what it does beside it. Fixed rows (the button's height and a
+// small gap, more only when the text wraps): six rows fit the card at the window's smallest size.
+static bool actionRow(float inner, const char *label, const char *what, bool enabled, ui::Kind kind = ui::Kind::Normal)
+{
+    const float bw = S(270);
+    const float y0 = ImGui::GetCursorPosY();
+    const bool pressed = ui::button(label, ImVec2(bw, S(42)), kind, enabled, 18);
+    ImGui::SameLine(0, S(18));
+    ImGui::SetCursorPosY(y0 + S(9));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner - bw - S(20));
+    ui::textWrapped(what, 17, ui::color::inkDim);
+    ImGui::PopTextWrapPos();
+    const float textBottom = ImGui::GetCursorPosY();
+    ImGui::SetCursorPosY(std::max(y0 + S(42), textBottom - ImGui::GetStyle().ItemSpacing.y));
+    ImGui::Dummy(ImVec2(1, 0));
+    return pressed;
+}
+
+// Texture packs (docs/TEXTURE_PACKS.md): the dump switched on for Play, the two folders.
+static void drawTextures(App &app, float inner)
+{
+    heading(L("Textures", "Textures"));
+    gap(2);
+    ui::textWrapped(L("Sharper textures from a texture pack: your own PNG files, drawn instead of the game's. You make it on your "
+                      "PC from your own disc, in three steps.",
+                      "Des textures plus nettes avec un pack de textures : vos propres fichiers PNG, affichés à la place de "
+                      "ceux du jeu. Vous le faites sur votre PC à partir de votre disque, en trois étapes."),
+                    18, ui::color::inkDim);
+    gap(8);
+    char label[96], what[512];
+    std::snprintf(label, sizeof(label), "%s##texdump", app.cfg.textureDump ? L("1. Saving textures: on", "1. Enregistrement : oui")
+                                                                           : L("1. Save textures: off", "1. Enregistrer : non"));
+    std::snprintf(what, sizeof(what),
+                  L("While on, each texture the game draws is saved once in texture_dump (%zu so far). Play through the "
+                    "places and menus you want.",
+                    "Activé, chaque texture affichée par le jeu est enregistrée une fois dans texture_dump (%zu pour "
+                    "l'instant). Parcourez les lieux et les menus voulus."),
+                  app.dumpedTextures);
+    if (actionRow(inner, label, what, true, app.cfg.textureDump ? ui::Kind::Primary : ui::Kind::Normal))
+    {
+        app.cfg.textureDump = !app.cfg.textureDump;
+        app.saveConfig();
+        app.countTextures();
+    }
+    std::snprintf(label, sizeof(label), "%s##opendump", L("2. Open texture_dump", "2. Ouvrir texture_dump"));
+    if (actionRow(inner, label,
+                  L("Upscale or edit the files (an AI upscaler such as Real-ESRGAN or Upscayl), keeping their names and their "
+                    "transparency: the same size, or 2, 4 or 8 times larger.",
+                    "Agrandissez ou retouchez les fichiers (un agrandisseur IA comme Real-ESRGAN ou Upscayl), en gardant leur "
+                    "nom et leur transparence : même taille, ou 2, 4 ou 8 fois plus grands."),
+                  exists(app.p.textureDump)))
+        plat::open(app.p.textureDump);
+    std::snprintf(label, sizeof(label), "%s##openpack", L("3. Open texture_pack", "3. Ouvrir texture_pack"));
+    std::snprintf(what, sizeof(what),
+                  L("Put the results here (%zu files now): the game draws them the next time it starts. In the game, F2, "
+                    "Video tab, switches the pack on or off.",
+                    "Placez-y le résultat (%zu fichiers) : le jeu les affiche à son prochain démarrage. Dans le jeu, F2, "
+                    "onglet Vidéo, active ou désactive le pack."),
+                  app.packTextures);
+    if (actionRow(inner, label, what, true))
+    {
+        std::error_code ec;
+        fs::create_directories(plat::path(app.p.texturePack), ec);
+        plat::open(app.p.texturePack);
+        app.countTextures();
+    }
+    gap(6);
+    ui::textWrapped(L("Without a pack, F2, Video tab, Texture upscaling (2x, 4x) sharpens the textures on its own, mostly up close.",
+                      "Sans pack, F2, onglet Video, Texture upscaling (2x, 4x) les affine tout seul, surtout de près."),
+                    15, ui::color::inkFaint);
+}
+
 static void drawMaintenance(App &app, float inner)
 {
     heading(L("Maintenance", "Maintenance"));
     gap(6);
-    const float bw = S(270);
     auto row = [&](const char *label, const char *what, bool enabled, ui::Kind kind = ui::Kind::Normal)
-    {
-        // Fixed rows (the button's height and a small gap, more only when the text wraps): six rows fit the card at
-        // the window's smallest size.
-        const float y0 = ImGui::GetCursorPosY();
-        const bool pressed = ui::button(label, ImVec2(bw, S(42)), kind, enabled, 18);
-        ImGui::SameLine(0, S(18));
-        ImGui::SetCursorPosY(y0 + S(9));
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner - bw - S(20));
-        ui::textWrapped(what, 17, ui::color::inkDim);
-        ImGui::PopTextWrapPos();
-        const float textBottom = ImGui::GetCursorPosY();
-        ImGui::SetCursorPosY(std::max(y0 + S(42), textBottom - ImGui::GetStyle().ItemSpacing.y));
-        ImGui::Dummy(ImVec2(1, 0));
-        return pressed;
-    };
+    { return actionRow(inner, label, what, enabled, kind); };
     const bool idle = !app.building && !app.gameRunning && !app.cfg.disc.empty();
     if (row(L("Rebuild", "Reconstruire"), L("After an update: builds the game again (only what changed).",
                                             "Après une mise à jour : reconstruit le jeu (seulement ce qui a changé)."),
@@ -1504,6 +1578,8 @@ static void drawFrame(App &app)
     default:
         if (app.tab == Tab::Settings)
             drawSettings(app, inner);
+        else if (app.tab == Tab::Textures)
+            drawTextures(app, inner);
         else if (app.tab == Tab::Maintenance)
             drawMaintenance(app, inner);
         else if (app.phase == Phase::Building)
@@ -1691,10 +1767,14 @@ struct Selftest
         steps.push_back(shot("s1-play", 0.5));
         steps.push_back({"settings", [](App &app, double) { app.tab = Tab::Settings; return true; }});
         steps.push_back(shot("s2-settings"));
+        steps.push_back({"textures", [](App &app, double) { app.tab = Tab::Textures; return true; }});
+        steps.push_back(shot("s2b-textures"));
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("s3-maintenance"));
         steps.push_back({"french", [](App &app, double) { g_fr = true; app.tab = Tab::Play; return true; }});
         steps.push_back(shot("s4-play-fr"));
+        steps.push_back({"french textures", [](App &app, double) { app.tab = Tab::Textures; return true; }});
+        steps.push_back(shot("s4b-textures-fr"));
         steps.push_back({"french maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("s5-maintenance-fr"));
         steps.push_back({"what's new", [](App &app, double)
