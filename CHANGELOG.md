@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-03
+
+The launcher offers the update (on Windows and Linux); it then asks for a Rebuild, as after any update (your saves and
+settings are kept).
+
 ### Added
 - **Texture packs**: your own PNG files drawn instead of the game's textures (the 3D, the HUD, the menus), for example
   the textures run through an AI upscaler. Shinobido Launcher's new **Textures** tab walks through it: *Save textures*
