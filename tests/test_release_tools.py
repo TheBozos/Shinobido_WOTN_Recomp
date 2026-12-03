@@ -473,8 +473,11 @@ class RecompLauncherTests(unittest.TestCase):
         # Redump's Shinobido: Way of the Ninja (Europe), SCES-53931 v1.00: its one dump (redump.org/disc/23314).
         self.assertEqual(disc['dumps'], [{'name': 'Europe', 'size': 3914039296, 'crc32': 'baa48aec'}])
         prepare, start = m['prepare'], m['start']
-        self.assertEqual(prepare['program'], ['kit/python/python.exe'])
+        # Windows: the kit's Python; Linux: kit/python3, the system's (the first that exists runs).
+        self.assertEqual(prepare['program'], ['kit/python/python.exe', 'kit/python3'])
         self.assertIn('kit/python/python.exe', REQUIRED)
+        self.assertIn('kit/python3', make_release.LINUX_REQUIRED)
+        self.assertTrue(make_release.LINUX_PYTHON3.startswith('#!/bin/sh'))
         self.assertIn('{install}/source/tools/shino_build.py', prepare['args'])
         self.assertIn('source/tools/shino_build.py', REQUIRED)
         # The disc as one argument: RecompLauncher leaves it out when the player's copy is gone (keeps_copy).
@@ -486,7 +489,8 @@ class RecompLauncherTests(unittest.TestCase):
             self.assertIn(flag, help_text)
         self.assertIn('--progress-lines', prepare['args'])
         self.assertEqual(prepare['done'], ['{install}/game/built_from.ini'])
-        self.assertEqual(start['program'], ['game/' + shino_build.GAME_EXE + '.exe'])
+        self.assertEqual(start['program'], ['game/' + shino_build.GAME_EXE + '.exe', 'game/' + shino_build.GAME_EXE])
+        self.assertEqual(set(m['system']), {'windows', 'linux'})
         # The game folder holds the prepared ELF (shino.elf), the symbol map and disc.iso, not the disc's SCES_539.31.
         self.assertEqual(start['args'], ['--elf', '{install}/game/shino.elf', '--iso', '{install}/game/disc.iso',
                                          '--symbols', '{install}/game/shino_symbols.txt'])
