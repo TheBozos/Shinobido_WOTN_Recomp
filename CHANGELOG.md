@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-03
+
+On Windows the launcher offers the update; it then asks for a Rebuild, as after any update (your saves and settings are
+kept). The game itself is the same as 0.1.3's. On Linux this is the first release: download the `.tar.gz`.
+
 ### Added
 - **A Linux download**, `Shinobido_WOTN_Recomp-<version>-linux.tar.gz`: the same launcher for Linux
   (`shinobido-launcher`), the code and the SDL3 and Dear ImGui sources. It builds the game with your system's compiler,
