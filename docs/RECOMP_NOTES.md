@@ -1058,7 +1058,11 @@ title screen and a new game).
 BozoEngine's render scale (`present_gl.cpp`): the 3D is already at the window's resolution, not the console's 512 or
 640 wide. Since widescreen (2026-11-27) the window takes the engine's video settings (`WindowOptions::videoSettings`:
 `video.ini`, the Video tab on F2, `PS2X_*` over them; a hidden run keeps the defaults): render scale, anti-aliasing,
-texture smoothing and upscale, texture packs, window mode and size, frame rate, widescreen.
+texture smoothing and upscale, texture packs, window mode and size, frame rate, widescreen. Texture upscaling and
+packs did nothing until 2026-12-03: the engine applies them to a port's art only (`Texture::asset`), which the GS
+translator never set. It now sets it on every texture it decodes except the frame buffers and the FRAMEs the game draws
+into (`drawnPicture`); `SHINO_TEXTURE_DUMP` writes the textures as a pack's files ([TEXTURE_PACKS.md](TEXTURE_PACKS.md),
+with what was checked).
 
 **Checked (2026-11-29),** window captures of the castle grounds from `build/play5200.state`: anti-aliasing (4x: the edges,
 0.3% of the pixels changed) and texture smoothing (8x: the textures' sampling) take effect. The render scale did not

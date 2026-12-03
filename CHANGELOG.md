@@ -4,6 +4,17 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- **Texture packs**: your own PNG files drawn instead of the game's textures (the 3D, the HUD, the menus), for example
+  the textures run through an AI upscaler. `SHINO_TEXTURE_DUMP=1` writes the textures the game draws to `texture_dump`
+  in your user folder, each named for the pack; put the replacements (the same size, or 2, 4 or 8 times larger) in
+  `texture_pack` there, and switch the pack on or off in F2, Video tab. How: `docs/TEXTURE_PACKS.md`. Asked for by a
+  player (issue #2).
+
+### Fixed
+- Settings (F2), Video, Texture upscaling (2x, 4x): it changed nothing; the game's textures are now upscaled, which adds
+  detail where they are drawn large (up close, and at a render scale over 1).
+
 ## [0.1.4] - 2026-12-03
 
 On Windows the launcher offers the update; it then asks for a Rebuild, as after any update (your saves and settings are

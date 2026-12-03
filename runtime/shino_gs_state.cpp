@@ -12,6 +12,7 @@
 #include "bozo/render/renderer.h"
 #include "bozo/hash.h"
 #include "bozo/render/texture.h"
+#include "shino_texture_dump.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -363,6 +364,10 @@ namespace shino::gs
 
         // The texture TEX0 names, decoded from the local memory (cached until a page it spans is written).
         std::shared_ptr<Texture> lookUpTexture(uint64_t tex0);
+        // Whether a texture at this block is a picture the game draws (a displayed frame buffer, or a FRAME it drew
+        // into), not its art: texture upscaling and texture packs leave it alone (Texture::asset).
+        bool drawnPicture(uint32_t tbp);
+        uint64_t g_assets = 0, g_pictures = 0; // decodes of each kind (the stats line)
         // The newest page generation over where the texture TEX0 names may read: its rows at its buffer width, its
         // palette's page.
         uint32_t textureGeneration(uint64_t tex0)
@@ -497,6 +502,10 @@ namespace shino::gs
             t->height = th;
             t->key = key;
             t->version = ++g_decodes;
+            // The game's art (its uploads), which texture upscaling and the player's texture pack may replace
+            // (docs/TEXTURE_PACKS.md); not a frame buffer or a picture the game drew.
+            t->asset = !drawnPicture(tbp);
+            ++(t->asset ? g_assets : g_pictures);
             t->rgba.resize(size_t(tw) * th);
             // The texels, one loop per format (readPixel's switch out of the loop).
             const uint32_t buffer = std::max(tbw, 1u);
@@ -535,6 +544,9 @@ namespace shino::gs
             if (g_byContent.size() >= 4096)
                 g_byContent.clear();
             g_byContent.emplace(content, t);
+            // SHINO_TEXTURE_DUMP: the art as PNGs named for a texture pack (shino_texture_dump.h)
+            if (static const bool s_dump = texdump::enabled(); s_dump && t->asset)
+                texdump::note(*t, tex0, g_s.texa);
             // SHINO_DUMP_TEXTURES=<flip>: each texture decoded from that flip on, raw RGBA as build/tex/<tex0>_<w>x<h>.rgba
             if (static const char *d = std::getenv("SHINO_DUMP_TEXTURES"); d && gs::flips() >= static_cast<uint64_t>(std::atoll(d)))
             {
@@ -621,6 +633,15 @@ namespace shino::gs
                 if (b == tbp)
                     return true;
             return false;
+        }
+
+        bool drawnPicture(uint32_t tbp)
+        {
+            if (tbp % 32u)
+                return false;
+            if (std::find(g_frameBuffers.begin(), g_frameBuffers.end(), tbp) != g_frameBuffers.end())
+                return true;
+            return g_frameDraws.count(tbp / 32u) != 0;
         }
 
         // A textured draw whose texture is the frame buffer it draws into (TEX0's TBP its FRAME's, 32-bit): the GS reads
@@ -2097,8 +2118,11 @@ namespace shino::gs
             if (g_uploadCount[psm])
                 std::printf("[shino:upload] psm %02x: %llu uploads, %llu bytes\n", psm, (unsigned long long)g_uploadCount[psm],
                             (unsigned long long)g_uploadBytes[psm]);
-        std::printf("[shino:gs] prims=%llu offscreen_triangles=%llu flips=%llu uploads=%llu (blocks changed %llu of %llu) texture_decodes=%llu\n",
+        std::printf("[shino:gs] prims=%llu offscreen_triangles=%llu flips=%llu uploads=%llu (blocks changed %llu of %llu) texture_decodes=%llu (art %llu, drawn pictures %llu)\n",
                     (unsigned long long)g_prims, (unsigned long long)g_offscreenPrims, (unsigned long long)g_flips,
-                    (unsigned long long)g_uploads, (unsigned long long)g_blocksChanged, (unsigned long long)g_blocksCompared, (unsigned long long)g_decodes);
+                    (unsigned long long)g_uploads, (unsigned long long)g_blocksChanged, (unsigned long long)g_blocksCompared, (unsigned long long)g_decodes,
+                    (unsigned long long)g_assets, (unsigned long long)g_pictures);
+        if (texdump::enabled())
+            std::printf("[shino:texdump] %llu textures written\n", (unsigned long long)texdump::files());
     }
 } // namespace shino::gs
