@@ -18,6 +18,7 @@ struct LauncherConfig
     double lastBuildSeconds = 0;  // the last finished build, all its runs (a stop and a resume: both)
     double pendingSeconds = 0;    // the runs of the unfinished build so far (stopped, failed)
     bool updateCheck = true;      // ask GitHub for a newer release at start
+    bool textureDump = false;     // Play starts the game with SHINO_TEXTURE_DUMP (texture_dump: a texture pack's start)
 
     bool load(const std::string &file);
     bool save(const std::string &file) const;

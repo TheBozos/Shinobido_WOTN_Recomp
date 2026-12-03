@@ -15,23 +15,23 @@ is made on your PC from your own disc, and it is yours.
 
 ## Making a pack
 
-1. **Dump the textures.** Start the game with `SHINO_TEXTURE_DUMP=1`; every texture it draws is written once to
-   `texture_dump` in your user folder, as `<identity>.png`, with a line in `index.tsv` (size, format, TEX0, TEXA). On
-   Windows, in PowerShell, from the folder you unzipped:
+Shinobido Launcher's **Textures** tab walks through the three steps: it switches the dump on and opens the two
+folders; the upscaling or editing is yours.
 
-   ```powershell
-   $env:SHINO_TEXTURE_DUMP = "1"; & ".\game\Play Shinobido.cmd"
-   ```
-
-   On Linux: `SHINO_TEXTURE_DUMP=1 ./game/play_shinobido.sh`. (Shinobido Launcher's Play starts the game without it.) The dump holds what was drawn while it ran: play through the
-   places and the menus you want in the pack (a texture already in the folder is not written again, so the dump can be
-   added to over several sessions). `SHINO_TEXTURE_DUMP=<folder>` writes elsewhere.
+1. **Dump the textures.** In the launcher's Textures tab, *Save textures* on, then **Play**: every texture the game
+   draws is written once to `texture_dump` in your user folder, as `<identity>.png`, with a line in `index.tsv` (size,
+   format, TEX0, TEXA). The dump holds what was drawn while it was on: play through the places and the menus you want
+   in the pack (a texture already in the folder is not written again, so the dump grows over several sessions). Switch
+   it off when you have them.
+   - Without the launcher, the game takes `SHINO_TEXTURE_DUMP=1` (or `=<folder>` to write elsewhere). On Windows, in
+     PowerShell, from the folder you unzipped: `$env:SHINO_TEXTURE_DUMP = "1"; & ".\game\Play Shinobido.cmd"`; on
+     Linux `SHINO_TEXTURE_DUMP=1 ./game/play_shinobido.sh`.
 2. **Make the replacements.** Keep each file's name. A replacement is the texture's size, or 2, 4 or 8 times it each
    way (the same factor both ways, no side over 8192); any other size is refused, with a message in the log.
    - The alpha is the console's: 128 is opaque (up to 255). Keep the alpha channel as it is in the dump: an upscaler
      that works on RGBA keeps it; one that drops it makes a transparent texture opaque.
    - A texture you leave out is drawn as the game's (or upscaled, with *Texture upscaling* on).
-3. **Install the pack.** Put the PNG files in `texture_pack` in your user folder:
+3. **Install the pack.** Put the PNG files in `texture_pack` in your user folder (the Textures tab opens it):
    `%APPDATA%\Shinobido_WOTN_Recomp\texture_pack` on Windows, `~/.local/share/shinobido-recomp/texture_pack` on Linux.
    The Video tab (F2) then shows a *Texture pack* box to switch it on or off. `texture_pack = <folder>` in `video.ini`
    (or `PS2X_TEXTURE_PACK=<folder>`) reads a pack from another folder; `off` none.
