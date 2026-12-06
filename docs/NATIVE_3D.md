@@ -549,15 +549,30 @@ state saved widescreen and loaded 4:3 had kept the shift, and lost its needle of
 the HUD, the pause menu, the Hideout's help pages (each one full-screen picture: its text, portrait and menu in one
 texture). `gs::screenPrimitives` narrows each primitive by its bounds, which a quad's two triangles share (by its
 triangle's centre, a quad could be torn in two: the town's vignette was, and the help pages):
-- across the whole screen, textured, opaque and not a frame buffer: a picture, 3/4 as wide in the middle (in
-  proportion), black sprites at the sides where it no longer reaches (in 4:3 it hides the scene);
-- across the whole screen otherwise (a tint, the pause menu's dimming), or at least half the screen's width from a
-  side (the vignette's quarters): a layer over the screen, stretched across it as drawn;
-- the others 3/4 as wide towards their third of the screen (the left edge, the centre, the right edge).
+- across the whole screen, at least half as tall as the frame is wide, textured, opaque and not a frame buffer: a
+  picture, 3/4 as wide in the middle (in proportion), black sprites at the sides where it no longer reaches (in 4:3 it
+  hides the scene);
+- across the whole screen otherwise (a tint, the pause menu's dimming, the mission list's rows), or at least half the
+  screen's width from a side (the vignette's quarters): a layer over the screen, stretched across it as drawn;
+- at least 3/4 of the screen's width (the Hideout's bottom bar's middle): a band, its ends where the pieces drawn
+  against them go (each end narrowed towards the nearer edge), stretched between them;
+- the others 3/4 as wide towards their third of the screen (the left edge, the centre, the right edge), by element:
+  each is recorded (`HudPiece`: its vertices in the frame being built, its 4:3 bounds, its anchor) and at the flip
+  `regroupHud` joins the pieces that overlap or touch (a box and its borders, the Equipment screen's panel and its
+  slots, a menu and its frame) and moves each piece narrowed towards another anchor than its element's (the element's
+  third by its whole bounds) to that one.
 
 Checked: the Hideout's help page (in proportion, black at the sides, the scene no longer showing there), the pause
 menu over the town (the dimming across the screen, the menu in proportion), the town's HUD; 4:3 unchanged byte for
 byte.
+
+Fixed 2026-12-06 (a player's report on 0.1.5: text and the compass garbled in 16:9). By their own thirds, the pieces of
+one element came apart: the Hideout's message boxes lost their borders to the screen's sides, the Equipment screen's
+panel tore between its slots, and the mission list's rows (each one textured strip across the screen, taken for a
+full-screen picture) were squeezed into the middle with black blocks at their sides. Checked after (captures, 960 x
+720 and 1920 x 1080): those three whole, the Hideout's menu and bottom bar, the town's HUD, the pause menu, the help
+page and "Mission Start" as before (the last three identical pixel for pixel), 120 frames a second steady, 4:3
+identical. `SHINO_DUMP_NARROW=1` logs each HUD primitive of a 16:9 frame with its bounds.
 
 ## The plan
 
