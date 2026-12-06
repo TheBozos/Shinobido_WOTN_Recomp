@@ -1349,6 +1349,68 @@ namespace shino::gs
         // Where a 4:3 drawing at screen x stays put in the 16:9 picture: the left edge, the centre or the right edge
         // for x in the screen's left, middle or right third (the HUD's elements keep to their side).
         float anchorFor(float x, float width) { return x < width / 3.0f ? 0.0f : x > width * 2.0f / 3.0f ? width : width * 0.5f; }
+        // A HUD primitive narrowed towards its anchor this frame: its vertices in the frame being built, its bounds as
+        // the game drew them (4:3) and the anchor it was narrowed towards.
+        struct HudPiece
+        {
+            uint32_t first = 0, count = 0;
+            float x0 = 0, x1 = 0, y0 = 0, y1 = 0, anchor = 0, width = 0;
+        };
+        std::vector<HudPiece> g_hudPieces;
+        // At the flip: the pieces that overlap or touch, one element of the HUD (a box and its borders, a row and its
+        // ends, the life bar's parts), narrowed towards one anchor, its third by the whole element's bounds; a piece
+        // narrowed towards another (a box's border in the screen's left third, its panel in the middle one) moved there.
+        // Each piece by its own third tore such elements apart: the Hideout's message boxes lost their borders.
+        void regroupHud(bozo::render::Renderer &renderer)
+        {
+            const size_t n = g_hudPieces.size();
+            const uint32_t built = renderer.builtVertices();
+            if (n < 2u || built == 0u)
+            {
+                g_hudPieces.clear();
+                return;
+            }
+            std::vector<uint32_t> group(n);
+            for (uint32_t i = 0; i < n; ++i)
+                group[i] = i;
+            auto root = [&](uint32_t i) {
+                while (group[i] != i)
+                    i = group[i] = group[group[i]];
+                return i;
+            };
+            constexpr float kTouch = 1.0f; // (GS pixels: pieces drawn edge to edge)
+            for (uint32_t i = 0; i < n; ++i)
+                for (uint32_t j = i + 1; j < n; ++j)
+                {
+                    const HudPiece &a = g_hudPieces[i], &b = g_hudPieces[j];
+                    if (a.width == b.width && a.x0 <= b.x1 + kTouch && b.x0 <= a.x1 + kTouch && a.y0 <= b.y1 + kTouch &&
+                        b.y0 <= a.y1 + kTouch)
+                        group[root(i)] = root(j);
+                }
+            std::vector<float> lo(n, 0.0f), hi(n, 0.0f);
+            std::vector<bool> seen(n, false);
+            for (uint32_t i = 0; i < n; ++i)
+            {
+                const uint32_t r = root(i);
+                lo[r] = seen[r] ? std::min(lo[r], g_hudPieces[i].x0) : g_hudPieces[i].x0;
+                hi[r] = seen[r] ? std::max(hi[r], g_hudPieces[i].x1) : g_hudPieces[i].x1;
+                seen[r] = true;
+            }
+            // (the frame's vertices: appendVertices(0) is their end, good until the next append)
+            bozo::render::Vertex *vertices = renderer.appendVertices(0) - built;
+            for (uint32_t i = 0; i < n; ++i)
+            {
+                const HudPiece &p = g_hudPieces[i];
+                const uint32_t r = root(i);
+                const float anchor = anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
+                if (anchor == p.anchor || p.first + p.count > built)
+                    continue;
+                const float shift = (anchor - p.anchor) * (1.0f - kWide);
+                for (uint32_t k = 0; k < p.count; ++k)
+                    vertices[p.first + k].x += shift;
+            }
+            g_hudPieces.clear();
+        }
     }
 
     void setPath(Path path) { g_path = path; }
@@ -1368,16 +1430,24 @@ namespace shino::gs
         static const uint32_t need[8] = {1, 2, 2, 3, 3, 3, 2, 1};
         // Widescreen: the HUD's primitives 3/4 as wide (narrow); the particles already drawn for 16:9 by the game. Each
         // primitive by its bounds (a quad's two triangles share them, so a quad is never torn): one across the whole
-        // screen is a picture (textured, opaque, not a frame buffer: the Hideout's help pages) kept in proportion in the
-        // middle with black at the sides, or a layer over the screen (a tint, a fade, a vignette) stretched across it, as
-        // is a large one at a side (the vignette's quarters); the others 3/4 as wide towards their third of the screen.
+        // screen is a picture (textured, opaque, not a frame buffer, and at least half as tall as the frame is wide: the
+        // Hideout's help pages) kept in proportion in the middle with black at the sides, or a layer over the screen (a
+        // tint, a fade, a vignette, a band across it: the mission list's rows) stretched across it, as is a large one at a
+        // side (the vignette's quarters); one at least 3/4 as wide as the screen is a band (the Hideout's bottom bar's
+        // middle), stretched with its ends where the pieces drawn against them go; the others 3/4 as wide towards their
+        // third of the screen, each element's pieces (those that overlap or touch) towards one (regroupHud, at the flip).
+        // SHINO_DUMP_NARROW=1 logs each primitive of a 16:9 frame's HUD with its bounds.
         const float width = frameWidth(c);
         const uint32_t tbp = static_cast<uint32_t>(c.tex0 & 0x3FFFu);
         const bool fromFrame = tbp == (c.frame & 0x1FFu) * 32u || tbp == g_displayFbp * 32u;
         const bool narrow = narrowing() && width > 0.0f && place == Place::Hud;
+        static uint64_t s_calls = 0; // (SHINO_DUMP_NARROW's: which primitives came in one batch)
+        ++s_calls;
         GsVertex g[3];
         for (uint32_t i = 0; i + need[type] <= count; i += need[type])
         {
+            HudPiece piece; // narrowed towards an anchor (count: its vertices, when drawn)
+            bool toAnchor = false;
             for (uint32_t j = 0; j < need[type]; ++j)
             {
                 const ScreenVertex &w = vertices[i + j];
@@ -1402,12 +1472,29 @@ namespace shino::gs
                     alpha = std::min(alpha, g[j].rgba >> 24);
                 }
                 const bool left = x0 <= width * 0.02f, right = x1 >= width * 0.98f;
-                const bool picture = left && right && ((attrs >> 4) & 1u) && alpha >= 0x80u && !fromFrame;
-                if (picture || !((left && right) || ((left || right) && x1 - x0 >= width * 0.5f)))
+                const bool picture = left && right && y1 - y0 >= width * 0.5f && ((attrs >> 4) & 1u) && alpha >= 0x80u && !fromFrame;
+                if (static const bool dump = std::getenv("SHINO_DUMP_NARROW") != nullptr; dump)
+                    std::printf("[narrow] flip %llu batch %llu prim %u type %u x %.1f-%.1f y %.1f-%.1f textured %d tbp %x alpha %u%s\n",
+                                static_cast<unsigned long long>(g_flips), static_cast<unsigned long long>(s_calls), i, type, x0, x1,
+                                y0, y1, int((attrs >> 4) & 1u), tbp, alpha, picture ? " picture" : "");
+                const bool layer = (left && right) || ((left || right) && x1 - x0 >= width * 0.5f);
+                const bool band = !picture && !layer && x1 - x0 >= width * kWide;
+                if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
+                {
+                    const float to0 = x0 * kWide, to1 = width - (width - x1) * kWide, scale = (to1 - to0) / (x1 - x0);
+                    for (uint32_t j = 0; j < need[type]; ++j)
+                        g[j].x = to0 + (g[j].x - x0) * scale;
+                }
+                else if (picture || !layer)
                 {
                     const float anchor = picture ? width * 0.5f : anchorFor((x0 + x1) * 0.5f, width);
                     for (uint32_t j = 0; j < need[type]; ++j)
                         g[j].x = anchor + (g[j].x - anchor) * kWide;
+                    if (!picture)
+                    {
+                        toAnchor = true;
+                        piece.x0 = x0, piece.x1 = x1, piece.y0 = y0, piece.y1 = y1, piece.anchor = anchor, piece.width = width;
+                    }
                     if (picture) // black where the picture no longer reaches
                     {
                         const uint64_t plain = (attrs & ~0x1FFull) | 6u; // a sprite, flat, untextured, unblended
@@ -1424,7 +1511,13 @@ namespace shino::gs
                 }
             }
             if (!vertices[i + need[type] - 1].adc)
+            {
+                piece.first = g_renderer.builtVertices();
                 emit(g, need[type], type, attrs);
+                piece.count = g_renderer.builtVertices() - piece.first;
+                if (toAnchor && piece.count != 0u) // (regrouped at the flip: regroupHud)
+                    g_hudPieces.push_back(piece);
+            }
         }
         if (count) // the registers as the packets leave them
         {
@@ -1973,6 +2066,7 @@ namespace shino::gs
             g_view = ViewKind::Unmarked;
         }
         auto &renderer = bozo::render::Renderer::instance();
+        regroupHud(renderer); // widescreen: the HUD's elements narrowed whole (each piece's anchor its element's)
         const uint32_t fbp = dispfb & 0x1FFu;
         g_displayFbp = fbp;
         if (std::find(g_frameBuffers.begin(), g_frameBuffers.end(), fbp * 32u) == g_frameBuffers.end())

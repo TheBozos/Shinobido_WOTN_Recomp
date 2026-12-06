@@ -9,6 +9,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
   update until you pressed Rebuild now, and RecompLauncher did not build it again at all, so the update's fixes
   were missing. Play now builds the game again first (only what changed), and RecompLauncher rebuilds it after each
   update.
+- Widescreen (16:9): the game's boxes and panels came apart. The Hideout's message boxes lost their borders to the
+  screen's sides, the Equipment screen's panel was torn between its slots, and the mission list's rows were squeezed
+  into the middle with black blocks at their sides. Each now keeps its shape, as in 4:3. Reported by a player on 0.1.5.
 
 ## [0.1.5] - 2026-12-03
 
