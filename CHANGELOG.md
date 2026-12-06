@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-06
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Fixed
 - After an update, the game could still be the previous version's: Shinobido Launcher's Play started the game built before the
   update until you pressed Rebuild now, and RecompLauncher did not build it again at all, so the update's fixes
