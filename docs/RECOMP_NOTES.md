@@ -1928,6 +1928,18 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   signboards between, the 2D as is). What stays at the game's rate: the characters' poses (their bones; their place and
   facing move between), the particles, and the HUD. F3's large number counts the game's frames (60 in play), its
   second line the presents. A frame between adds a game frame (17 ms) of input lag.
+- **Fixed 2026-12-07: twitching.** A player (0.1.6, 120 a second, an RTX 3050 laptop) saw the trees, the buildings and
+  the ground twitch, and the ninja's arm: each object's centre was taken anew each frame from its first batch. A
+  character's vertices come posed (the bones applied) and the scenery's first batch changes as the camera turns (what
+  is drawn of it), so the centre moved, and the frames between drew the object shifted back toward the older frame's
+  centre (by 1 - alpha of the move): back and forth at the game's rate. Each key's centre is now kept from frame to
+  frame (`g_centres`): the same point of the object in both frames, so its matrix between them is the object's own
+  (the pose itself still steps at the game's rate). Checked from `build/play5200.state` at `PS2X_FRAME_RATE=120`, 840
+  consecutive presents (`PS2X_CAPTURE_SEQUENCE`), against the 0.1.6 build on the same game frames: standing, the
+  ninja went back on itself 11 times in 782 presents, now never; walking and turning, the scenery at the screen's
+  left and right 28 and 36 times in about 100 moving presents, the ninja 6, now none. (A reversal: a present closer
+  to the one two before than to the one before, by the changed pixels; `build/scratch/fps_rev2.py`.) At the game's
+  rate nothing changes (no centre is taken).
 
 ## Linux (2026-12-03)
 
