@@ -574,6 +574,22 @@ full-screen picture) were squeezed into the middle with black blocks at their si
 page and "Mission Start" as before (the last three identical pixel for pixel), 120 frames a second steady, 4:3
 identical. `SHINO_DUMP_NARROW=1` logs each HUD primitive of a 16:9 frame with its bounds.
 
+Fixed 2026-12-07 (a player's report on 0.1.6: "letters go out of the intended space"). Not all the 2D is the HUD's
+program: the menus' and the message boxes' letters (one batch a letter, 12 vertices) and some pictures (the mission
+scroll's portrait) are drawn through a camera, natively (`nativeTriangles`), with a flat 2D matrix (no w, x from the
+vertices' x and z, y from their y alone). The widened camera narrows them towards the middle, the HUD's pieces beside
+them go towards their own third: on the mission scroll, "Next" ran into "START button", "Help" drifted away from
+"SELECT button" and the title from its icon. Such a batch is now a `HudPiece` too (`text`: its 4:3 bounds, unsqueezed
+about the middle; its anchor the middle; `unit` turns a pixel's shift into its vertices' units), and `regroupHud`:
+- joins a word to what is on its row (overlapping half the lower's height, as tall within half again, at most that
+  height apart): a line's words and the button pictures beside them;
+- moves text only in a group with a picture of the HUD's (a label goes with its button); text alone stays as the
+  camera drew it, with the camera's other 2D (the scroll's page number, its body over the portrait);
+- leaves the pieces against a band's ends (outside them: a bar's caps) joined to nothing, so a row of labels on the
+  bar cannot carry a cap away from the band's end (`HudBand`).
+The radar's needle (a turned 3D model, its camera moved right to the ring: `shino_port.cpp`) is not flat: untouched.
+`SHINO_DUMP_NARROW=1` logs the text pieces too.
+
 ## The plan
 
 1. **Read what each vertex program computes**, variant by variant, from the recompiled code and the interpreter

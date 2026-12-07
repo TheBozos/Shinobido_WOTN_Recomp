@@ -8,6 +8,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - Settings (F2), Video, Frame rate over 60: the trees, the buildings, the ground and the characters' limbs twitched
   back and forth (most when the camera moves); the frames between the game's are now steady. Reported by a player on
   0.1.6.
+- Widescreen (16:9): menu labels came apart from their buttons, out of their place: on the mission scroll "Next" ran
+  into "START button", "Help" drifted away from "SELECT button", and the title away from its icon. A label now
+  goes with its button, as in 4:3. Reported by a player on 0.1.6.
 
 ## [0.1.6] - 2026-12-06
 

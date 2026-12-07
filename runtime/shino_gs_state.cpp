@@ -1355,13 +1355,23 @@ namespace shino::gs
         // for x in the screen's left, middle or right third (the HUD's elements keep to their side).
         float anchorFor(float x, float width) { return x < width / 3.0f ? 0.0f : x > width * 2.0f / 3.0f ? width : width * 0.5f; }
         // A HUD primitive narrowed towards its anchor this frame: its vertices in the frame being built, its bounds as
-        // the game drew them (4:3) and the anchor it was narrowed towards.
+        // the game drew them (4:3) and the anchor it was narrowed towards. Text drawn through a camera (nativeTriangles:
+        // a flat, unturned 2D matrix: the menus' and the message boxes' letters) is narrowed towards the middle by the
+        // widened camera: a piece too, its vertices in the object's units (unit: those of a screen pixel).
         struct HudPiece
         {
             uint32_t first = 0, count = 0;
-            float x0 = 0, x1 = 0, y0 = 0, y1 = 0, anchor = 0, width = 0;
+            float x0 = 0, x1 = 0, y0 = 0, y1 = 0, anchor = 0, width = 0, unit = 1.0f;
+            bool text = false;
         };
         std::vector<HudPiece> g_hudPieces;
+        // This frame's bands (stretched across, their ends at the nearer edge): the pieces against their ends, outside
+        // them (a bar's caps), go with them, joined to nothing (a row of labels on the bar would carry a cap away).
+        struct HudBand
+        {
+            float x0, x1, y0, y1, width;
+        };
+        std::vector<HudBand> g_hudBands;
         // At the flip: the pieces that overlap or touch, one element of the HUD (a box and its borders, a row and its
         // ends, the life bar's parts), narrowed towards one anchor, its third by the whole element's bounds; a piece
         // narrowed towards another (a box's border in the screen's left third, its panel in the middle one) moved there.
@@ -1370,9 +1380,10 @@ namespace shino::gs
         {
             const size_t n = g_hudPieces.size();
             const uint32_t built = renderer.builtVertices();
-            if (n < 2u || built == 0u)
+            if (n == 0u || built == 0u)
             {
                 g_hudPieces.clear();
+                g_hudBands.clear();
                 return;
             }
             std::vector<uint32_t> group(n);
@@ -1384,12 +1395,32 @@ namespace shino::gs
                 return i;
             };
             constexpr float kTouch = 1.0f; // (GS pixels: pieces drawn edge to edge)
+            std::vector<bool> cap(n, false), pictured(n, false);
+            for (uint32_t i = 0; i < n; ++i)
+            {
+                const HudPiece &p = g_hudPieces[i];
+                for (const HudBand &b : g_hudBands)
+                    if (!p.text && b.width == p.width && p.y0 <= b.y1 + kTouch && b.y0 <= p.y1 + kTouch)
+                        cap[i] = cap[i] || (p.x1 <= b.x0 + kTouch && p.x1 >= b.x0 - kTouch) || (p.x0 >= b.x1 - kTouch && p.x0 <= b.x1 + kTouch);
+            }
             for (uint32_t i = 0; i < n; ++i)
                 for (uint32_t j = i + 1; j < n; ++j)
                 {
                     const HudPiece &a = g_hudPieces[i], &b = g_hudPieces[j];
-                    if (a.width == b.width && a.x0 <= b.x1 + kTouch && b.x0 <= a.x1 + kTouch && a.y0 <= b.y1 + kTouch &&
-                        b.y0 <= a.y1 + kTouch)
+                    if (a.width != b.width || cap[i] || cap[j])
+                        continue;
+                    bool joined = a.x0 <= b.x1 + kTouch && b.x0 <= a.x1 + kTouch && a.y0 <= b.y1 + kTouch && b.y0 <= a.y1 + kTouch;
+                    // A line's words, and the button pictures beside them ("SELECT button" Help, the circle and Next):
+                    // a word and what is on its row (overlapping half the lower's height), as tall within half again,
+                    // at most that height apart. (Not a box's end: much taller than its letters.)
+                    if (!joined && (a.text || b.text))
+                    {
+                        const float ha = a.y1 - a.y0, hb = b.y1 - b.y0, low = std::min(ha, hb), high = std::max(ha, hb);
+                        const float overlap = std::min(a.y1, b.y1) - std::max(a.y0, b.y0);
+                        const float gap = std::max(a.x0, b.x0) - std::min(a.x1, b.x1);
+                        joined = low > 0.0f && high <= low * 1.5f && overlap >= 0.5f * low && gap <= high;
+                    }
+                    if (joined)
                         group[root(i)] = root(j);
                 }
             std::vector<float> lo(n, 0.0f), hi(n, 0.0f);
@@ -1400,6 +1431,7 @@ namespace shino::gs
                 lo[r] = seen[r] ? std::min(lo[r], g_hudPieces[i].x0) : g_hudPieces[i].x0;
                 hi[r] = seen[r] ? std::max(hi[r], g_hudPieces[i].x1) : g_hudPieces[i].x1;
                 seen[r] = true;
+                pictured[r] = pictured[r] || !g_hudPieces[i].text;
             }
             // (the frame's vertices: appendVertices(0) is their end, good until the next append)
             bozo::render::Vertex *vertices = renderer.appendVertices(0) - built;
@@ -1408,13 +1440,16 @@ namespace shino::gs
                 const HudPiece &p = g_hudPieces[i];
                 const uint32_t r = root(i);
                 const float anchor = anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
-                if (anchor == p.anchor || p.first + p.count > built)
+                // (text with no picture of the HUD's: as the widened camera drew it, towards the middle, with the rest
+                // of the camera's 2D; with one, it goes where that goes: a button's label with its button)
+                if (anchor == p.anchor || p.first + p.count > built || !pictured[r])
                     continue;
-                const float shift = (anchor - p.anchor) * (1.0f - kWide);
+                const float shift = (anchor - p.anchor) * (1.0f - kWide) * p.unit;
                 for (uint32_t k = 0; k < p.count; ++k)
                     vertices[p.first + k].x += shift;
             }
             g_hudPieces.clear();
+            g_hudBands.clear();
         }
     }
 
@@ -1486,6 +1521,7 @@ namespace shino::gs
                 const bool band = !picture && !layer && x1 - x0 >= width * kWide;
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
                 {
+                    g_hudBands.push_back({x0, x1, y0, y1, width});
                     const float to0 = x0 * kWide, to1 = width - (width - x1) * kWide, scale = (to1 - to0) / (x1 - x0);
                     for (uint32_t j = 0; j < need[type]; ++j)
                         g[j].x = to0 + (g[j].x - x0) * scale;
@@ -1569,6 +1605,30 @@ namespace shino::gs
             m[4 * col + 0] -= ox * m[4 * col + 3];
             m[4 * col + 1] -= oy * m[4 * col + 3];
         }
+        // Widescreen: 2D drawn through a camera (flat and unturned: x from the vertices' x (and z: the letters' 520 adds
+        // it), y from their y alone; the radar's needle is a turned 3D model, moved by its camera) is a HUD piece narrowed
+        // towards the middle (regroupHud), its bounds as drawn for 4:3.
+        HudPiece text;
+        const float width = frameWidth(c);
+        const bool flat = narrowing() && count != 0u && width > 0.0f && m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f &&
+                          m[15] > 0.0f && m[0] > 0.0f && m[1] == 0.0f && m[2] == 0.0f && m[4] == 0.0f && m[9] == 0.0f;
+        if (flat)
+        {
+            float x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                const Vertex &v = vertices[i];
+                const float x = (m[0] * v.x + m[8] * v.z + m[12]) / m[15], y = (m[5] * v.y + m[13]) / m[15];
+                x0 = i ? std::min(x0, x) : x, x1 = i ? std::max(x1, x) : x;
+                y0 = i ? std::min(y0, y) : y, y1 = i ? std::max(y1, y) : y;
+            }
+            const float middle = width * 0.5f;
+            text.x0 = middle + (x0 - middle) / kWide, text.x1 = middle + (x1 - middle) / kWide;
+            text.y0 = y0, text.y1 = y1, text.anchor = middle, text.width = width, text.unit = m[15] / m[0], text.text = true;
+            if (static const bool dump = std::getenv("SHINO_DUMP_NARROW") != nullptr; dump)
+                std::printf("[narrow] flip %llu text x %.1f-%.1f y %.1f-%.1f tbp %x\n", static_cast<unsigned long long>(g_flips), text.x0,
+                            text.x1, y0, y1, static_cast<uint32_t>(c.tex0 & 0x3FFFu));
+        }
         const bool centred = g_objectKey != 0u && count != 0u && g_renderer.frameRate() != 0;
         if (centred)
         {
@@ -1606,8 +1666,15 @@ namespace shino::gs
         const auto [alo, ahi] = count ? sourceAlpha(make, lo, hi) : std::pair<uint32_t, uint32_t>{0u, 255u};
         if (!targetFor(make, into, alsoInto, &m, alo, ahi))
             return;
+        const uint32_t first = g_renderer.builtVertices();
         Vertex *p = place(into, alsoInto, count);
         std::copy(vertices, vertices + count, p);
+        if (flat) // (regrouped at the flip)
+        {
+            text.first = first;
+            text.count = g_renderer.builtVertices() - first;
+            g_hudPieces.push_back(text);
+        }
         if (centred)
             for (uint32_t i = 0; i < count; ++i)
             {
