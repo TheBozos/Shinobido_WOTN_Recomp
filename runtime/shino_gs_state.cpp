@@ -610,6 +610,11 @@ namespace shino::gs
         bool g_objectCentred = false;
         float g_objectCentre[3] = {};
         std::unordered_map<uint64_t, uint32_t> g_objectKinds;
+        // Each key's centre, kept from frame to frame: the same point of the object in both frames, so its matrix
+        // between them is the object's own. A character's vertices come posed (its bones applied): a centre taken anew
+        // each frame moved with the pose, and the frames between drew each of its parts shifted back toward the
+        // older frame's centre (by 1 - alpha of the move), a limb twitching at the game's rate.
+        std::unordered_map<uint64_t, std::array<float, 3>> g_centres, g_centresBefore;
         // The frame's vertices are made straight into the renderer's frame being built (Renderer::appendVertices): a
         // batch is a range of them, drawn at the flip (drawRange) without a copy; a two-pass draw's batches share one.
         bozo::render::Renderer &g_renderer = bozo::render::Renderer::instance();
@@ -1569,15 +1574,21 @@ namespace shino::gs
         {
             if (!g_objectCentred)
             {
-                double sum[3] = {};
-                for (uint32_t i = 0; i < count; ++i)
+                if (const auto kept = g_centresBefore.find(g_objectKey); kept != g_centresBefore.end())
+                    std::copy(kept->second.begin(), kept->second.end(), g_objectCentre);
+                else // (new: its first batch's centre)
                 {
-                    sum[0] += vertices[i].x;
-                    sum[1] += vertices[i].y;
-                    sum[2] += vertices[i].z;
+                    double sum[3] = {};
+                    for (uint32_t i = 0; i < count; ++i)
+                    {
+                        sum[0] += vertices[i].x;
+                        sum[1] += vertices[i].y;
+                        sum[2] += vertices[i].z;
+                    }
+                    for (int k = 0; k < 3; ++k)
+                        g_objectCentre[k] = static_cast<float>(sum[k] / count);
                 }
-                for (int k = 0; k < 3; ++k)
-                    g_objectCentre[k] = static_cast<float>(sum[k] / count);
+                g_centres[g_objectKey] = {g_objectCentre[0], g_objectCentre[1], g_objectCentre[2]};
                 g_objectCentred = true;
             }
             const float *o = g_objectCentre;
@@ -2111,6 +2122,8 @@ namespace shino::gs
             }
         renderer.setKey(0u);
         g_objectKinds.clear();
+        g_centresBefore.swap(g_centres);
+        g_centres.clear();
         g_objectKey = g_objectKind = 0;
         if (static const bool onShinoTestQuad = std::getenv("SHINO_TEST_QUAD") != nullptr; onShinoTestQuad) // presentation check: a red quad over the frame
         {

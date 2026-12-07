@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- Settings (F2), Video, Frame rate over 60: the trees, the buildings, the ground and the characters' limbs twitched
+  back and forth (most when the camera moves); the frames between the game's are now steady. Reported by a player on
+  0.1.6.
+
 ## [0.1.6] - 2026-12-06
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
