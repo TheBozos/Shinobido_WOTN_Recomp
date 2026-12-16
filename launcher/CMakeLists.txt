@@ -41,7 +41,12 @@ if(launcher_engine_pinned)
     set(LAUNCHER_BOZO_DIR "${bozo_engine_tree}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/bozo_engine.json")
 endif()
-if(NOT EXISTS "${LAUNCHER_BOZO_DIR}/runtime/app/png.cpp")
+# The engine's PNG writer (the screenshot): bozo_render's since BozoEngine 0.7.75's tree, bozo_app's before.
+set(LAUNCHER_PNG "${LAUNCHER_BOZO_DIR}/runtime/render/png_write.cpp")
+if(NOT EXISTS "${LAUNCHER_PNG}")
+    set(LAUNCHER_PNG "${LAUNCHER_BOZO_DIR}/runtime/app/png.cpp")
+endif()
+if(NOT EXISTS "${LAUNCHER_PNG}")
     message(FATAL_ERROR "No BozoEngine at ${LAUNCHER_BOZO_DIR}")
 endif()
 
@@ -122,7 +127,7 @@ list(JOIN LAUNCHER_VERSION_NUMBERS "," LAUNCHER_FILEVERSION)
 set(LAUNCHER_EXO2 "${_font_dir}/exo2.ttf")
 set(LAUNCHER_OFL "${_font_dir}/OFL.txt")
 set(LAUNCHER_SOURCES src/main.cpp src/ui.cpp src/window.cpp src/build_model.cpp src/config.cpp
-    "${LAUNCHER_BOZO_DIR}/runtime/app/png.cpp")
+    "${LAUNCHER_PNG}")
 
 if(WIN32)
     set(LAUNCHER_ICON "${_icon}")
