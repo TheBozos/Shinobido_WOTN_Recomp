@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- Widescreen (16:9): the pause menu's Check Mission page was stretched across the screen while its title, picture and
+  text stayed narrow, so they no longer sat on the paper. The page now keeps its shape, everything on it in place.
+  Reported by a player on 0.1.7.
+
 ## [0.1.7] - 2026-12-07
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
