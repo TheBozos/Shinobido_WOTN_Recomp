@@ -155,7 +155,15 @@ namespace shino::menu
             case Smoothing:
                 s.textureSmoothing = kSmoothings[std::clamp(nearestIndex(kSmoothings, s.textureSmoothing) + way, 0, int(std::size(kSmoothings)) - 1)];
                 break;
-            case Widescreen: s.widescreen = !s.widescreen; break;
+            case Widescreen: // Off, 16:9, 16:10 (Cross: the next one, round)
+            {
+                const int at = !s.widescreen ? 0 : s.widescreen16x10 ? 2 : 1;
+                const int to = way == 0 ? (at + 1) % 3 : std::clamp(at + way, 0, 2);
+                s.widescreen = to != 0;
+                if (to != 0)
+                    s.widescreen16x10 = to == 2;
+                break;
+            }
             default: return;
             }
             g.status.clear();
@@ -175,7 +183,7 @@ namespace shino::menu
             case RenderScale: std::snprintf(text, sizeof(text), "%d%%", int(std::lround(s.renderScale * 100))); return text;
             case AntiAliasing: return s.antiAliasing ? std::to_string(s.antiAliasing) + "x" : "Off";
             case Smoothing: return s.textureSmoothing == 0 ? "Off" : s.textureSmoothing == 1 ? "Trilinear" : std::to_string(s.textureSmoothing) + "x";
-            case Widescreen: return s.widescreen ? "16:9" : "Off";
+            case Widescreen: return !s.widescreen ? "Off" : s.widescreen16x10 ? "16:10" : "16:9";
             default: return "";
             }
         }
@@ -557,7 +565,7 @@ namespace shino::menu
         return true;
     }
 
-    void draw(float width, float height, bool wide)
+    void draw(float width, float height, float narrow)
     {
         // Every frame, whatever is on screen: the game draws text with its font in many places (the boot's screens, the
         // menus, the pause menu), not always where the pages open (the title's own items are pictures). Each texture
@@ -591,7 +599,7 @@ namespace shino::menu
         Mapper m;
         m.width = width;
         m.height = height;
-        m.xs = wide ? 0.75f : 1.0f;
+        m.xs = narrow; // a 4:3 picture's width in the one shown (1: not widescreen)
         if (g.page == Page::None)
             drawHint(m);
         else

@@ -21,7 +21,7 @@ namespace shino::menu
     bool titleInput(uint8_t *rdram, R5900Context *ctx, uint32_t pc);
     // At the flip, before the overlay is published (the game's thread): the hint on the game's list, or the page open.
     // `width` x `height`: the frame's screen (GS pixels); `wide`: the picture shown 16:9.
-    void draw(float width, float height, bool wide);
+    void draw(float width, float height, float narrow);
 
     // The window's settings (window builds; unset: the Video page says they are not available) and the game's end.
     void setVideoAccess(bozo::app::video::Shared (*shared)(), void (*post)(const bozo::app::video::Settings &, bool));

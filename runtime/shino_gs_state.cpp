@@ -24,6 +24,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
@@ -1329,16 +1330,31 @@ namespace shino::gs
             if (t->width == width && t->height == height)
                 out.push_back(t);
     }
-    bool (*widescreenWanted)() = nullptr;
-    void (*widescreenShown)(bool) = nullptr;
-    bool widescreenOn()
-    {
-        static const bool fromEnvironment = std::getenv("SHINO_WIDESCREEN") && *std::getenv("SHINO_WIDESCREEN") == '1';
-        return fromEnvironment || (widescreenWanted && widescreenWanted());
-    }
+    float (*widescreenWanted)() = nullptr;
+    void (*widescreenShown)(float) = nullptr;
     namespace
     {
-        constexpr float kWide = 0.75f;        // a 4:3 picture's width in a 16:9 one
+        float kWide = 0.75f;                  // a 4:3 picture's width in the widened one: 3/4 in 16:9, 5/6 in 16:10
+        float g_wideAspect = 16.0f / 9.0f;    // the shape the main camera was widened to (widenedTo)
+    }
+    void widenedTo(float aspect)
+    {
+        if (aspect > 0.0f)
+            g_wideAspect = aspect, kWide = (4.0f / 3.0f) / aspect;
+    }
+    float widescreenAspect()
+    {
+        static const float fromEnvironment = [] {
+            const char *e = std::getenv("SHINO_WIDESCREEN");
+            return !e ? 0.0f : std::string_view(e) == "16:10" ? 16.0f / 10.0f : (*e == '1' || std::string_view(e) == "16:9") ? 16.0f / 9.0f : 0.0f;
+        }();
+        if (fromEnvironment > 0.0f)
+            return fromEnvironment;
+        return widescreenWanted ? widescreenWanted() : 0.0f;
+    }
+    bool widescreenOn() { return widescreenAspect() > 0.0f; }
+    namespace
+    {
         ViewKind g_view = ViewKind::Unmarked; // the view last set up (its GS set-up's mark)
         bool g_frameWide = false;             // this frame's main view widened (the game drew it for 16:9)
         bool g_frameHad3D = false;            // a draw of the widened main view this frame (native or the GS packets')
@@ -1520,7 +1536,8 @@ namespace shino::gs
                 const bool layer = (left && right) || ((left || right) && x1 - x0 >= width * 0.5f);
                 // (a band is a bar: the pause menu's Check Mission paper, 0.78 of the screen across and nearly all its
                 // height, is a page, narrowed whole with its title, rules and text)
-                const bool band = !picture && !layer && x1 - x0 >= width * kWide && y1 - y0 <= width * 0.25f;
+                // (the game's 4:3 drawing judged, whatever the shape shown: 3/4 of its width in 16:9 and 16:10 alike)
+                const bool band = !picture && !layer && x1 - x0 >= width * 0.75f && y1 - y0 <= width * 0.25f;
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
                 {
                     g_hudBands.push_back({x0, x1, y0, y1, width});
@@ -2145,7 +2162,7 @@ namespace shino::gs
                             static_cast<unsigned long long>(g_flips), g_lastWide ? "4:3" : "16:9", g_frameWide, g_frameHad3D);
             g_lastWide = g_frameWide && g_frameHad3D;
             if (widescreenShown)
-                widescreenShown(g_lastWide);
+                widescreenShown(g_lastWide ? g_wideAspect : 0.0f);
             g_frameWide = g_frameHad3D = false;
             g_view = ViewKind::Unmarked;
         }
@@ -2218,7 +2235,7 @@ namespace shino::gs
         // The lists emptied, kept in the map (emit keeps a pointer to the last one); their vertices went with the frame.
         for (auto &[f, list] : g_frameDraws)
             list.clear();
-        menu::draw(screen.width, screen.height, g_lastWide); // the port's pages in the pause menu, over the frame
+        menu::draw(screen.width, screen.height, g_lastWide ? kWide : 1.0f); // the port's pages in the pause menu, over the frame
         g_drawn.clear();
         renderer.publishOverlay(screen);
         renderer.endFrame();

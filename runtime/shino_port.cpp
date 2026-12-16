@@ -1048,11 +1048,21 @@ namespace shino
                 const uint32_t camera = ctx->r[4].uw[0];
                 if (ctx->f[0] > 1.5f) // set up for 16:9 before the site above was here (an older save state)
                     ctx->f[0] = 4.0f / 3.0f;
-                const bool on = gs::widescreenOn() || rdram[kAspectSetting] != 0, main = camera == mainCamera(rdram);
+                // The shape: the port's setting (16:9 or 16:10), else the game's own 16:9
+                const float wanted = gs::widescreenAspect(), aspect = wanted > 0.0f ? wanted : rdram[kAspectSetting] != 0 ? 16.0f / 9.0f : 0.0f;
+                const bool on = aspect > 0.0f, main = camera == mainCamera(rdram);
                 if (main)
+                {
                     g_mainWidened = on;
-                const float wide = ctx->f[1] * ctx->f[0] * (4.0f / 3.0f);
-                ctx->f[0] = on ? wide : ctx->f[1] * ctx->f[0];
+                    gs::widenedTo(aspect);
+                }
+                // the widened tangent for a shape, and the radar's shift with it: half the widening at each side
+                // (an eighth of the screen in 16:9: wide / 16; a twelfth in 16:10: wide / 24)
+                const float base = ctx->f[1] * ctx->f[0]; // (before f0 is written below)
+                const auto widened = [base](float a) { return base * (a > 1.7f ? 4.0f / 3.0f : a * 0.75f); }; // (16:9: 4/3 exactly, as before)
+                const auto sideShift = [widened](float a) { return widened(a) / (a > 1.7f ? 16.0f : 24.0f); };
+                const float wide = widened(on ? aspect : 16.0f / 9.0f);
+                ctx->f[0] = on ? wide : base;
                 uint32_t view = 0;
                 std::memcpy(&view, rdram + ((camera + 0xf4u) & 0x1FFFFFFu), 4);
                 if (!main && view) // the projection's horizontal shift (view +0x78, read by 0x4377a0)
@@ -1062,9 +1072,11 @@ namespace shino
                     std::memcpy(&shift, rdram + ((view + 0x78u) & 0x1FFFFFFu), 4);
                     auto mine = written.find(view);
                     // the port's own: the one it wrote, or (after a save state's load) the widened view's
-                    if (shift == (mine == written.end() ? 0.0f : mine->second) || shift == wide / 16.0f)
+                    // (or one the port wrote for either shape: a save state's, made with another setting)
+                    if (shift == (mine == written.end() ? 0.0f : mine->second) || shift == sideShift(16.0f / 9.0f) ||
+                        shift == sideShift(1.6f))
                     {
-                        shift = on ? wide / 16.0f : 0.0f; // an eighth of the screen (measured: the radar's needle in its ring)
+                        shift = on ? sideShift(aspect) : 0.0f; // an eighth of the screen in 16:9 (measured: the radar's needle in its ring)
                         std::memcpy(rdram + ((view + 0x78u) & 0x1FFFFFFu), &shift, 4);
                         written[view] = shift;
                     }

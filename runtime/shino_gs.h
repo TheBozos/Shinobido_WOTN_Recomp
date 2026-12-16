@@ -41,11 +41,16 @@ namespace shino::gs
         Hud,
     };
     void screenPrimitives(uint64_t prim, const ScreenVertex *vertices, uint32_t count, Place place = Place::Scene);
-    // The window's hooks (window builds): whether widescreen is wanted (the Video tab's setting), and the picture's
-    // shape for the frame flipped (16:9 or the default). SHINO_WIDESCREEN=1 wants it without a window (tests).
-    extern bool (*widescreenWanted)();
-    extern void (*widescreenShown)(bool wide);
-    bool widescreenOn(); // wanted now (the setting, SHINO_WIDESCREEN)
+    // The window's hooks (window builds): the widescreen shape wanted (the Video tab's setting: 16/9, 16/10, or 0 off),
+    // and the picture's shape for the frame flipped (that shape, or 0 the default 4:3). SHINO_WIDESCREEN=1 (16:9) or
+    // =16:10 wants it without a window (tests).
+    extern float (*widescreenWanted)();
+    extern void (*widescreenShown)(float aspect);
+    float widescreenAspect(); // the shape wanted now (the setting, SHINO_WIDESCREEN), 0 when off
+    bool widescreenOn();      // wanted now
+    // The shape the main camera was widened to (shino_port.cpp, each time it sets the camera up): the HUD is narrowed
+    // to match (a 4:3 picture's width in that shape).
+    void widenedTo(float aspect);
     // The textures of a size the game's draws used since the last flip (decoded as they were drawn with; the game's
     // thread): the port's own pages find the game's font (1024 x 256) and brush (256 x 16) there (shino_menu.cpp),
     // wherever in GS memory the game put them.
