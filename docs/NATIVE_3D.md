@@ -590,6 +590,13 @@ about the middle; its anchor the middle; `unit` turns a pixel's shift into its v
 The radar's needle (a turned 3D model, its camera moved right to the ring: `shino_port.cpp`) is not flat: untouched.
 `SHINO_DUMP_NARROW=1` logs the text pieces too.
 
+Fixed 2026-12-16 (a player's report on 0.1.7: "texts bleed out"). The pause menu's Check Mission page is a paper 0.78
+of the screen across (x 61-458 of 512) and nearly its whole height: wider than 3/4, so it was a band, stretched across the
+16:9 picture with its ends at the edges, while its title, icon, rules, portrait and text were narrowed: they no longer
+sat on the paper as drawn. A band is a bar: only a primitive at most a quarter of the screen's width tall (the
+Hideout's bottom bar: 460 x 48) is one now; the paper is a piece like the others, and `regroupHud` narrows the page
+whole. `SHINO_TRACE_WIDE_CHANGES=1` prints each frame the picture's shape changes (16:9 or 4:3), with the frame's marks.
+
 ## The plan
 
 1. **Read what each vertex program computes**, variant by variant, from the recompiled code and the interpreter

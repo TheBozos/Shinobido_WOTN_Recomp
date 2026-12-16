@@ -1518,7 +1518,9 @@ namespace shino::gs
                                 static_cast<unsigned long long>(g_flips), static_cast<unsigned long long>(s_calls), i, type, x0, x1,
                                 y0, y1, int((attrs >> 4) & 1u), tbp, alpha, picture ? " picture" : "");
                 const bool layer = (left && right) || ((left || right) && x1 - x0 >= width * 0.5f);
-                const bool band = !picture && !layer && x1 - x0 >= width * kWide;
+                // (a band is a bar: the pause menu's Check Mission paper, 0.78 of the screen across and nearly all its
+                // height, is a page, narrowed whole with its title, rules and text)
+                const bool band = !picture && !layer && x1 - x0 >= width * kWide && y1 - y0 <= width * 0.25f;
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
                 {
                     g_hudBands.push_back({x0, x1, y0, y1, width});
@@ -2137,6 +2139,10 @@ namespace shino::gs
                     std::printf("[shino:packets]   %s\n", k.second.c_str());
                 g_packetDraws = {};
             }
+            if (static const bool changes = std::getenv("SHINO_TRACE_WIDE_CHANGES") != nullptr;
+                changes && (g_frameWide && g_frameHad3D) != g_lastWide)
+                std::printf("[shino:wide] flip %llu shown %s (main view widened %d drew %d)\n",
+                            static_cast<unsigned long long>(g_flips), g_lastWide ? "4:3" : "16:9", g_frameWide, g_frameHad3D);
             g_lastWide = g_frameWide && g_frameHad3D;
             if (widescreenShown)
                 widescreenShown(g_lastWide);
