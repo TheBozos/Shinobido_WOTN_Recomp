@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- Widescreen in 16:10 as well as 16:9, for 1920x1200 screens (asked for in issue #9): the Video tab's (and the pause
+  menu's) Widescreen is now Off / 16:9 / 16:10. The view widens to the shape chosen, and the HUD, menus, boxes and pages
+  keep in place and in proportion in either.
+
 ## [0.1.8] - 2026-12-16
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

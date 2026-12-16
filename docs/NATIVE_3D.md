@@ -545,6 +545,17 @@ pixel for pixel), both together the same again, the needle in its ring. The sett
 save state or a game save keeps it. The radar's shift is also recognised as the port's own after a save state's load (a
 state saved widescreen and loaded 4:3 had kept the shift, and lost its needle off the edge).
 
+**16:10 (2026-12-16, issue #9).** The engine's Widescreen is Off / 16:9 / 16:10 (BozoEngine #356:
+`video::offerWidescreen16x10`, `video::widescreenAspect`; `widescreen = 16:10` in video.ini, `SHINO_WIDESCREEN=16:10`
+for a hidden run). Everything above follows the shape A chosen: the main camera's tangent is widened by A / (4/3) (4/3
+exactly for 16:9, as before), the radar shifted by half the widening at each side (wide / 16 in 16:9, wide / 24 in
+16:10; either recognised after a save state's load), and the 2D narrowed by a 4:3 picture's width in A, `kWide` =
+(4/3) / A (3/4, 5/6; set by `gs::widenedTo` with the camera), the port's pause pages too. What counts as a band (3/4 of
+the screen across) is the game's 4:3 drawing judged, so it stays 3/4 in both. The game's own 16:9 setting stays 16:9.
+Checked: 16:9 and 4:3 captures of the regression scenes unchanged on the new engine (Kinu's idle pose aside), the RAM
+and sound of a walk and a movie byte for byte the same as 0.1.8's; 16:10 captures of the same scenes, Check Mission
+and the radar.
+
 **The 2D in a 16:9 frame.** All of it but the screen clears (VIF1 DIRECT, drawn natively since: Stage 2h) is the HUD's program, `0x4f3f60`:
 the HUD, the pause menu, the Hideout's help pages (each one full-screen picture: its text, portrait and menu in one
 texture). `gs::screenPrimitives` narrows each primitive by its bounds, which a quad's two triangles share (by its
