@@ -241,8 +241,6 @@ namespace shino
             case 0x0037e684u: // native site: addiu v0,v0,-1: an enemy action's countdown (+0xc)
             case 0x00390b00u: // native site: addiu v0,v0,1: a character state's frames (+0xcc8, 300)
             case 0x003923c8u: // native site: addiu v0,v0,1: a phase's frames (+0x7c, 51)
-            case 0x003b1384u: // native site: addiu v0,v0,1: an effect's frames against its length
-            case 0x003b179cu: // native site: addiu v0,v0,1: an effect's frames against its length
             case 0x003c0f74u: // native site: addiu v1,v1,1: a cycle's frames (+0x90, every 18)
             case 0x003c3980u: // native site: addiu v0,v0,1: a phase's frames (+0x80, 61)
             case 0x003ec278u: // native site: addiu v1,v1,1: a phase's frames (+0x20, 11)
@@ -294,8 +292,6 @@ namespace shino
             {0x0037e684u, 2, -1},
             {0x00390b00u, 2, 1},
             {0x003923c8u, 2, 1},
-            {0x003b1384u, 2, 1},
-            {0x003b179cu, 2, 1},
             {0x003c0f74u, 3, 1},
             {0x003c3980u, 2, 1},
             {0x003ec278u, 3, 1},
@@ -1019,6 +1015,20 @@ namespace shino
                     return false;
                 ctx->f[1] = ctx->f[2] - ctx->f[1] * consoleFrames(rdram);
                 return true;
+            // The same mode's pull-in where the camera's line of sight hits a wall or a floor (0x11f510): the eye moved
+            // 1/count of the way to the hit (+0x390) a frame while the countdown above runs from 10 (gp-0x7e18), a
+            // straight line there in 10 frames. Counted down by console frames, the count's last values fall between 0
+            // and 1 (or a rounding's hair above 0), and 1/count went past the hit: the eye through the bridge's deck
+            // and back, the camera jumping under the floor. The line's share of this frame: console frames / count,
+            // up to all of it.
+            case 0x00138178u: // native site: div.s f12,f1,f0: 1.0 / +0x380
+            {
+                if (!otherRate())
+                    return false;
+                const float k = consoleFrames(rdram), count = ctx->f[0];
+                ctx->f[12] = count > k ? k / count : 1.0f;
+                return true;
+            }
             case 0x001115b4u: // native site: sub.s f1,f3,f1: a character's fade from -1 - 0.125
                 if (!otherRate())
                     return false;
@@ -1050,12 +1060,12 @@ namespace shino
                     ctx->f[0] = 4.0f / 3.0f;
                 // The shape: the port's setting (16:9 or 16:10), else the game's own 16:9
                 const float wanted = gs::widescreenAspect(), aspect = wanted > 0.0f ? wanted : rdram[kAspectSetting] != 0 ? 16.0f / 9.0f : 0.0f;
-                const bool on = aspect > 0.0f, main = camera == mainCamera(rdram);
+                const bool main = camera == mainCamera(rdram);
                 if (main)
-                {
-                    g_mainWidened = on;
                     gs::widenedTo(aspect);
-                }
+                const bool on = aspect > 0.0f && gs::wideFrame(); // (wanted, and this frame built widened)
+                if (main)
+                    g_mainWidened = on;
                 // the widened tangent for a shape, and the radar's shift with it: half the widening at each side
                 // (an eighth of the screen in 16:9: wide / 16; a twelfth in 16:10: wide / 24)
                 const float base = ctx->f[1] * ctx->f[0]; // (before f0 is written below)
