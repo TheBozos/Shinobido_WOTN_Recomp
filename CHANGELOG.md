@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-18
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - Ultrawide widescreen (issue #17): the Video tab's (and the pause menu's) Widescreen also offers 21:9, 32:9 and 48:9,
   and a "HUD (ultrawide)" choice keeps the HUD at the screen's edges or within the middle 16:9.
