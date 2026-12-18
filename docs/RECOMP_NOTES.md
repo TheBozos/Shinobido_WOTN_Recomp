@@ -1280,10 +1280,13 @@ console's time, its limit in frames as the game wrote it. They are the character
 `0x168b80`, `0x16cc44`, `0x16f02c`, `0x16fa34`, `0x173b08`, `0x173ed4`, `0x390b00`), their countdowns (`0x16d89c`,
 `0x16f428`, `0x16f584`), the patrol routes' waits (`0x16d684`), enemies' and bosses' (`0x34e1a4`, `0x351198`, `0x354bf0`,
 `0x35f65c`, `0x35f6f0`, `0x374b98`, `0x37cd30`, `0x37ce20`, `0x37d524`, `0x37d5e0`, `0x37d618`, `0x37d748`, `0x37da20`,
-`0x37e684`, `0x3923c8`, `0x3c0f74`, `0x3c3980`, `0x3ec278`), effects' lengths (`0x3b1384`, `0x3b179c`, `0x3f8760`,
+`0x37e684`, `0x3923c8`, `0x3c0f74`, `0x3c3980`, `0x3ec278`), effects' lengths (`0x3f8760`,
 `0x3f8784`), the pad's idle count and a button combination held (`0x1221e0`, `0x108a88`), the Hideout's (`0x24eb38`). (A
 menu's repeat delay, `0x389304`, was one of them until 2026-11-30: it counts the pad's repeats, not frames; see
-"Compared at 25 and 60".)
+"Compared at 25 and 60". So were `0x3b1384` and `0x3b179c` until 2026-12-18, taken for effects' lengths: they count
+the entries added to a list (each at its base + count x 0x90, the count against the list's room at +8), so that at 60
+the list lost entries, among them what the camera's collision reads: the camera went below the bridge's deck when
+tilted up, its height pinned at 0, issue #15.)
 
 A timer is only patched where nothing in its own update moves by a fixed amount a frame: an effect whose length is
 counted in frames and whose values step a frame would, with only its length in console time, last the console's time
@@ -1438,6 +1441,10 @@ rate than the console's:
   `0x1d94c8`, `0x1d94e0`).
 - **Countdowns by 1.0 a frame**: a camera mode's (`0x137a40`, it calls the camera's easing; +0x380, `0x1381d0`), two
   seen in Kabuto's fight (`0x3c3170` +0x314, `0x3c31a4`; `0x35ff70` +0x20, `0x35fff0`).
+  The camera mode's pull-in uses that count too: its eye moved `1/count` of the way to where its line of sight hit
+  (+0x390) a frame (`0x138178`), a straight line in 10 frames. Counted by console frames, the count's last values
+  fell below 1 and the share went past the hit (the camera under the bridge's deck at 60 fps, issue #15): the
+  share is console frames / count, up to 1.
 Harmless: offsets added to a scratch vector before a ray test (`0x239138`, `0x10d2fc`), a grid's layout (`0x1c8370`),
 angle wraps by pi/2, 2 pi or 256/15 (`0x163c98`, `0x346b50`, the widget's), a sentinel (`0x18f850`), and the fixed
 before (the mist, the clouds, the fog, the debris, the boss effect).

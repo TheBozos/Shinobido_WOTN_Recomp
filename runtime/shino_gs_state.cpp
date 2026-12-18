@@ -1336,12 +1336,16 @@ namespace shino::gs
     {
         float kWide = 0.75f;                  // a 4:3 picture's width in the widened one: 3/4 in 16:9, 5/6 in 16:10
         float g_wideAspect = 16.0f / 9.0f;    // the shape the main camera was widened to (widenedTo)
+        float g_wantAspect = 0.0f;            // the shape wanted when the main camera was last set up (0: 4:3)
+        bool g_wideFrame = false;             // this frame built for the widened picture (decided at the flip before)
     }
     void widenedTo(float aspect)
     {
+        g_wantAspect = aspect;
         if (aspect > 0.0f)
             g_wideAspect = aspect, kWide = (4.0f / 3.0f) / aspect;
     }
+    bool wideFrame() { return g_wideFrame; }
     float widescreenAspect()
     {
         static const float fromEnvironment = [] {
@@ -1357,13 +1361,18 @@ namespace shino::gs
     {
         ViewKind g_view = ViewKind::Unmarked; // the view last set up (its GS set-up's mark)
         bool g_frameWide = false;             // this frame's main view widened (the game drew it for 16:9)
-        bool g_frameHad3D = false;            // a draw of the widened main view this frame (native or the GS packets')
+        bool g_frameHad3D = false;            // a draw of the main view this frame, widened or not (native or the GS
+                                              // packets'; not 2D through its camera, the menus' letters)
         bool g_lastWide = false;              // the frame before shown 16:9
-        // the HUD narrowed: this frame's main view widened so far, or the last frame's (the HUD may come before the 3D)
-        bool narrowing() { return g_frameWide || g_lastWide; }
+        // The 2D narrowed: in a frame built for the widened picture. Decided once a frame, at the flip before (a frame
+        // drew 3D: the next one is widened), so the camera, the 2D and the picture shown agree within a frame: each
+        // frame deciding by its own draws as they came narrowed the 2D of frames shown 4:3 (the boot's memory card box,
+        // the title, whose camera is widened but draws no 3D) and showed 16:9 pages of the title's menus whose only
+        // draws through the camera are their letters.
+        bool narrowing() { return g_wideFrame; }
         void noteDraw()
         {
-            if (g_view == ViewKind::MainWide)
+            if (g_view == ViewKind::MainWide || g_view == ViewKind::Main)
                 g_frameHad3D = true;
         }
         float frameWidth(const Context &c) { return float(((c.frame >> 16) & 0x3Fu) * 64u); }
@@ -1533,7 +1542,11 @@ namespace shino::gs
                     std::printf("[narrow] flip %llu batch %llu prim %u type %u x %.1f-%.1f y %.1f-%.1f textured %d tbp %x alpha %u%s\n",
                                 static_cast<unsigned long long>(g_flips), static_cast<unsigned long long>(s_calls), i, type, x0, x1,
                                 y0, y1, int((attrs >> 4) & 1u), tbp, alpha, picture ? " picture" : "");
-                const bool layer = (left && right) || ((left || right) && x1 - x0 >= width * 0.5f);
+                // (the vignette's quarters, faint, shrink below half the screen in the shadows (to 250 of 512 at least):
+                // pieces then, they joined the life bar, the eye and the radar into one element narrowed towards the
+                // middle, the HUD drawn as in 4:3 for as long, with the vignette's dark edges inside the picture)
+                const bool faintCorner = (left || right) && x1 - x0 >= width * 0.4f && y1 - y0 >= width * 0.4f && alpha < 0x80u;
+                const bool layer = (left && right) || ((left || right) && x1 - x0 >= width * 0.5f) || faintCorner;
                 // (a band is a bar: the pause menu's Check Mission paper, 0.78 of the screen across and nearly all its
                 // height, is a page, narrowed whole with its title, rules and text)
                 // (the game's 4:3 drawing judged, whatever the shape shown: 3/4 of its width in 16:9 and 16:10 alike)
@@ -1674,7 +1687,10 @@ namespace shino::gs
             for (int r = 0; r < 4; ++r) // m x T(o): column 3 is m (o, 1)
                 m[12 + r] += o[0] * m[r] + o[1] * m[4 + r] + o[2] * m[8 + r];
         }
-        noteDraw(); // widescreen: the views drawn for 16:9 by the game
+        // widescreen: the main view's 3D makes the next frame a widened one (not its 2D: letters through the camera)
+        if (!(count != 0u && m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f && m[15] > 0.0f && m[0] > 0.0f && m[1] == 0.0f &&
+              m[2] == 0.0f && m[4] == 0.0f && m[9] == 0.0f))
+            noteDraw();
         Batch *into = nullptr, *alsoInto = nullptr;
         uint32_t lo = 255, hi = 0; // the vertices' alpha (Gouraud: the triangles' corners)
         for (uint32_t i = 0; i < count; ++i)
@@ -2156,13 +2172,13 @@ namespace shino::gs
                     std::printf("[shino:packets]   %s\n", k.second.c_str());
                 g_packetDraws = {};
             }
-            if (static const bool changes = std::getenv("SHINO_TRACE_WIDE_CHANGES") != nullptr;
-                changes && (g_frameWide && g_frameHad3D) != g_lastWide)
+            if (static const bool changes = std::getenv("SHINO_TRACE_WIDE_CHANGES") != nullptr; changes && g_wideFrame != g_lastWide)
                 std::printf("[shino:wide] flip %llu shown %s (main view widened %d drew %d)\n",
                             static_cast<unsigned long long>(g_flips), g_lastWide ? "4:3" : "16:9", g_frameWide, g_frameHad3D);
-            g_lastWide = g_frameWide && g_frameHad3D;
+            g_lastWide = g_wideFrame;
             if (widescreenShown)
                 widescreenShown(g_lastWide ? g_wideAspect : 0.0f);
+            g_wideFrame = g_wantAspect > 0.0f && g_frameHad3D; // the next frame's
             g_frameWide = g_frameHad3D = false;
             g_view = ViewKind::Unmarked;
         }

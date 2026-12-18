@@ -4,6 +4,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- Widescreen: the HUD no longer jumps towards the middle for a moment when the ninja steps into the shadows (the
+  screen's dark edges were taken for part of the HUD; issue #14).
+- Widescreen: the boot's memory card box, the title screen and its menus are no longer squeezed towards the middle
+  in their 4:3 picture (issue #16).
+- At 60 frames a second, the camera no longer sinks under the floor (below the bridge's deck) when tilted up
+  (issue #15).
+
 ## [0.1.9] - 2026-12-16
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

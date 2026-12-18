@@ -50,7 +50,10 @@ namespace shino::gs
     bool widescreenOn();      // wanted now
     // The shape the main camera was widened to (shino_port.cpp, each time it sets the camera up): the HUD is narrowed
     // to match (a 4:3 picture's width in that shape).
-    void widenedTo(float aspect);
+    void widenedTo(float aspect); // (0: not wanted)
+    // This frame built for the widened picture: the shape wanted and the frame before drew the main view's 3D (decided
+    // at the flip; the camera is widened, the 2D narrowed and the picture shown wide by it, all of a frame alike).
+    bool wideFrame();
     // The textures of a size the game's draws used since the last flip (decoded as they were drawn with; the game's
     // thread): the port's own pages find the game's font (1024 x 256) and brush (256 x 16) there (shino_menu.cpp),
     // wherever in GS memory the game put them.
