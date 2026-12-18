@@ -1067,10 +1067,17 @@ namespace shino
                 if (main)
                     g_mainWidened = on;
                 // the widened tangent for a shape, and the radar's shift with it: half the widening at each side
-                // (an eighth of the screen in 16:9: wide / 16; a twelfth in 16:10: wide / 24)
+                // (an eighth of the screen in 16:9: wide / 16; a twelfth in 16:10: wide / 24), less where the HUD is
+                // kept within 16:9 (its ring there: wide x (span - 4:3's width) / 4)
                 const float base = ctx->f[1] * ctx->f[0]; // (before f0 is written below)
-                const auto widened = [base](float a) { return base * (a > 1.7f ? 4.0f / 3.0f : a * 0.75f); }; // (16:9: 4/3 exactly, as before)
-                const auto sideShift = [widened](float a) { return widened(a) / (a > 1.7f ? 16.0f : 24.0f); };
+                const auto is169 = [](float a) { return std::fabs(a - 16.0f / 9.0f) < 0.01f; };
+                const auto widened = [base, is169](float a) { return base * (is169(a) ? 4.0f / 3.0f : a * 0.75f); }; // (16:9: 4/3 exactly, as before)
+                const auto shiftFor = [widened, is169](float a, float span) { // (16:9 and 16:10 as before, exactly)
+                    if (span == 1.0f && (is169(a) || std::fabs(a - 1.6f) < 0.01f))
+                        return widened(a) / (is169(a) ? 16.0f : 24.0f);
+                    return widened(a) * (span - (4.0f / 3.0f) / a) / 4.0f;
+                };
+                const auto sideShift = [shiftFor](float a) { return shiftFor(a, gs::hudSpan(a)); };
                 const float wide = widened(on ? aspect : 16.0f / 9.0f);
                 ctx->f[0] = on ? wide : base;
                 uint32_t view = 0;
@@ -1083,8 +1090,10 @@ namespace shino
                     auto mine = written.find(view);
                     // the port's own: the one it wrote, or (after a save state's load) the widened view's
                     // (or one the port wrote for either shape: a save state's, made with another setting)
-                    if (shift == (mine == written.end() ? 0.0f : mine->second) || shift == sideShift(16.0f / 9.0f) ||
-                        shift == sideShift(1.6f))
+                    bool ours = shift == (mine == written.end() ? 0.0f : mine->second);
+                    for (const float a : {16.0f / 9.0f, 1.6f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f})
+                        ours = ours || shift == shiftFor(a, 1.0f) || shift == shiftFor(a, std::min(1.0f, (16.0f / 9.0f) / a));
+                    if (ours)
                     {
                         shift = on ? sideShift(aspect) : 0.0f; // an eighth of the screen in 16:9 (measured: the radar's needle in its ring)
                         std::memcpy(rdram + ((view + 0x78u) & 0x1FFFFFFu), &shift, 4);

@@ -50,7 +50,8 @@ What runs natively:
 What the PC adds:
 - **60 frames a second** by default, through the game's own frame timer (its jumps and falls kept on the console's
   path); `SHINO_60FPS=0` runs it at 25, as on a PAL console.
-- **Widescreen** (the Video tab): 16:9 or 16:10; the game's cameras widened (Hor+), so it projects, culls and clips for that shape itself;
+- **Widescreen** (the Video tab): 16:9, 16:10, or ultrawide 21:9, 32:9 and 48:9 (the HUD at the screen's edges or
+  within the middle 16:9); the game's cameras widened (Hor+), so it projects, culls and clips for that shape itself;
   the HUD kept in proportion. The movies and the menus' pictures stay 4:3.
 - **The 3D at the window's resolution**, not the console's 512 or 640 wide, and sharper still with the Video tab's
   render scale (2 to 4: the 3D drawn that many times larger and averaged down) and anti-aliasing (MSAA 2x to 8x);

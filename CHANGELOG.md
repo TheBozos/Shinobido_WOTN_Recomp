@@ -4,6 +4,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- Ultrawide widescreen (issue #17): the Video tab's (and the pause menu's) Widescreen also offers 21:9, 32:9 and 48:9,
+  and a "HUD (ultrawide)" choice keeps the HUD at the screen's edges or within the middle 16:9.
+- With a binding on the mouse's movement (mouse look), the window keeps the cursor captured while it has focus (issue
+  #12; BozoEngine 0.7.86).
+
 ### Fixed
 - Widescreen: the HUD no longer jumps towards the middle for a moment when the ninja steps into the shadows (the
   screen's dark edges were taken for part of the HUD; issue #14).

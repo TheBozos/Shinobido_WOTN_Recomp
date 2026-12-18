@@ -281,7 +281,8 @@ int main(int argc, char **argv)
     // The player's video settings (video.ini and the Video tab: the size, mode, render scale, widescreen ...; PS2X_*
     // over them) for a run shown; a hidden (scripted) run keeps the window's defaults, its captures the same size.
     bozo::app::video::offerWidescreen(true);
-    bozo::app::video::offerWidescreen16x10(true); // the views widened to either shape (shino_port.cpp, shino_gs_state.cpp)
+    bozo::app::video::offerWidescreen16x10(true); // the views widened to any shape (shino_port.cpp, shino_gs_state.cpp)
+    bozo::app::video::offerWidescreenUltrawide(true); // 21:9, 32:9, 48:9, the HUD at the edges or within 16:9
     if (!windowOptions.hidden)
     {
         bozo::app::video::loadAtStartup(windowOptions.width, windowOptions.height);
@@ -649,6 +650,7 @@ int main(int argc, char **argv)
         shino::menu::setVideoAccess(&bozo::app::video::shared, &bozo::app::video::post);
         // Widescreen (the Video tab's, PS2X_WIDESCREEN): the views widened and the picture shown 16:9 (shino_gs_state.cpp)
         shino::gs::widescreenWanted = [] { return bozo::app::video::widescreenAspect(bozo::app::video::shared().applied); };
+        shino::gs::widescreenHudWanted = [] { return bozo::app::video::shared().applied.widescreenHud16x9; };
         shino::gs::widescreenShown = [](float aspect) { bozo::app::setPictureAspect(aspect); };
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
