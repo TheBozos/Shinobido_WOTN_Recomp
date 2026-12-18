@@ -1331,10 +1331,12 @@ namespace shino::gs
                 out.push_back(t);
     }
     float (*widescreenWanted)() = nullptr;
+    bool (*widescreenHudWanted)() = nullptr;
     void (*widescreenShown)(float) = nullptr;
     namespace
     {
         float kWide = 0.75f;                  // a 4:3 picture's width in the widened one: 3/4 in 16:9, 5/6 in 16:10
+        float g_hudSpan = 1.0f;               // the HUD's edges' place: the screen's edges (1) or a 16:9 area's (hudSpan)
         float g_wideAspect = 16.0f / 9.0f;    // the shape the main camera was widened to (widenedTo)
         float g_wantAspect = 0.0f;            // the shape wanted when the main camera was last set up (0: 4:3)
         bool g_wideFrame = false;             // this frame built for the widened picture (decided at the flip before)
@@ -1343,14 +1345,25 @@ namespace shino::gs
     {
         g_wantAspect = aspect;
         if (aspect > 0.0f)
-            g_wideAspect = aspect, kWide = (4.0f / 3.0f) / aspect;
+            g_wideAspect = aspect, kWide = (4.0f / 3.0f) / aspect, g_hudSpan = hudSpan(aspect);
+    }
+    float hudSpan(float aspect)
+    {
+        static const bool fromEnvironment = [] {
+            const char *e = std::getenv("SHINO_WIDESCREEN_HUD");
+            return e && std::string_view(e) == "16:9";
+        }();
+        const bool within = fromEnvironment || (widescreenHudWanted && widescreenHudWanted());
+        return within && aspect > 16.0f / 9.0f ? (16.0f / 9.0f) / aspect : 1.0f;
     }
     bool wideFrame() { return g_wideFrame; }
     float widescreenAspect()
     {
         static const float fromEnvironment = [] {
             const char *e = std::getenv("SHINO_WIDESCREEN");
-            return !e ? 0.0f : std::string_view(e) == "16:10" ? 16.0f / 10.0f : (*e == '1' || std::string_view(e) == "16:9") ? 16.0f / 9.0f : 0.0f;
+            const std::string_view v = e ? e : "";
+            return v == "16:10" ? 16.0f / 10.0f : v == "21:9" ? 64.0f / 27.0f : v == "32:9" ? 32.0f / 9.0f : v == "48:9" ? 48.0f / 9.0f
+                   : (v == "1" || v == "16:9") ? 16.0f / 9.0f : 0.0f;
         }();
         if (fromEnvironment > 0.0f)
             return fromEnvironment;
@@ -1379,6 +1392,9 @@ namespace shino::gs
         // Where a 4:3 drawing at screen x stays put in the 16:9 picture: the left edge, the centre or the right edge
         // for x in the screen's left, middle or right third (the HUD's elements keep to their side).
         float anchorFor(float x, float width) { return x < width / 3.0f ? 0.0f : x > width * 2.0f / 3.0f ? width : width * 0.5f; }
+        // Where an anchor (the 4:3 drawing's left edge, middle or right edge) is in the widened picture: the screen's
+        // edges, or (the HUD within 16:9 in an ultrawide shape) the 16:9 area's.
+        float placedAt(float anchor, float width) { return width * 0.5f + (anchor - width * 0.5f) * g_hudSpan; }
         // A HUD primitive narrowed towards its anchor this frame: its vertices in the frame being built, its bounds as
         // the game drew them (4:3) and the anchor it was narrowed towards. Text drawn through a camera (nativeTriangles:
         // a flat, unturned 2D matrix: the menus' and the message boxes' letters) is narrowed towards the middle by the
@@ -1469,7 +1485,7 @@ namespace shino::gs
                 // of the camera's 2D; with one, it goes where that goes: a button's label with its button)
                 if (anchor == p.anchor || p.first + p.count > built || !pictured[r])
                     continue;
-                const float shift = (anchor - p.anchor) * (1.0f - kWide) * p.unit;
+                const float shift = (anchor - p.anchor) * (g_hudSpan - kWide) * p.unit;
                 for (uint32_t k = 0; k < p.count; ++k)
                     vertices[p.first + k].x += shift;
             }
@@ -1554,15 +1570,17 @@ namespace shino::gs
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
                 {
                     g_hudBands.push_back({x0, x1, y0, y1, width});
-                    const float to0 = x0 * kWide, to1 = width - (width - x1) * kWide, scale = (to1 - to0) / (x1 - x0);
+                    const float to0 = placedAt(0.0f, width) + x0 * kWide, to1 = placedAt(width, width) - (width - x1) * kWide;
+                    const float scale = (to1 - to0) / (x1 - x0);
                     for (uint32_t j = 0; j < need[type]; ++j)
                         g[j].x = to0 + (g[j].x - x0) * scale;
                 }
                 else if (picture || !layer)
                 {
                     const float anchor = picture ? width * 0.5f : anchorFor((x0 + x1) * 0.5f, width);
+                    const float to = placedAt(anchor, width);
                     for (uint32_t j = 0; j < need[type]; ++j)
-                        g[j].x = anchor + (g[j].x - anchor) * kWide;
+                        g[j].x = to + (g[j].x - anchor) * kWide;
                     if (!picture)
                     {
                         toAnchor = true;

@@ -63,6 +63,7 @@ namespace shino::menu
             AntiAliasing,
             Smoothing,
             Widescreen,
+            WideHud,
             ApplyVideo,
             VideoRows
         };
@@ -125,6 +126,15 @@ namespace shino::menu
                     best = i;
             return best;
         }
+        // The Widescreen row's place: 0 off, 1 16:9, 2 16:10, 3-5 21:9, 32:9, 48:9
+        int widescreenShape(const video::Settings &s)
+        {
+            if (!s.widescreen)
+                return 0;
+            if (s.widescreenUltrawide >= 1 && s.widescreenUltrawide <= 3)
+                return 2 + s.widescreenUltrawide;
+            return s.widescreen16x10 ? 2 : 1;
+        }
         void stepVideo(int way)
         {
             video::Settings &s = g.edited;
@@ -155,15 +165,22 @@ namespace shino::menu
             case Smoothing:
                 s.textureSmoothing = kSmoothings[std::clamp(nearestIndex(kSmoothings, s.textureSmoothing) + way, 0, int(std::size(kSmoothings)) - 1)];
                 break;
-            case Widescreen: // Off, 16:9, 16:10 (Cross: the next one, round)
+            case Widescreen: // Off, 16:9, 16:10, 21:9, 32:9, 48:9 (Cross: the next one, round)
             {
-                const int at = !s.widescreen ? 0 : s.widescreen16x10 ? 2 : 1;
-                const int to = way == 0 ? (at + 1) % 3 : std::clamp(at + way, 0, 2);
+                const int at = widescreenShape(s);
+                const int to = way == 0 ? (at + 1) % 6 : std::clamp(at + way, 0, 5);
                 s.widescreen = to != 0;
                 if (to != 0)
-                    s.widescreen16x10 = to == 2;
+                {
+                    s.widescreenUltrawide = to >= 3 ? to - 2 : 0;
+                    if (to < 3)
+                        s.widescreen16x10 = to == 2;
+                }
                 break;
             }
+            case WideHud: // the HUD in the ultrawide shapes: at the screen's edges or within 16:9
+                s.widescreenHud16x9 = way == 0 ? !s.widescreenHud16x9 : way > 0;
+                break;
             default: return;
             }
             g.status.clear();
@@ -183,7 +200,12 @@ namespace shino::menu
             case RenderScale: std::snprintf(text, sizeof(text), "%d%%", int(std::lround(s.renderScale * 100))); return text;
             case AntiAliasing: return s.antiAliasing ? std::to_string(s.antiAliasing) + "x" : "Off";
             case Smoothing: return s.textureSmoothing == 0 ? "Off" : s.textureSmoothing == 1 ? "Trilinear" : std::to_string(s.textureSmoothing) + "x";
-            case Widescreen: return !s.widescreen ? "Off" : s.widescreen16x10 ? "16:10" : "16:9";
+            case Widescreen:
+            {
+                static const char *kShapes[] = {"Off", "16:9", "16:10", "21:9", "32:9", "48:9"};
+                return kShapes[widescreenShape(s)];
+            }
+            case WideHud: return s.widescreenHud16x9 ? "Within 16:9" : "Screen edges";
             default: return "";
             }
         }
@@ -449,7 +471,7 @@ namespace shino::menu
                     text(glyphs, m, "available in this run.", left, top + step, size, kText);
                     break;
                 }
-                const char *labels[VideoRows] = {"Window", "Resolution", "Render scale", "Anti-aliasing", "Texture smoothing", "Widescreen", "Apply and save"};
+                const char *labels[VideoRows] = {"Window", "Resolution", "Render scale", "Anti-aliasing", "Texture smoothing", "Widescreen", "HUD (ultrawide)", "Apply and save"};
                 for (int i = 0; i < VideoRows; ++i)
                     row(i, labels[i], i == ApplyVideo ? std::string() : videoValue(i, g.edited, shared));
                 break;

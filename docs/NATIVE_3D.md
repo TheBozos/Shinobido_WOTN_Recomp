@@ -556,6 +556,15 @@ Checked: 16:9 and 4:3 captures of the regression scenes unchanged on the new eng
 and sound of a walk and a movie byte for byte the same as 0.1.8's; 16:10 captures of the same scenes, Check Mission
 and the radar.
 
+**Ultrawide (2026-12-18, issue #17).** The engine's Widescreen also offers 21:9 (64/27), 32:9 and 48:9 (BozoEngine
+#381: `video::offerWidescreenUltrawide`, `Settings::widescreenUltrawide`; `widescreen = 32:9` in video.ini,
+`SHINO_WIDESCREEN=32:9`), and a "HUD (ultrawide)" choice, Screen edges or Within 16:9 (`widescreenHud16x9`,
+`widescreen_hud = 16:9`, `SHINO_WIDESCREEN_HUD=16:9`). The camera widens to the shape as above; a 4:3 drawing's
+pieces still narrow by `kWide`, but with the HUD within 16:9 their anchors are placed by `gs::hudSpan` = (16/9) / A
+from the middle (`placedAt`), bands span that 16:9 width, and the radar's shift is the widening times (span - kWide) /
+4 (each shape and span recognised after a load). Checked: captures of the play scene in 21:9, 32:9 (both HUD
+choices) and 48:9, the radar's needle in its ring in each.
+
 **The 2D in a 16:9 frame.** All of it but the screen clears (VIF1 DIRECT, drawn natively since: Stage 2h) is the HUD's program, `0x4f3f60`:
 the HUD, the pause menu, the Hideout's help pages (each one full-screen picture: its text, portrait and menu in one
 texture). `gs::screenPrimitives` narrows each primitive by its bounds, which a quad's two triangles share (by its

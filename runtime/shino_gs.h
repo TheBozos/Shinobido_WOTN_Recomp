@@ -41,13 +41,18 @@ namespace shino::gs
         Hud,
     };
     void screenPrimitives(uint64_t prim, const ScreenVertex *vertices, uint32_t count, Place place = Place::Scene);
-    // The window's hooks (window builds): the widescreen shape wanted (the Video tab's setting: 16/9, 16/10, or 0 off),
-    // and the picture's shape for the frame flipped (that shape, or 0 the default 4:3). SHINO_WIDESCREEN=1 (16:9) or
-    // =16:10 wants it without a window (tests).
+    // The window's hooks (window builds): the widescreen shape wanted (the Video tab's setting: 16/9, 16/10, 21:9's
+    // 64/27, 32/9, 48/9, or 0 off), the HUD kept within 16:9 in the ultrawide shapes (the Video tab's HUD row), and the
+    // picture's shape for the frame flipped (that shape, or 0 the default 4:3). SHINO_WIDESCREEN=1 (16:9), =16:10,
+    // =21:9, =32:9 or =48:9 wants it without a window (tests); SHINO_WIDESCREEN_HUD=16:9 the HUD within 16:9.
     extern float (*widescreenWanted)();
+    extern bool (*widescreenHudWanted)();
     extern void (*widescreenShown)(float aspect);
     float widescreenAspect(); // the shape wanted now (the setting, SHINO_WIDESCREEN), 0 when off
     bool widescreenOn();      // wanted now
+    // The HUD's span in a shape: the part of the screen's width its edges are at (1: the screen's edges; with the HUD
+    // kept within 16:9, a 16:9 area's: 3/4 in 32:9).
+    float hudSpan(float aspect);
     // The shape the main camera was widened to (shino_port.cpp, each time it sets the camera up): the HUD is narrowed
     // to match (a 4:3 picture's width in that shape).
     void widenedTo(float aspect); // (0: not wanted)
