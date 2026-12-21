@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-21
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Fixed
 - Above 60 frames a second, guards, bodies and crates no longer deform for a moment (a guard's arms drawn off his body)
   when alike ones are drawn in another order (issue #23).
@@ -11,6 +16,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - With a widescreen on, the Settings page keeps its layout when Aspect Ratio is toggled (the text no longer stretches
   and clips), its selected row stays in line with the others, and no stray "/" shows beside it (issue #21).
 - At 60 frames a second and above, the camera trails the ninja as loosely as on the console (it followed too tightly).
+- Texture smoothing (trilinear or anisotropic) no longer makes the frame rate stutter: the textures the game swaps
+  every frame keep their smoothed copies (issue #26; BozoEngine 0.7.93).
 
 ## [0.1.10] - 2026-12-18
 
