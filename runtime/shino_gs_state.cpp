@@ -1480,13 +1480,31 @@ namespace shino::gs
                 seen[r] = true;
                 pictured[r] = pictured[r] || !g_hudPieces[i].text;
             }
+            // each element's letters' left edge; an element with a picture whose letters start where a row of letters
+            // with none does (within a pixel) is in that column
+            std::vector<float> textLo(n, 0.0f);
+            std::vector<bool> lettered(n, false), column(n, false);
+            for (uint32_t i = 0; i < n; ++i)
+                if (const uint32_t r = root(i); g_hudPieces[i].text)
+                {
+                    textLo[r] = lettered[r] ? std::min(textLo[r], g_hudPieces[i].x0) : g_hudPieces[i].x0;
+                    lettered[r] = true;
+                }
+            for (uint32_t r = 0; r < n; ++r)
+                if (root(r) == r && lettered[r] && pictured[r])
+                    for (uint32_t t = 0; t < n && !column[r]; ++t)
+                        column[r] = root(t) == t && lettered[t] && !pictured[t] && g_hudPieces[t].width == g_hudPieces[r].width &&
+                                    std::fabs(textLo[t] - textLo[r]) <= 1.0f;
             // (the frame's vertices: appendVertices(0) is their end, good until the next append)
             bozo::render::Vertex *vertices = renderer.appendVertices(0) - built;
             for (uint32_t i = 0; i < n; ++i)
             {
                 const HudPiece &p = g_hudPieces[i];
                 const uint32_t r = root(i);
-                const float anchor = anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
+                // (an element whose letters start in a column of letters with no picture goes with them, to the middle:
+                // the Settings page's selected row, its label on the row marker, the other rows' labels at its left edge;
+                // towards the left edge, it left them (issue #21))
+                const float anchor = column[r] ? p.width * 0.5f : anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
                 // (text with no picture of the HUD's: as the widened camera drew it, towards the middle, with the rest
                 // of the camera's 2D; with one, it goes where that goes: a button's label with its button)
                 if (anchor == p.anchor || p.first + p.count > built || !pictured[r])
@@ -1684,6 +1702,10 @@ namespace shino::gs
             if (static const bool dump = std::getenv("SHINO_DUMP_NARROW") != nullptr; dump)
                 std::printf("[narrow] flip %llu text x %.1f-%.1f y %.1f-%.1f tbp %x\n", static_cast<unsigned long long>(g_flips), text.x0,
                             text.x1, y0, y1, static_cast<uint32_t>(c.tex0 & 0x3FFFu));
+            // (letters wholly off the 4:3 screen were never seen: the Settings page's stray "/" at 775 of 512, right of
+            // Aspect Ratio's row, shown by the widened view in 48:9 (issue #21))
+            if (text.x0 >= width || text.x1 <= 0.0f)
+                return;
         }
         const bool centred = g_objectKey != 0u && count != 0u && g_renderer.frameRate() != 0;
         if (centred)

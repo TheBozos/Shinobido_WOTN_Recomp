@@ -497,6 +497,20 @@ ratio, brightness, blood, vibration, camera). Settings offers a 16:9 picture ("1
 it anamorphic, so the port's 4:3 window would squeeze it. Since 2026-11-30 it counts as the port's widescreen
 (docs/NATIVE_3D.md, "The game's own 16:9").
 
+**The Settings page across the toggle** (2026-12-21, issue #21). With a widescreen on, toggling Aspect Ratio spread
+the page's letters and clipped its labels. The game's other readers of the byte 0x64fec9 (camera set-ups, the letters'
+spacing at 0x4f0d68 / 0x4f12f4, the menus' layout) now always see 4:3; only the Settings page and 0x10b1f0 read the setting.
+The toggle (0x2a4a10) marks the menus' display object (gp-0x6ca0, +0x48) for a rebuild (0x172530), which makes its view
+current (0x4c1d80) and copies the view's horizontal tangent into the screen's state (0x67aab4, 2 x tangent). The menus'
+letters are drawn through the radar's view (0xebce10, camera 0x1103cd0), widened by 0x10b1f0 every frame. The state was
+copied at boot, still 4:3; the toggle copied it widened (0x67aab4 4/3 to 16/9, the half width 384 to 288, found by
+dividing two RAM dumps). The site at 0x4c1dd0 gives a port-widened view its 4:3 tangent there. Two 2D fixes go with it.
+The selected row's marker (40 to 232 of 512) touches the divider (232 to 248); with its label, that element was anchored
+to the left edge, away from the other rows. An element whose letters start in a column of picture-less letters now
+follows them to the middle (regroupHud). Anchoring elements that cross into the middle third moved the equipment grid
+and the Hideout's menus instead. And a letter wholly off the 4:3 screen (a "/" at 775 of 512, right of the Aspect Ratio
+row) is not drawn; 48:9's view reached it.
+
 To look at with a reference: a light disc under a crouching guard (dust, or a shadow blended the wrong way?), and the
 strong yellow light on some walls. Looked at again 2026-11-30 against the press shots (Spong's nine PS2 screens): in
 `docs/screenshots/2026-11-24-combat.png` the patch is a lighter quad with straight edges on the dirt by the guard; the
