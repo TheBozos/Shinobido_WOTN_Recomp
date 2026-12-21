@@ -692,13 +692,16 @@ namespace shino
                     return false;
                 ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
                 return true;
+            // (the share of the excess KEPT a frame: limit + share x (distance - limit), madd.s at 0x13670c; a rate's
+            // frame keeps share^k of it. 1 - (1 - share)^k, here until 2026-12-21, kept 0.052 of it at 60 for the
+            // console's 0.413: the eye and the look-at point followed far tighter (issue #24).)
             case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
             case 0x00136834u: // native site: mtc1 v0,f3: the eye's share (0.1)
             {
                 if (!otherRate())
                     return false;
                 const float share = pc == 0x00136704u ? 0.12f : 0.1f;
-                ctx->f[3] = 1.0f - std::pow(1.0f - share, consoleFrames(rdram));
+                ctx->f[3] = std::pow(share, consoleFrames(rdram));
                 return true;
             }
             // The sky's clouds (the stage effect updated by 0x1cbd70, type 4 in the stage's list): five sprites about

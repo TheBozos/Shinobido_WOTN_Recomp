@@ -10,6 +10,7 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - Braziers' and lanterns' fire no longer breaks into thin vertical red streaks (issue #25).
 - With a widescreen on, the Settings page keeps its layout when Aspect Ratio is toggled (the text no longer stretches
   and clips), its selected row stays in line with the others, and no stray "/" shows beside it (issue #21).
+- At 60 frames a second and above, the camera trails the ninja as loosely as on the console (it followed too tightly).
 
 ## [0.1.10] - 2026-12-18
 
