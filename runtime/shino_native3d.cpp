@@ -1974,7 +1974,7 @@ namespace shino::native3d
                     x.rgba = rgba;
                     x.s = lane(v, p + st, 0);
                     x.t = lane(v, p + st, 1);
-                    x.q = lane(v, p + st, 2);
+                    x.q = lane(v, p, 2); // the first ST's, through RGBAQ (no RGBAQ after the second ST)
                     vertices.push_back(x);
                 }
             }

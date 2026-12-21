@@ -427,6 +427,12 @@ PACKED tags):
   register, a vertex or a primitive. Other tags, and every tag while a primitive trace is on, go register by register
   (`packedOne`, `vertexKick`, `emit`); both share `makerFor` (the texture, U / V's scale) and `targetFor` (the
   materials and the batch).
+- **A vertex's Q is RGBAQ's** (2026-12-21, issue #25). A PACKED ST's third word is Q for the next RGBAQ, not for the
+  vertex: both paths took the last ST's. The flames' sprites (the 2D sprite program, `spriteVertices` natively) come as
+  ST, RGBAQ, XYZ2, ST, XYZ2: both corners have the first ST's Q (1), and the second ST's third word is whatever the
+  game left there (0, denormals, NaN). Divided by it, the second corner's U ran to infinity and the flame's fire drew as
+  thin vertical streaks, at 25 as at 60 (picked at a flip with `SHINO_PICK`: `uvq=(inf ...)`). Checked on the courtyard
+  brazier, native and VU paths alike; the regression scenes the same but for flames and leaves.
 - **U / V by multiplication.** U / 16 / width with the width a power of two is U times the exact 1 / (16 x width): the
   same bits, without the divisions.
 - `emit`'s triangles are made into the batch (no copy from a scratch vector).
@@ -490,6 +496,20 @@ destination and requirements), Controls (the pad's diagram), Settings (sound, th
 ratio, brightness, blood, vibration, camera). Settings offers a 16:9 picture ("16:9 (Widescreen)"): the game renders
 it anamorphic, so the port's 4:3 window would squeeze it. Since 2026-11-30 it counts as the port's widescreen
 (docs/NATIVE_3D.md, "The game's own 16:9").
+
+**The Settings page across the toggle** (2026-12-21, issue #21). With a widescreen on, toggling Aspect Ratio spread
+the page's letters and clipped its labels. The game's other readers of the byte 0x64fec9 (camera set-ups, the letters'
+spacing at 0x4f0d68 / 0x4f12f4, the menus' layout) now always see 4:3; only the Settings page and 0x10b1f0 read the setting.
+The toggle (0x2a4a10) marks the menus' display object (gp-0x6ca0, +0x48) for a rebuild (0x172530), which makes its view
+current (0x4c1d80) and copies the view's horizontal tangent into the screen's state (0x67aab4, 2 x tangent). The menus'
+letters are drawn through the radar's view (0xebce10, camera 0x1103cd0), widened by 0x10b1f0 every frame. The state was
+copied at boot, still 4:3; the toggle copied it widened (0x67aab4 4/3 to 16/9, the half width 384 to 288, found by
+dividing two RAM dumps). The site at 0x4c1dd0 gives a port-widened view its 4:3 tangent there. Two 2D fixes go with it.
+The selected row's marker (40 to 232 of 512) touches the divider (232 to 248); with its label, that element was anchored
+to the left edge, away from the other rows. An element whose letters start in a column of picture-less letters now
+follows them to the middle (regroupHud). Anchoring elements that cross into the middle third moved the equipment grid
+and the Hideout's menus instead. And a letter wholly off the 4:3 screen (a "/" at 775 of 512, right of the Aspect Ratio
+row) is not drawn; 48:9's view reached it.
 
 To look at with a reference: a light disc under a crouching guard (dust, or a shadow blended the wrong way?), and the
 strong yellow light on some walls. Looked at again 2026-11-30 against the press shots (Spong's nine PS2 screens): in
@@ -1927,6 +1947,16 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   object's vertices are drawn from its first batch's centre (all its batches the same offset: the renderer gives an
   object's later batches its first's matrix): its origin then its own place. At the game's rate (frame rate 0) nothing
   is keyed or moved: the batches and the picture are as before.
+- **Alike objects' centres** (2026-12-21, issue #23). The centres were kept by key (the kind's n-th): two alike objects
+  drawn the other way round the next frame (two guards, the crates) swapped keys and so centres, and the renderer,
+  pairing each with itself by place, drew it between two matrices offset by different centres: a guard's arms and
+  sleeve swung off his body for one or two presents after each game frame, back in place by the next (captured at 240
+  frames a second, `PS2X_CAPTURE_SEQUENCE`, in a fight past the bridge from `play5200.state`). An object now takes the
+  nearest centre of its kind within its own size (half its first batch's box diagonal), the older frame's or one
+  taken already this frame: alike objects in their own space share one, so a swap moves nothing, and alike scenery
+  placed apart in the world keeps its own. Measured with a scratch log in the renderer's matching (the newer object's
+  centre under the older frame's matrix against the older object's own): alike pairs off by over 40 pixels 102 to 26
+  over the same fight (the rest the guards' own quick moves); its presents in sequence clean.
 - **Checked** (hidden window runs, `PS2X_FRAME_RATE=120`, which a hidden run now takes, and
   `PS2X_CAPTURE_SEQUENCE`/`_AT`: consecutive presents with the renderer's report): a fight from `build/msn_start.state`,
   494-620 of 508-620 keyed batches drawn between, the picture whole (camera, characters, blood decals together); the

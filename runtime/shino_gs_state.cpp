@@ -611,11 +611,15 @@ namespace shino::gs
         bool g_objectCentred = false;
         float g_objectCentre[3] = {};
         std::unordered_map<uint64_t, uint32_t> g_objectKinds;
-        // Each key's centre, kept from frame to frame: the same point of the object in both frames, so its matrix
+        // The centres, kept from frame to frame by kind: the same point of the object in both frames, so its matrix
         // between them is the object's own. A character's vertices come posed (its bones applied): a centre taken anew
         // each frame moved with the pose, and the frames between drew each of its parts shifted back toward the
-        // older frame's centre (by 1 - alpha of the move), a limb twitching at the game's rate.
-        std::unordered_map<uint64_t, std::array<float, 3>> g_centres, g_centresBefore;
+        // older frame's centre (by 1 - alpha of the move), a limb twitching at the game's rate. Kept by key (the kind's
+        // n-th), two alike objects drawn the other way round the next frame swapped keys and centres: a guard's arms
+        // drawn off his body for a moment beside another guard (issue #23). So an object takes the nearest centre of
+        // its kind within its own size, the older frame's or one taken already this frame: alike objects in their own
+        // space (the guards' parts, a crate's) share one, alike scenery placed apart (world space) keeps its own.
+        std::unordered_map<uint64_t, std::vector<std::array<float, 3>>> g_centres, g_centresBefore;
         // The frame's vertices are made straight into the renderer's frame being built (Renderer::appendVertices): a
         // batch is a range of them, drawn at the flip (drawRange) without a copy; a two-pass draw's batches share one.
         bozo::render::Renderer &g_renderer = bozo::render::Renderer::instance();
@@ -1165,7 +1169,9 @@ namespace shino::gs
             v.z = z;
             v.fog = fog;
             v.rgba = static_cast<uint32_t>(g_s.rgbaq & 0xFFFFFFFFu);
-            v.q = g_s.q;
+            // Q is RGBAQ's: a packed ST's Q waits for the next RGBAQ (issue #25: a sprite sent ST, RGBAQ, XYZ2, ST, XYZ2
+            // has its first ST's Q at both corners; the second ST's, the next one's leftover, made its texture streaks).
+            v.q = std::bit_cast<float>(static_cast<uint32_t>(g_s.rgbaq >> 32));
             if ((attrs >> 8) & 1u)
             {
                 v.u = float(g_s.u);
@@ -1258,7 +1264,7 @@ namespace shino::gs
                     v.z = z;
                     v.fog = fog;
                     v.rgba = static_cast<uint32_t>(s.rgbaq & 0xFFFFFFFFu);
-                    v.q = s.q;
+                    v.q = std::bit_cast<float>(static_cast<uint32_t>(s.rgbaq >> 32)); // RGBAQ's (vertexKick)
                     v.u = stq ? s.s : float(s.u);
                     v.v = stq ? s.t : float(s.v);
                     g_queue.push_back(v);
@@ -1474,13 +1480,31 @@ namespace shino::gs
                 seen[r] = true;
                 pictured[r] = pictured[r] || !g_hudPieces[i].text;
             }
+            // each element's letters' left edge; an element with a picture whose letters start where a row of letters
+            // with none does (within a pixel) is in that column
+            std::vector<float> textLo(n, 0.0f);
+            std::vector<bool> lettered(n, false), column(n, false);
+            for (uint32_t i = 0; i < n; ++i)
+                if (const uint32_t r = root(i); g_hudPieces[i].text)
+                {
+                    textLo[r] = lettered[r] ? std::min(textLo[r], g_hudPieces[i].x0) : g_hudPieces[i].x0;
+                    lettered[r] = true;
+                }
+            for (uint32_t r = 0; r < n; ++r)
+                if (root(r) == r && lettered[r] && pictured[r])
+                    for (uint32_t t = 0; t < n && !column[r]; ++t)
+                        column[r] = root(t) == t && lettered[t] && !pictured[t] && g_hudPieces[t].width == g_hudPieces[r].width &&
+                                    std::fabs(textLo[t] - textLo[r]) <= 1.0f;
             // (the frame's vertices: appendVertices(0) is their end, good until the next append)
             bozo::render::Vertex *vertices = renderer.appendVertices(0) - built;
             for (uint32_t i = 0; i < n; ++i)
             {
                 const HudPiece &p = g_hudPieces[i];
                 const uint32_t r = root(i);
-                const float anchor = anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
+                // (an element whose letters start in a column of letters with no picture goes with them, to the middle:
+                // the Settings page's selected row, its label on the row marker, the other rows' labels at its left edge;
+                // towards the left edge, it left them (issue #21))
+                const float anchor = column[r] ? p.width * 0.5f : anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
                 // (text with no picture of the HUD's: as the widened camera drew it, towards the middle, with the rest
                 // of the camera's 2D; with one, it goes where that goes: a button's label with its button)
                 if (anchor == p.anchor || p.first + p.count > built || !pictured[r])
@@ -1678,27 +1702,49 @@ namespace shino::gs
             if (static const bool dump = std::getenv("SHINO_DUMP_NARROW") != nullptr; dump)
                 std::printf("[narrow] flip %llu text x %.1f-%.1f y %.1f-%.1f tbp %x\n", static_cast<unsigned long long>(g_flips), text.x0,
                             text.x1, y0, y1, static_cast<uint32_t>(c.tex0 & 0x3FFFu));
+            // (letters wholly off the 4:3 screen were never seen: the Settings page's stray "/" at 775 of 512, right of
+            // Aspect Ratio's row, shown by the widened view in 48:9 (issue #21))
+            if (text.x0 >= width || text.x1 <= 0.0f)
+                return;
         }
         const bool centred = g_objectKey != 0u && count != 0u && g_renderer.frameRate() != 0;
         if (centred)
         {
             if (!g_objectCentred)
             {
-                if (const auto kept = g_centresBefore.find(g_objectKey); kept != g_centresBefore.end())
-                    std::copy(kept->second.begin(), kept->second.end(), g_objectCentre);
-                else // (new: its first batch's centre)
+                // its first batch's centre and size (half its box's diagonal)
+                double sum[3] = {};
+                float lo[3] = {vertices[0].x, vertices[0].y, vertices[0].z}, hi[3] = {lo[0], lo[1], lo[2]};
+                for (uint32_t i = 0; i < count; ++i)
                 {
-                    double sum[3] = {};
-                    for (uint32_t i = 0; i < count; ++i)
-                    {
-                        sum[0] += vertices[i].x;
-                        sum[1] += vertices[i].y;
-                        sum[2] += vertices[i].z;
-                    }
+                    const float at[3] = {vertices[i].x, vertices[i].y, vertices[i].z};
                     for (int k = 0; k < 3; ++k)
-                        g_objectCentre[k] = static_cast<float>(sum[k] / count);
+                    {
+                        sum[k] += at[k];
+                        lo[k] = std::min(lo[k], at[k]);
+                        hi[k] = std::max(hi[k], at[k]);
+                    }
                 }
-                g_centres[g_objectKey] = {g_objectCentre[0], g_objectCentre[1], g_objectCentre[2]};
+                std::array<float, 3> fresh;
+                for (int k = 0; k < 3; ++k)
+                    fresh[k] = static_cast<float>(sum[k] / count);
+                const float size = std::max(0.5f * std::hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), 1.0f);
+                const auto near = [&](const std::vector<std::array<float, 3>> &list, float &best) -> const std::array<float, 3> * {
+                    const std::array<float, 3> *found = nullptr;
+                    for (const auto &c : list)
+                        if (const float d = std::hypot(c[0] - fresh[0], c[1] - fresh[1], c[2] - fresh[2]); d <= best)
+                            best = d, found = &c;
+                    return found;
+                };
+                float best = size;
+                std::vector<std::array<float, 3>> &now = g_centres[g_objectKind];
+                const std::array<float, 3> *taken = near(now, best), *kept = nullptr;
+                if (const auto before = g_centresBefore.find(g_objectKind); before != g_centresBefore.end())
+                    kept = near(before->second, best);
+                const std::array<float, 3> chosen = kept ? *kept : taken ? *taken : fresh;
+                std::copy(chosen.begin(), chosen.end(), g_objectCentre);
+                if (kept || !taken)
+                    now.push_back(chosen);
                 g_objectCentred = true;
             }
             const float *o = g_objectCentre;

@@ -692,13 +692,16 @@ namespace shino
                     return false;
                 ctx->f[1] = ctx->f[2] + ctx->f[1] * consoleFrames(rdram);
                 return true;
+            // (the share of the excess KEPT a frame: limit + share x (distance - limit), madd.s at 0x13670c; a rate's
+            // frame keeps share^k of it. 1 - (1 - share)^k, here until 2026-12-21, kept 0.052 of it at 60 for the
+            // console's 0.413: the eye and the look-at point followed far tighter (issue #24).)
             case 0x00136704u: // native site: mtc1 v0,f3: the look-at point's share (0.12)
             case 0x00136834u: // native site: mtc1 v0,f3: the eye's share (0.1)
             {
                 if (!otherRate())
                     return false;
                 const float share = pc == 0x00136704u ? 0.12f : 0.1f;
-                ctx->f[3] = 1.0f - std::pow(1.0f - share, consoleFrames(rdram));
+                ctx->f[3] = std::pow(share, consoleFrames(rdram));
                 return true;
             }
             // The sky's clouds (the stage effect updated by 0x1cbd70, type 4 in the stage's list): five sprites about
@@ -1039,6 +1042,37 @@ namespace shino
                     return false;
                 ctx->f[0] = ctx->f[1] + consoleFrames(rdram);
                 return true;
+            // The game's own Aspect Ratio (the byte 0x64fec9) is the port's 16:9 when the port's widescreen is off (0x10b1f0
+            // above): the port widens the view and places the 2D itself, so the game's other readers of it see 4:3 (its
+            // menus' layout, its letters' spacing, the 2D camera set-ups); only the Settings page (its toggle 0x2a2828,
+            // 0x2a28bc, its choice shown 0x2a3938, 0x2a3970) and 0x10b1f0 read the setting itself. Read as 16:9, the game
+            // drew its menus for a TV's stretch on top of the port's widening (issue #21).
+            case 0x0017e168u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x002a4a1cu: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x002a57ccu: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x002bd5f4u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x002f5d24u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x003264f8u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x00393b40u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x00393d64u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x003b9c14u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x00414e50u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x004211fcu: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x00421424u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x00427944u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x004ecf64u: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+            case 0x004f074cu: // native site: lbu v0,-0x137(...): the game's Aspect Ratio
+                ctx->r[2].sd[0] = 0;
+                return true;
+            case 0x00326f00u: // native site: lbu v1,-0x137(...): the game's Aspect Ratio
+                ctx->r[3].sd[0] = 0;
+                return true;
+            case 0x004f0d68u: // native site: lbu a0,-0x137(...): the game's Aspect Ratio
+                ctx->r[4].sd[0] = 0;
+                return true;
+            case 0x004f12f4u: // native site: lbu a1,-0x137(...): the game's Aspect Ratio
+                ctx->r[5].sd[0] = 0;
+                return true;
             // Widescreen at the game's own source (docs/NATIVE_3D.md): each camera's view 4/3 as wide, so the game
             // projects and culls for 16:9 itself. The main camera's centred (Hor+); the others' (the radar's: its needle
             // at its view's top right) also shifted an eighth of the screen right, their drawing 3/4 as wide towards the
@@ -1104,6 +1138,22 @@ namespace shino
                     std::printf("[shino:fov] frame %llu camera %08x (main %08x) tangent %g%s\n",
                                 static_cast<unsigned long long>(bozo::port::vblankCount(rt)), camera, mainCamera(rdram), ctx->f[0],
                                 on ? (main ? " widened" : " widened, shifted right") : "");
+                return true;
+            }
+            // A view made current (0x4c1d80: the screen's state, 0x67aab4 its width's tangent x 2, the menus' 2D set by it) is
+            // given its 4:3 tangent when the port widened the view (issue #21). The menus' text is drawn through the
+            // radar's view, widened by the site above every frame, but the screen's state is copied from it only when the
+            // menus are rebuilt (0x172530: the game's Aspect Ratio toggled, a stage's menus made): copied widened, the
+            // Settings page's text spread and clipped, its rows shifted right.
+            case 0x004c1dd0u: // native site: mul.s f0,f1,f0: 2 x the view's (a0) horizontal tangent (f0, from +0x68)
+            {
+                const float wanted = gs::widescreenAspect(), aspect = wanted > 0.0f ? wanted : rdram[kAspectSetting] != 0 ? 16.0f / 9.0f : 0.0f;
+                float vertical = 0.0f;
+                std::memcpy(&vertical, rdram + ((ctx->r[4].uw[0] + 0x6cu) & 0x1FFFFFFu), 4);
+                const float base = vertical * (4.0f / 3.0f);
+                if (aspect <= 0.0f || base <= 0.0f || std::fabs(ctx->f[0] - base * aspect * 0.75f) > base * 1e-4f)
+                    return false;
+                ctx->f[0] = ctx->f[1] * base;
                 return true;
             }
             // The screen clears (0x447d00: a view's rectangle in 32-pixel columns, colour if its flags' bit 0, depth if
