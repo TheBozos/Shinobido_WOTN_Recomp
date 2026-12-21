@@ -1169,7 +1169,9 @@ namespace shino::gs
             v.z = z;
             v.fog = fog;
             v.rgba = static_cast<uint32_t>(g_s.rgbaq & 0xFFFFFFFFu);
-            v.q = g_s.q;
+            // Q is RGBAQ's: a packed ST's Q waits for the next RGBAQ (issue #25: a sprite sent ST, RGBAQ, XYZ2, ST, XYZ2
+            // has its first ST's Q at both corners; the second ST's, the next one's leftover, made its texture streaks).
+            v.q = std::bit_cast<float>(static_cast<uint32_t>(g_s.rgbaq >> 32));
             if ((attrs >> 8) & 1u)
             {
                 v.u = float(g_s.u);
@@ -1262,7 +1264,7 @@ namespace shino::gs
                     v.z = z;
                     v.fog = fog;
                     v.rgba = static_cast<uint32_t>(s.rgbaq & 0xFFFFFFFFu);
-                    v.q = s.q;
+                    v.q = std::bit_cast<float>(static_cast<uint32_t>(s.rgbaq >> 32)); // RGBAQ's (vertexKick)
                     v.u = stq ? s.s : float(s.u);
                     v.v = stq ? s.t : float(s.v);
                     g_queue.push_back(v);

@@ -7,6 +7,7 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ### Fixed
 - Above 60 frames a second, guards, bodies and crates no longer deform for a moment (a guard's arms drawn off his body)
   when alike ones are drawn in another order (issue #23).
+- Braziers' and lanterns' fire no longer breaks into thin vertical red streaks (issue #25).
 
 ## [0.1.10] - 2026-12-18
 

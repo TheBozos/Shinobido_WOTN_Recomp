@@ -427,6 +427,12 @@ PACKED tags):
   register, a vertex or a primitive. Other tags, and every tag while a primitive trace is on, go register by register
   (`packedOne`, `vertexKick`, `emit`); both share `makerFor` (the texture, U / V's scale) and `targetFor` (the
   materials and the batch).
+- **A vertex's Q is RGBAQ's** (2026-12-21, issue #25). A PACKED ST's third word is Q for the next RGBAQ, not for the
+  vertex: both paths took the last ST's. The flames' sprites (the 2D sprite program, `spriteVertices` natively) come as
+  ST, RGBAQ, XYZ2, ST, XYZ2: both corners have the first ST's Q (1), and the second ST's third word is whatever the
+  game left there (0, denormals, NaN). Divided by it, the second corner's U ran to infinity and the flame's fire drew as
+  thin vertical streaks, at 25 as at 60 (picked at a flip with `SHINO_PICK`: `uvq=(inf ...)`). Checked on the courtyard
+  brazier, native and VU paths alike; the regression scenes the same but for flames and leaves.
 - **U / V by multiplication.** U / 16 / width with the width a power of two is U times the exact 1 / (16 x width): the
   same bits, without the divisions.
 - `emit`'s triangles are made into the batch (no copy from a scratch vector).
