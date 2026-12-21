@@ -1927,6 +1927,16 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   object's vertices are drawn from its first batch's centre (all its batches the same offset: the renderer gives an
   object's later batches its first's matrix): its origin then its own place. At the game's rate (frame rate 0) nothing
   is keyed or moved: the batches and the picture are as before.
+- **Alike objects' centres** (2026-12-21, issue #23). The centres were kept by key (the kind's n-th): two alike objects
+  drawn the other way round the next frame (two guards, the crates) swapped keys and so centres, and the renderer,
+  pairing each with itself by place, drew it between two matrices offset by different centres: a guard's arms and
+  sleeve swung off his body for one or two presents after each game frame, back in place by the next (captured at 240
+  frames a second, `PS2X_CAPTURE_SEQUENCE`, in a fight past the bridge from `play5200.state`). An object now takes the
+  nearest centre of its kind within its own size (half its first batch's box diagonal), the older frame's or one
+  taken already this frame: alike objects in their own space share one, so a swap moves nothing, and alike scenery
+  placed apart in the world keeps its own. Measured with a scratch log in the renderer's matching (the newer object's
+  centre under the older frame's matrix against the older object's own): alike pairs off by over 40 pixels 102 to 26
+  over the same fight (the rest the guards' own quick moves); its presents in sequence clean.
 - **Checked** (hidden window runs, `PS2X_FRAME_RATE=120`, which a hidden run now takes, and
   `PS2X_CAPTURE_SEQUENCE`/`_AT`: consecutive presents with the renderer's report): a fight from `build/msn_start.state`,
   494-620 of 508-620 keyed batches drawn between, the picture whole (camera, characters, blood decals together); the

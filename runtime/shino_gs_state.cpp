@@ -611,11 +611,15 @@ namespace shino::gs
         bool g_objectCentred = false;
         float g_objectCentre[3] = {};
         std::unordered_map<uint64_t, uint32_t> g_objectKinds;
-        // Each key's centre, kept from frame to frame: the same point of the object in both frames, so its matrix
+        // The centres, kept from frame to frame by kind: the same point of the object in both frames, so its matrix
         // between them is the object's own. A character's vertices come posed (its bones applied): a centre taken anew
         // each frame moved with the pose, and the frames between drew each of its parts shifted back toward the
-        // older frame's centre (by 1 - alpha of the move), a limb twitching at the game's rate.
-        std::unordered_map<uint64_t, std::array<float, 3>> g_centres, g_centresBefore;
+        // older frame's centre (by 1 - alpha of the move), a limb twitching at the game's rate. Kept by key (the kind's
+        // n-th), two alike objects drawn the other way round the next frame swapped keys and centres: a guard's arms
+        // drawn off his body for a moment beside another guard (issue #23). So an object takes the nearest centre of
+        // its kind within its own size, the older frame's or one taken already this frame: alike objects in their own
+        // space (the guards' parts, a crate's) share one, alike scenery placed apart (world space) keeps its own.
+        std::unordered_map<uint64_t, std::vector<std::array<float, 3>>> g_centres, g_centresBefore;
         // The frame's vertices are made straight into the renderer's frame being built (Renderer::appendVertices): a
         // batch is a range of them, drawn at the flip (drawRange) without a copy; a two-pass draw's batches share one.
         bozo::render::Renderer &g_renderer = bozo::render::Renderer::instance();
@@ -1684,21 +1688,39 @@ namespace shino::gs
         {
             if (!g_objectCentred)
             {
-                if (const auto kept = g_centresBefore.find(g_objectKey); kept != g_centresBefore.end())
-                    std::copy(kept->second.begin(), kept->second.end(), g_objectCentre);
-                else // (new: its first batch's centre)
+                // its first batch's centre and size (half its box's diagonal)
+                double sum[3] = {};
+                float lo[3] = {vertices[0].x, vertices[0].y, vertices[0].z}, hi[3] = {lo[0], lo[1], lo[2]};
+                for (uint32_t i = 0; i < count; ++i)
                 {
-                    double sum[3] = {};
-                    for (uint32_t i = 0; i < count; ++i)
-                    {
-                        sum[0] += vertices[i].x;
-                        sum[1] += vertices[i].y;
-                        sum[2] += vertices[i].z;
-                    }
+                    const float at[3] = {vertices[i].x, vertices[i].y, vertices[i].z};
                     for (int k = 0; k < 3; ++k)
-                        g_objectCentre[k] = static_cast<float>(sum[k] / count);
+                    {
+                        sum[k] += at[k];
+                        lo[k] = std::min(lo[k], at[k]);
+                        hi[k] = std::max(hi[k], at[k]);
+                    }
                 }
-                g_centres[g_objectKey] = {g_objectCentre[0], g_objectCentre[1], g_objectCentre[2]};
+                std::array<float, 3> fresh;
+                for (int k = 0; k < 3; ++k)
+                    fresh[k] = static_cast<float>(sum[k] / count);
+                const float size = std::max(0.5f * std::hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), 1.0f);
+                const auto near = [&](const std::vector<std::array<float, 3>> &list, float &best) -> const std::array<float, 3> * {
+                    const std::array<float, 3> *found = nullptr;
+                    for (const auto &c : list)
+                        if (const float d = std::hypot(c[0] - fresh[0], c[1] - fresh[1], c[2] - fresh[2]); d <= best)
+                            best = d, found = &c;
+                    return found;
+                };
+                float best = size;
+                std::vector<std::array<float, 3>> &now = g_centres[g_objectKind];
+                const std::array<float, 3> *taken = near(now, best), *kept = nullptr;
+                if (const auto before = g_centresBefore.find(g_objectKind); before != g_centresBefore.end())
+                    kept = near(before->second, best);
+                const std::array<float, 3> chosen = kept ? *kept : taken ? *taken : fresh;
+                std::copy(chosen.begin(), chosen.end(), g_objectCentre);
+                if (kept || !taken)
+                    now.push_back(chosen);
                 g_objectCentred = true;
             }
             const float *o = g_objectCentre;
