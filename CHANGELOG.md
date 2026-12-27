@@ -4,6 +4,13 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-27
+
+(0.1.12 was not published; its Memory cards tab is here.)
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - The settings window (F2) has a Camera tab, and the game's menus (R1) a Camera page (saved with your settings):
   - the field of view, from 50% to 150% of the game's own by tenths of a percent, or a value typed (Ctrl + click), seen
@@ -12,6 +19,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
     him) turns it (issue #28);
   - "Tilts with the ground": off, the camera no longer tilts by itself on roofs, slopes and edges, nor levels as he runs
     (issue #28).
+- The settings window (F2) has a Memory cards tab: import your saves from a PS2 memory card file (`.ps2`, the cards
+  PCSX2 keeps, such as `Mcd001.ps2`), or export the port's to one (issue #32).
 
 ### Changed
 - The HUD's place with a widescreen on is chosen by its shape, from 4:3 up to the picture's own (the screen's edges):
@@ -21,15 +30,6 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ### Fixed
 - At 60 frames a second and above, the camera again turns with the ninja and trails him as on the console: since 0.1.11
   it swung round him about four times too fast when he ran across the view.
-
-## [0.1.12] - 2026-12-27
-
-The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
-settings are kept).
-
-### Added
-- The settings window (F2) has a Memory cards tab: import your saves from a PS2 memory card file (`.ps2`, the cards
-  PCSX2 keeps, such as `Mcd001.ps2`), or export the port's to one (issue #32).
 
 ## [0.1.11] - 2026-12-21
 
