@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.93 since 2026-12-21, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.108 since 2026-12-27, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -1844,7 +1844,7 @@ second headless; uncapped in the window (`PS2X_FRAME_CAP=0`, an RTX 5070 Ti) 171
 
 ## The port's pages in the pause menu (2026-11-29)
 
-`runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
+`runtime/shino_menu.cpp`: Video, Camera (since 2026-12-27), Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
 Onimusha's in their Options screens), reached from the pause menu's list (Continue, Check Mission, Controls, Settings,
 Quit; Quit fails the mission, it does not close the program).
 
