@@ -4,6 +4,20 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- The settings window (F2) has a Camera tab, and the game's menus (R1) a Camera page (saved with your settings):
+  - the field of view, from 50% to 150% of the game's own by tenths of a percent, or a value typed (Ctrl + click), seen
+    as it moves; one for the missions, one for the Hideout and one for the cutscenes (issue #27);
+  - "Turns with the ninja": off, the camera no longer turns towards where he goes, only the right stick (and R1, behind
+    him) turns it (issue #28);
+  - "Tilts with the ground": off, the camera no longer tilts by itself on roofs, slopes and edges, nor levels as he runs
+    (issue #28).
+
+### Changed
+- The HUD's place with a widescreen on is chosen by its shape, from 4:3 up to the picture's own (the screen's edges):
+  4:3 or 16:9 in 16:9, 4:3 or 16:10 in 16:10, and 4:3, 16:10, 16:9, 21:9, 32:9 and 48:9 in the ultrawide ones, those
+  with room for it. It replaces "HUD (ultrawide)", whose choice is kept (issue #22).
+
 ### Fixed
 - At 60 frames a second and above, the camera again turns with the ninja and trails him as on the console: since 0.1.11
   it swung round him about four times too fast when he ran across the view.

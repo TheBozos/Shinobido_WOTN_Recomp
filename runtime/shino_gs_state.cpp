@@ -1337,12 +1337,12 @@ namespace shino::gs
                 out.push_back(t);
     }
     float (*widescreenWanted)() = nullptr;
-    bool (*widescreenHudWanted)() = nullptr;
+    float (*widescreenHudWanted)() = nullptr;
     void (*widescreenShown)(float) = nullptr;
     namespace
     {
         float kWide = 0.75f;                  // a 4:3 picture's width in the widened one: 3/4 in 16:9, 5/6 in 16:10
-        float g_hudSpan = 1.0f;               // the HUD's edges' place: the screen's edges (1) or a 16:9 area's (hudSpan)
+        float g_hudSpan = 1.0f;               // the HUD's edges' place: the screen's edges (1) or a narrower area's (hudSpan)
         float g_wideAspect = 16.0f / 9.0f;    // the shape the main camera was widened to (widenedTo)
         float g_wantAspect = 0.0f;            // the shape wanted when the main camera was last set up (0: 4:3)
         bool g_wideFrame = false;             // this frame built for the widened picture (decided at the flip before)
@@ -1355,13 +1355,15 @@ namespace shino::gs
     }
     float hudSpan(float aspect)
     {
-        static const bool fromEnvironment = [] {
+        static const float fromEnvironment = [] {
             const char *e = std::getenv("SHINO_WIDESCREEN_HUD");
-            return e && std::string_view(e) == "16:9";
+            const std::string_view v = e ? e : "";
+            return v == "4:3" ? 4.0f / 3.0f : v == "16:10" ? 1.6f : v == "16:9" ? 16.0f / 9.0f : v == "21:9" ? 64.0f / 27.0f
+                   : v == "32:9" ? 32.0f / 9.0f : 0.0f;
         }();
-        const bool within = fromEnvironment || (widescreenHudWanted && widescreenHudWanted());
-        return within && aspect > 16.0f / 9.0f ? (16.0f / 9.0f) / aspect : 1.0f;
+        return spanOf(fromEnvironment > 0.0f ? fromEnvironment : widescreenHudWanted ? widescreenHudWanted() : 0.0f, aspect);
     }
+    float spanOf(float hud, float aspect) { return hud > 0.0f && hud < aspect - 0.001f ? hud / aspect : 1.0f; }
     bool wideFrame() { return g_wideFrame; }
     float widescreenAspect()
     {
@@ -1399,7 +1401,7 @@ namespace shino::gs
         // for x in the screen's left, middle or right third (the HUD's elements keep to their side).
         float anchorFor(float x, float width) { return x < width / 3.0f ? 0.0f : x > width * 2.0f / 3.0f ? width : width * 0.5f; }
         // Where an anchor (the 4:3 drawing's left edge, middle or right edge) is in the widened picture: the screen's
-        // edges, or (the HUD within 16:9 in an ultrawide shape) the 16:9 area's.
+        // edges, or (the HUD kept within a narrower shape) that area's.
         float placedAt(float anchor, float width) { return width * 0.5f + (anchor - width * 0.5f) * g_hudSpan; }
         // A HUD primitive narrowed towards its anchor this frame: its vertices in the frame being built, its bounds as
         // the game drew them (4:3) and the anchor it was narrowed towards. Text drawn through a camera (nativeTriangles:

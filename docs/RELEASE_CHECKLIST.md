@@ -9,7 +9,7 @@
 5. Extract to a separate writable player installation. Run the bundled compiler check and launcher `--self-check`
    with an invalid disc. Check English/French screens and error handling. Exercise cancel/resume with the owner's disc.
 6. Prepare from an unmodified SCES-53931 disc with the bundled tools. Test Play, copied saves (Game Data at the
-   title), a New Game's movie and sound, the Hideout's menus, a mission, the settings (F2: Video, Cheats, save states,
+   title), a New Game's movie and sound, the Hideout's menus, a mission, the settings (F2: Video, Camera, Cheats, save states,
    widescreen) and the pause menu's Close Game (R1). Move the installation and recheck Play and preparation.
    Preserve the original saves and checkpoint; use isolated copies for automated runs.
 7. Push the scoped branch, open a PR, wait for all checks, review and merge. Tag the merged version on main.

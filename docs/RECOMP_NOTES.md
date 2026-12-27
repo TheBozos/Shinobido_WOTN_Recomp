@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.93 since 2026-12-21, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.108 since 2026-12-27, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -1844,7 +1844,7 @@ second headless; uncapped in the window (`PS2X_FRAME_CAP=0`, an RTX 5070 Ti) 171
 
 ## The port's pages in the pause menu (2026-11-29)
 
-`runtime/shino_menu.cpp`: Video, Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
+`runtime/shino_menu.cpp`: Video, Camera (since 2026-12-27), Cheats and Close Game inside the game, as the other ports have them (Dark Cloud's and
 Onimusha's in their Options screens), reached from the pause menu's list (Continue, Check Mission, Controls, Settings,
 Quit; Quit fails the mission, it does not close the program).
 
@@ -2012,6 +2012,40 @@ the desktop portal's file dialog, a gamepad, sound).
 
 A native WSL build (Ubuntu 26.04, GCC 15) stopped at `ranlib` reading a large object on `/mnt/d` ("Cannot allocate
 memory": WSL's shared folders map large files badly); WSL's own disk is on C:, so it was not retried there.
+
+## The camera's options (2026-12-27)
+
+Issues #27 (a fine field of view), #28 (the camera's turning and tilting switched off) and #22 (the HUD's shape). The
+options are `runtime/shino_camera.*` (the user folder's `camera.ini`), read by native sites in `shino_port.cpp`.
+
+**Field of view.** Every main camera, whatever its mode, hands its two tangents to its view in one place (`0x10b1d0`:
++0x10c, +0x110; 0.5 in a mission, 0.2879 in the Hideout, a cutscene's by shot), so one site scales them all, before the
+widescreen's widening: the game projects and culls for the result itself, and the HUD and the menus, drawn through
+another view, do not move. Which option applies: a cutscene fixes the frame timer's step (its +0x40, "In-engine
+cutscenes at 60"), the Hideout's scene is at gp-0x6cbc (0 in a mission).
+
+**What turns the camera.** The modes that turn with the ninja (`0x137a40` on the ground, `0x139520` and `0x13a530`
+climbing, `0x13b310` along an edge) count the seconds since the right stick last moved the camera (+0x40). Up to 0.5 s
+(2 s climbing) they keep the camera's heading, turned by the stick; past it they turn it towards his velocity (+0x310)
+or his facing. Switched off, that time reads 0 where it is tested: the state the game is in while the player steers.
+R1 still brings the camera behind him (the flag 0x10000000 of +0xc0).
+
+The game takes the heading it keeps from the camera's matrix, which looks from the eye as it eases after him: run across,
+the ninja pulls it round slowly. The port keeps the heading itself then (the one the stick last left, given up when over
+45 degrees from where the camera looks: a teleport, a wall).
+
+**What tilts it.** Two things, both switched off together. The ground's slope (the normal at the character's +0x450
++0x570, against the camera's way forward) becomes a pitch of its own (+0x54, up to 45 degrees), at 45 degrees a second
+on the ground and 540 along an edge (`0x13b310`: the snap on a roof's tiles). And 0.5 s after the stick, while he runs,
+the player's pitch (+0x4c) is held within 10 to 20 degrees (`0x13e440`). Off, the ground reads as too steep to follow
+(the game's own test) and the slope's pitch is given back at 45 degrees a second.
+
+The modes that look at a target (`0x13aa90`, `0x13bb20`, `0x13c100`) are left as they are.
+
+**The HUD's shape.** `gs::hudSpan` is the part of the picture's width its edges are at: any shape's aspect over the
+picture's. In a 4:3 one the pieces keep their places in the middle, and the radar's shift is 0. For tests:
+`SHINO_WIDESCREEN_HUD=4:3` ... `32:9`, `SHINO_FOV`, `SHINO_FOV_HIDEOUT`, `SHINO_FOV_CUTSCENES` (percent),
+`SHINO_CAMERA_FOLLOW=0`, `SHINO_CAMERA_TILT=0`.
 
 ## Next
 

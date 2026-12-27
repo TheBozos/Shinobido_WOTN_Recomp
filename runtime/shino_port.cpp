@@ -4,6 +4,7 @@
 // direct call in the generated code reaches the port's function. Native instruction sites: each
 // `case 0x...u: // native site` line is listed as a "native 0xADDR" external: the instruction is replaced by the
 // handler, inline. docs/RECOMP_NOTES.md says why each one is there.
+#include "shino_camera.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
@@ -620,6 +621,67 @@ namespace shino
                 ctx->f[12] = t > 0.0f ? std::pow(t, 1.0f / consoleFrames(rdram)) : t;
                 return true;
             }
+            // The camera turning with the ninja, switched off (the Camera tab, issue #28). The modes that turn with him
+            // count the time since the right stick last moved the camera (+0x40): within 0.5 s of it (2 s climbing) they
+            // keep the camera's heading, turned by the stick, and later turn it towards where he goes. Off, that time
+            // reads 0: the game's own state while the player steers it. (The time itself still counts: the tilt reads it.)
+            case 0x00137eb4u: // native site: lwc1 f1,0x40(s1): the mode on the ground (0x137a40)
+            case 0x00137300u: // native site: lwc1 f1,0x40(s0): its turns round what hides him (0x138460), after 0.5 s too
+            case 0x0013a4acu: // native site: lwc1 f1,0x40(s2): the same, a scene's camera (0x13a2e0)
+            case 0x00139634u: // native site: lwc1 f1,0x40(s2): climbing (0x139520)
+            case 0x0013a664u: // native site: lwc1 f1,0x40(s2): climbing (0x13a530)
+            case 0x0013b404u: // native site: lwc1 f1,0x40(s1): along an edge (0x13b310)
+                if (camera::follows())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
+            // Keeping its heading, the game takes it from the matrix, which looks from the eye as it eases after him: a
+            // ninja running across pulled it round slowly (14 degrees in 100 frames, more along a wall). The heading of
+            // the frame before is given instead; each frame's is noted once the stick has turned it.
+            case 0x00137f18u: // native site: lwc1 f0,0x190(sp): the heading's x (its z at +8), of length 1
+            case 0x0013b980u: // native site: lwc1 f0,0x1e0(sp): the same
+                if (!camera::follows())
+                {
+                    float heading[3];
+                    uint8_t *at = rdram + ((ctx->r[29].uw[0] + (pc == 0x00137f18u ? 0x190u : 0x1e0u)) & 0x1FFFFFFu);
+                    std::memcpy(heading, at, sizeof(heading));
+                    camera::keptHeading(bozo::port::vblankCount(rt), heading[0], heading[2]);
+                    std::memcpy(at, heading, sizeof(heading));
+                }
+                return false;
+            case 0x00137d44u: // native site: lw v0,(s1): the heading decided (a matrix's third row, at sp+0x190)
+            case 0x0013b5a0u: // native site: addiu a0,sp,0x100: the same (sp+0x1e0)
+            {
+                float heading[3];
+                std::memcpy(heading, rdram + ((ctx->r[29].uw[0] + (pc == 0x00137d44u ? 0x190u : 0x1e0u)) & 0x1FFFFFFu), sizeof(heading));
+                camera::keepHeading(bozo::port::vblankCount(rt), heading[0], heading[2]);
+                return false;
+            }
+            // The camera tilting by itself, switched off (issue #28). Two parts: the ground's slope (its normal against
+            // the camera's way forward) turned into a pitch (+0x54, up to 45 degrees; 45 degrees a second on the ground,
+            // 540 along an edge), and, 0.5 s after the stick, the player's pitch (+0x4c) held within 10 to 20 degrees
+            // while he runs. Off, the ground reads as too steep to follow (its normal's y under 0.342: the game's own
+            // test), the slope's pitch given back at the game's rate; and the time since the stick reads 0.
+            case 0x00137d58u: // native site: lwc1 f1,0x14(s0): the ground's normal's y (0x137a40)
+            case 0x0013b5ccu: // native site: lwc1 f1,0x104(sp): the same (0x13b310)
+            {
+                if (camera::tilts())
+                    return false;
+                uint8_t *slope = rdram + ((ctx->r[17].uw[0] + 0x54u) & 0x1FFFFFFu);
+                float pitch;
+                std::memcpy(&pitch, slope, 4);
+                const float step = 0.7853982f * kConsoleStep * consoleFrames(rdram);
+                pitch = std::fabs(pitch) <= step ? 0.0f : pitch - std::copysign(step, pitch);
+                std::memcpy(slope, &pitch, 4);
+                ctx->f[1] = 0.0f;
+                return true;
+            }
+            case 0x00137f94u: // native site: lwc1 f1,0x40(s1): the time since the stick, for the pitch (0x137a40)
+            case 0x0013b6acu: // native site: lwc1 f1,0x40(s1): the same (0x13b310)
+                if (camera::tilts())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
             // The physics (the manager's update 0x1e7130, its world stepped by 0x227da0): the frame's step added up (+0x24)
             // and the world stepped by all of it every frame. The world's solver takes its step size from the settings
             // (0.04, the manager's +0x70) for some of its work and the frame's for the rest: at 60 the ninja's ragdoll in
@@ -1095,6 +1157,17 @@ namespace shino
                 // The shape: the port's setting (16:9 or 16:10), else the game's own 16:9
                 const float wanted = gs::widescreenAspect(), aspect = wanted > 0.0f ? wanted : rdram[kAspectSetting] != 0 ? 16.0f / 9.0f : 0.0f;
                 const bool main = camera == mainCamera(rdram);
+                // The player's field of view (the Camera tab, issue #27): both of the main camera's tangents, the
+                // horizontal here (f1) and the vertical just put on the stack beside it (0x10b1e8).
+                if (const float fov = main ? camera::fovScale(rdram) : 1.0f; fov != 1.0f)
+                {
+                    uint8_t *at = rdram + ((ctx->r[29].uw[0] + 0x1cu) & 0x1FFFFFFu);
+                    float vertical;
+                    std::memcpy(&vertical, at, 4);
+                    vertical *= fov;
+                    std::memcpy(at, &vertical, 4);
+                    ctx->f[1] *= fov;
+                }
                 if (main)
                     gs::widenedTo(aspect);
                 const bool on = aspect > 0.0f && gs::wideFrame(); // (wanted, and this frame built widened)
@@ -1102,7 +1175,7 @@ namespace shino
                     g_mainWidened = on;
                 // the widened tangent for a shape, and the radar's shift with it: half the widening at each side
                 // (an eighth of the screen in 16:9: wide / 16; a twelfth in 16:10: wide / 24), less where the HUD is
-                // kept within 16:9 (its ring there: wide x (span - 4:3's width) / 4)
+                // kept within a narrower shape (its ring there: wide x (span - 4:3's width) / 4; none in 4:3)
                 const float base = ctx->f[1] * ctx->f[0]; // (before f0 is written below)
                 const auto is169 = [](float a) { return std::fabs(a - 16.0f / 9.0f) < 0.01f; };
                 const auto widened = [base, is169](float a) { return base * (is169(a) ? 4.0f / 3.0f : a * 0.75f); }; // (16:9: 4/3 exactly, as before)
@@ -1123,10 +1196,12 @@ namespace shino
                     std::memcpy(&shift, rdram + ((view + 0x78u) & 0x1FFFFFFu), 4);
                     auto mine = written.find(view);
                     // the port's own: the one it wrote, or (after a save state's load) the widened view's
-                    // (or one the port wrote for either shape: a save state's, made with another setting)
+                    // (or one the port wrote for another shape, of the picture or the HUD: a save state's)
                     bool ours = shift == (mine == written.end() ? 0.0f : mine->second);
-                    for (const float a : {16.0f / 9.0f, 1.6f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f})
-                        ours = ours || shift == shiftFor(a, 1.0f) || shift == shiftFor(a, std::min(1.0f, (16.0f / 9.0f) / a));
+                    constexpr float kShapes[] = {4.0f / 3.0f, 1.6f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f};
+                    for (const float a : kShapes)
+                        for (const float hud : kShapes)
+                            ours = ours || (a > 1.5f && hud <= a && shift == shiftFor(a, gs::spanOf(hud, a)));
                     if (ours)
                     {
                         shift = on ? sideShift(aspect) : 0.0f; // an eighth of the screen in 16:9 (measured: the radar's needle in its ring)

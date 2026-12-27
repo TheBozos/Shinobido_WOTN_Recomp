@@ -8,6 +8,7 @@
 #include "bozo/port.h"
 #include "bozo/audio/mixer.h"
 #include "bozo/render/renderer.h"
+#include "shino_camera.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
@@ -282,7 +283,8 @@ int main(int argc, char **argv)
     // over them) for a run shown; a hidden (scripted) run keeps the window's defaults, its captures the same size.
     bozo::app::video::offerWidescreen(true);
     bozo::app::video::offerWidescreen16x10(true); // the views widened to any shape (shino_port.cpp, shino_gs_state.cpp)
-    bozo::app::video::offerWidescreenUltrawide(true); // 21:9, 32:9, 48:9, the HUD at the edges or within 16:9
+    bozo::app::video::offerWidescreenUltrawide(true); // 21:9, 32:9, 48:9
+    bozo::app::video::offerHudShapes(true);           // the HUD within any of them no wider than the picture (gs::hudSpan)
     if (!windowOptions.hidden)
     {
         bozo::app::video::loadAtStartup(windowOptions.width, windowOptions.height);
@@ -651,11 +653,20 @@ int main(int argc, char **argv)
         game.memoryCards = options.cardDir;
         host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
         shino::cheats::registerMenu(); // the Cheats tab (F2)
+        // The Camera tab (F2) and page; a hidden run leaves the player's options alone, as his video.ini
+        if (!windowOptions.hidden && !bozo::app::userDirectory().empty())
+            shino::camera::useFile(bozo::app::userDirectory() / "camera.ini");
+        shino::camera::registerMenu();
         // The pause menu's Video page edits the same settings as the Video tab (posted to the window's thread, saved).
         shino::menu::setVideoAccess(&bozo::app::video::shared, &bozo::app::video::post);
+        shino::menu::setHudShapeAccess({&bozo::app::video::hudShapes, &bozo::app::video::hudShape, &bozo::app::video::setHudShape,
+                                        &bozo::app::video::hudShapeName});
         // Widescreen (the Video tab's, PS2X_WIDESCREEN): the views widened and the picture shown 16:9 (shino_gs_state.cpp)
         shino::gs::widescreenWanted = [] { return bozo::app::video::widescreenAspect(bozo::app::video::shared().applied); };
-        shino::gs::widescreenHudWanted = [] { return bozo::app::video::shared().applied.widescreenHud16x9; };
+        shino::gs::widescreenHudWanted = [] {
+            const auto settings = bozo::app::video::shared().applied;
+            return bozo::app::video::hudShapeAspect(bozo::app::video::hudShape(settings));
+        };
         shino::gs::widescreenShown = [](float aspect) { bozo::app::setPictureAspect(aspect); };
         result = bozo::app::runWindow(windowOptions, game, &devices);
     }
