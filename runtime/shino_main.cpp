@@ -647,6 +647,8 @@ int main(int argc, char **argv)
         game.framesEnded = [&] { return host.framesEnded(); };
         game.saveState = [&](int slot) { host.requestSave(bozo::app::stateSlotPath(slot)); };
         game.loadState = [&](int slot) { host.requestLoad(bozo::app::stateSlotPath(slot)); };
+        // The Memory cards tab (F2): saves imported from a PS2 card file (.ps2, PCSX2's) and exported to one (issue #32).
+        game.memoryCards = options.cardDir;
         host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
         shino::cheats::registerMenu(); // the Cheats tab (F2)
         // The pause menu's Video page edits the same settings as the Video tab (posted to the window's thread, saved).

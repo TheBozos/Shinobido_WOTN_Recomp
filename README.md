@@ -60,6 +60,9 @@ What the PC adds:
   ([docs/TEXTURE_PACKS.md](docs/TEXTURE_PACKS.md)).
 - **The window's options** (F2): the Video tab (size, mode, the above, the frame rate, widescreen) and a Cheats tab
   (infinite health, one-hit kills, guards that never spot the ninja, teleports, the mission's goal).
+- **Saves to and from PCSX2** (F2, the Memory cards tab): the saves of a PS2 memory card file (`.ps2`, such as PCSX2's
+  `Mcd001.ps2`) imported, or the port's exported to one. Importing closes the game first; a save it replaces is kept
+  in a backup folder.
 - **The same in the game's menus**: R1 / L1 from the pause menu's list or the title's main menu open the port's pages,
   drawn with the game's font and brush and steered with the pad: Video (window, resolution, render scale,
   anti-aliasing, texture smoothing, widescreen; applied and saved), Cheats (in the pause menu: the toggles, the
