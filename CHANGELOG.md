@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- At 60 frames a second and above, the camera again turns with the ninja and trails him as on the console: since 0.1.11
+  it swung round him about four times too fast when he ran across the view.
+
 ## [0.1.12] - 2026-12-27
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
