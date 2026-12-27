@@ -2132,7 +2132,10 @@ rates (55 pairs), and window captures of the idle scene, every frame over 6 s, c
   as fast. Native sites at `0x136704` and `0x136834` (the share's `mtc1`) make it `1 - (1 - share)^k`, k the frame's
   time in console frames (only at another rate). After it, the paired run at 60 trails as at 25 (34.6, 36.7, 46.2
   units against 34.8, 37.1, 46.8 at the same game times, 31.5, 31.7, 37.1 before); at 25 the RAM outside the render
-  packets (55 dumps) and the ninja's trace are identical to the build before. `0x3fb450` is a camera shake on top
+  packets (55 dumps) and the ninja's trace are identical to the build before. 0.1.11 had `share^k` there (2026-12-21, the share read
+  as the part kept, not measured): from `play5200`, left held, the camera had turned 146 degrees after 0.5 s where 25's
+  had turned 32; put back on 2026-12-27, 39, then 77 against 65 and 90 against 83, the ninja ending 4 units from 25's
+  place 3 s later (34 before). `0x3fb450` is a camera shake on top
   (checked 2026-11-30): the camera's update (`0x31a050`) calls it every frame with the camera's effect (+0x24's
   +0x2e0); it only applies the frame's values (+0x60 up, +0x7c across, +0x98 a roll). Those come from `0x3fb700`, three
   oscillators (+0x48, +0x64, +0x80) stepped by the timer's step: each value moves by its velocity x the step, turns at
