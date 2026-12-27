@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-27
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - The settings window (F2) has a Memory cards tab: import your saves from a PS2 memory card file (`.ps2`, the cards
   PCSX2 keeps, such as `Mcd001.ps2`), or export the port's to one (issue #32).
