@@ -1,0 +1,81 @@
+// The window's Camera tab (F2, beside Controls, Video and Cheats): shino_camera.h's options, applied as they are moved
+// and saved when let go. Only in the window build.
+#include "shino_camera.h"
+
+#include "bozo/app/settings_tabs.h"
+#include "imgui.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace shino::camera
+{
+    void registerMenu()
+    {
+        namespace ui = bozo::app::ui;
+        ui::registerTab("Camera", [] {
+            static bool unsaved = false;
+            Options o = options();
+            bool changed = false;
+
+            ui::heading("Field of view");
+            const struct
+            {
+                const char *label, *description;
+            } rows[kScenes] = {
+                {"In missions", "Percent of the game's own (53 degrees from the bottom of the picture to its top)."},
+                {"In the Hideout", "Percent of the game's own (32 degrees)."},
+                {"In cutscenes", "Percent of each shot's own. Wider ones can show what the shot was framed to leave out."},
+            };
+            const float gap = ImGui::GetStyle().ItemSpacing.x, side = ImGui::GetFrameHeight();
+            for (int i = 0; i < kScenes; ++i)
+            {
+                ImGui::PushID(i);
+                ui::beginRow(rows[i].label, rows[i].description);
+                // The slider (Ctrl + click: a value typed), then a tenth less or more at a time
+                ImGui::SetNextItemWidth(ui::rowWidth() - 2.0f * (side + gap));
+                changed |= ImGui::SliderFloat("##slider", &o.fov[i], kMinFov, kMaxFov, "%.1f%%", ImGuiSliderFlags_AlwaysClamp);
+                bool focused = ImGui::IsItemFocused();
+                char text[32];
+                std::snprintf(text, sizeof(text), "%.1f%%", double(o.fov[i]));
+                ui::reportFocus("slider", text);
+                ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+                const auto step = [&](const char *name, const char *spoken, float by) {
+                    ImGui::SameLine();
+                    if (ImGui::Button(name, ImVec2(side, 0)))
+                    {
+                        o.fov[i] = std::clamp(o.fov[i] + by, kMinFov, kMaxFov);
+                        changed = true;
+                    }
+                    focused |= ImGui::IsItemFocused();
+                    ui::reportFocus("button", spoken);
+                };
+                step("-", "less", -0.1f);
+                step("+", "more", 0.1f);
+                ImGui::PopItemFlag();
+                ui::endRow(focused);
+                ImGui::PopID();
+            }
+
+            ui::heading("Movement");
+            changed |= ui::toggleRow("Turns with the ninja", "The camera turns towards where he goes. Off: only the right stick and R1 turn it.", &o.follow);
+            changed |= ui::toggleRow("Tilts with the ground", "The camera tilts on roofs and slopes, and levels as he runs. Off: only the right stick tilts it.", &o.tilt);
+
+            if (changed)
+            {
+                setOptions(o, false);
+                unsaved = true;
+            }
+            if (ui::button("Back to the game's own"))
+            {
+                setOptions(Options{}, false);
+                unsaved = true;
+            }
+            if (unsaved && !ImGui::IsAnyItemActive()) // let go: one write a change, not one a frame
+            {
+                setOptions(options(), true);
+                unsaved = false;
+            }
+        });
+    }
+} // namespace shino::camera

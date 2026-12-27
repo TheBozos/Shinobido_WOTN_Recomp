@@ -3,6 +3,7 @@
 // a page of its own is open, and draws over the paused picture with the game's font and brush (textures read from the
 // game's GS memory as the game uploaded them).
 #include "shino_menu.h"
+#include "shino_camera.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
 
@@ -43,11 +44,12 @@ namespace shino::menu
         {
             None,
             Video,
+            Camera,
             Cheats,
             Close,
         };
-        const char *pageName(Page p) { return p == Page::Video ? "Video" : p == Page::Cheats ? "Cheats" : "Close Game"; }
-        // Where the pages are reached from: the pause menu (all three) or the title's main menu (no Cheats: nothing in
+        const char *pageName(Page p) { return p == Page::Video ? "Video" : p == Page::Camera ? "Camera" : p == Page::Cheats ? "Cheats" : "Close Game"; }
+        // Where the pages are reached from: the pause menu (all of them) or the title's main menu (no Cheats: nothing in
         // play).
         enum class Where
         {
@@ -66,6 +68,15 @@ namespace shino::menu
             WideHud,
             ApplyVideo,
             VideoRows
+        };
+        enum CameraRow
+        {
+            FovMission, // as camera::Scene
+            FovHideout,
+            FovCutscene,
+            Follow,
+            Tilt,
+            CameraRows
         };
         enum CheatRow
         {
@@ -94,18 +105,19 @@ namespace shino::menu
         std::atomic<video::Shared (*)()> g_shared{nullptr};
         std::atomic<void (*)(const video::Settings &, bool)> g_post{nullptr};
         std::atomic<void (*)()> g_quit{nullptr};
+        HudShapeAccess g_hud;
 
         video::Shared windowSettings()
         {
             const auto f = g_shared.load(std::memory_order_acquire);
             return f ? f() : video::Shared{};
         }
-        int rowCount(Page p) { return p == Page::Video ? VideoRows : p == Page::Cheats ? CheatRows : 2; }
+        int rowCount(Page p) { return p == Page::Video ? VideoRows : p == Page::Camera ? CameraRows : p == Page::Cheats ? CheatRows : 2; }
         std::vector<Page> pages()
         {
             if (g.where == Where::Title)
-                return {Page::Video, Page::Close};
-            return {Page::Video, Page::Cheats, Page::Close};
+                return {Page::Video, Page::Camera, Page::Close};
+            return {Page::Video, Page::Camera, Page::Cheats, Page::Close};
         }
 
         void open(Page p)
@@ -178,9 +190,15 @@ namespace shino::menu
                 }
                 break;
             }
-            case WideHud: // the HUD in the ultrawide shapes: at the screen's edges or within 16:9
-                s.widescreenHud16x9 = way == 0 ? !s.widescreenHud16x9 : way > 0;
+            case WideHud: // the shape the HUD keeps within: those the picture has room for, its own last (the edges)
+            {
+                const std::vector<int> shapes = g_hud.shapes ? g_hud.shapes(s) : std::vector<int>{};
+                if (shapes.empty())
+                    return; // no widescreen
+                const int at = int(std::find(shapes.begin(), shapes.end(), g_hud.shape(s)) - shapes.begin());
+                g_hud.set(s, shapes[size_t(std::clamp(at + way, 0, int(shapes.size()) - 1))]);
                 break;
+            }
             default: return;
             }
             g.status.clear();
@@ -205,14 +223,36 @@ namespace shino::menu
                 static const char *kShapes[] = {"Off", "16:9", "16:10", "21:9", "32:9", "48:9"};
                 return kShapes[widescreenShape(s)];
             }
-            case WideHud: return s.widescreenHud16x9 ? "Within 16:9" : "Screen edges";
+            case WideHud:
+            {
+                const char *name = g_hud.name ? g_hud.name(g_hud.shape(s)) : nullptr;
+                return name ? name : "None";
+            }
             default: return "";
             }
         }
 
-        // ---- Input -----------------------------------------------------------------------------------------------------
-        void pageInput(uint32_t pressed)
+        // ---- Camera --------------------------------------------------------------------------------------------------
+        // Applied at once, saved with it (camera.ini): half a percent of the field of view a press (the window's tab: any).
+        void stepCamera(int way)
         {
+            camera::Options o = camera::options();
+            if (g.row <= FovCutscene)
+                o.fov[g.row] = std::clamp((way > 0 ? std::floor(o.fov[g.row] * 2.0f + 1.001f) : std::ceil(o.fov[g.row] * 2.0f - 1.001f)) / 2.0f,
+                                          camera::kMinFov, camera::kMaxFov);
+            else if (g.row == Follow)
+                o.follow = !o.follow;
+            else if (g.row == Tilt)
+                o.tilt = !o.tilt;
+            camera::setOptions(o, true);
+        }
+
+        // ---- Input -----------------------------------------------------------------------------------------------------
+        // `repeated`: the presses with a held direction's repeats (the pad's +0x1c), for the field of view's long way.
+        void pageInput(uint32_t pressed, uint32_t repeated)
+        {
+            if (g.page == Page::Camera && g.row <= FovCutscene)
+                pressed |= repeated & (kLeft | kRight);
             const int rows = rowCount(g.page);
             if (pressed & (kR1 | kL1))
             {
@@ -254,6 +294,10 @@ namespace shino::menu
                 }
                 else if ((pressed & kCross) && g.row != ApplyVideo)
                     stepVideo(1);
+                break;
+            case Page::Camera:
+                if (way || (pressed & kCross))
+                    stepCamera(way ? way : 1);
                 break;
             case Page::Cheats:
             {
@@ -452,13 +496,13 @@ namespace shino::menu
             }
             // The rows.
             const float size = 18, top = 118, step = 30, left = 110, right = 530;
-            auto row = [&](int i, std::string_view label, const std::string &value) {
+            auto row = [&](int i, std::string_view label, const std::string &value, bool available = true) {
                 const float y = top + float(i) * step;
                 if (i == g.row)
                     strokes.quad(m, left - 30, y - 3, right + 30, y + size + 3, kBrush);
-                text(glyphs, m, label, left, y, size, i == g.row ? kChosen : kText);
+                text(glyphs, m, label, left, y, size, !available ? kDim : i == g.row ? kChosen : kText);
                 if (!value.empty())
-                    text(glyphs, m, value, right - textWidth(value, size), y, size, i == g.row ? kChosen : kValue);
+                    text(glyphs, m, value, right - textWidth(value, size), y, size, !available ? kDim : i == g.row ? kChosen : kValue);
             };
             switch (g.page)
             {
@@ -471,9 +515,24 @@ namespace shino::menu
                     text(glyphs, m, "available in this run.", left, top + step, size, kText);
                     break;
                 }
-                const char *labels[VideoRows] = {"Window", "Resolution", "Render scale", "Anti-aliasing", "Texture smoothing", "Widescreen", "HUD (ultrawide)", "Apply and save"};
+                const char *labels[VideoRows] = {"Window", "Resolution", "Render scale", "Anti-aliasing", "Texture smoothing", "Widescreen", "HUD", "Apply and save"};
                 for (int i = 0; i < VideoRows; ++i)
-                    row(i, labels[i], i == ApplyVideo ? std::string() : videoValue(i, g.edited, shared));
+                    row(i, labels[i], i == ApplyVideo ? std::string() : videoValue(i, g.edited, shared),
+                        i != WideHud || g.edited.widescreen);
+                break;
+            }
+            case Page::Camera:
+            {
+                const camera::Options o = camera::options();
+                const char *labels[] = {"Field of view in missions", "Field of view in the Hideout", "Field of view in cutscenes"};
+                for (int i = 0; i < camera::kScenes; ++i)
+                {
+                    char value[16];
+                    std::snprintf(value, sizeof(value), "%.1f%%", double(o.fov[i]));
+                    row(i, labels[i], value);
+                }
+                row(Follow, "Turns with the ninja", o.follow ? "On" : "Off");
+                row(Tilt, "Tilts with the ground", o.tilt ? "On" : "Off");
                 break;
             }
             case Page::Cheats:
@@ -516,7 +575,7 @@ namespace shino::menu
             Batch glyphs;
             // Under the pause menu's list; on the title between its menu and the copyright lines.
             const bool title = g.where == Where::Title;
-            const std::string_view hint = title ? "R1: Video, Close Game" : "R1: Video, Cheats, Close Game";
+            const std::string_view hint = title ? "R1: Video, Camera, Close Game" : "R1: Video, Camera, Cheats, Close Game";
             text(glyphs, m, hint, 320 - textWidth(hint, 15) / 2, title ? 404 : 440, 15, kDim);
             submit(glyphs.vertices, g_font.texture, kFontKey);
         }
@@ -547,7 +606,9 @@ namespace shino::menu
             if (g.row < 0)
                 g.row += 2;
         }
-        pageInput(pressed);
+        uint32_t repeated;
+        std::memcpy(&repeated, rdram + ((pad + 0x1Cu) & 0x1FFFFFFu), 4);
+        pageInput(pressed, repeated);
         if (g.page == Page::Close)
             g.row += 2;
         ctx->r[4].sd[0] = 0;
@@ -578,7 +639,7 @@ namespace shino::menu
             {
                 if (g.page == Page::Close)
                     g.row = g.row >= 2 ? g.row - 2 : g.row;
-                pageInput(pressed);
+                pageInput(pressed, value); // (value: the repeating ones, for this pc)
                 if (g.page == Page::Close)
                     g.row += 2;
             }
@@ -628,6 +689,7 @@ namespace shino::menu
             drawPage(m, g_brush);
     }
 
+    void setHudShapeAccess(const HudShapeAccess &access) { g_hud = access; }
     void setVideoAccess(video::Shared (*shared)(), void (*post)(const video::Settings &, bool))
     {
         g_shared.store(shared, std::memory_order_release);
