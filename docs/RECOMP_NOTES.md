@@ -761,7 +761,10 @@ kit's Python (verify the executable's SHA-1, extract `SCES_539.31`, `SYSTEM.CNF`
 with `SHINO_GUI_SUBSYSTEM`, recompile, compile, stage `game/`: `shinobido.exe`, `shino.elf`, `shino_symbols.txt`,
 `disc.iso` and `shino_build.json`, which makes the runtime take those files from beside the exe). A played game keeps
 its memory cards in the user folder (`%APPDATA%\Shinobido_WOTN_Recomp`, or `PS2X_USER_DIR`): they were in memory only
-without `--card-dir`. RecompLauncher's disc check is Redump's dump (redump.org/disc/23314: 3,914,039,296 bytes, CRC-32
+without `--card-dir`. The settings window's Memory cards tab (F2; the engine's, given that folder as
+`Game::memoryCards` since 2026-12-27, issue #32) imports a PS2 card file's saves into them and exports them to one;
+checked hidden with `PS2X_SETTINGS_OPEN="Memory cards"`, `PS2X_MEMCARD_PICK="import 1 <card.ps2>"` and
+`PS2X_MEMCARD_CONFIRM=1`: a day-100 save came in byte for byte and Game Data loaded it. RecompLauncher's disc check is Redump's dump (redump.org/disc/23314: 3,914,039,296 bytes, CRC-32
 `baa48aec`). `.github/workflows/release.yml` drafts a release from a `v*` tag; `docs/RELEASE_CHECKLIST.md`.
 Checked locally for 0.1.0 (ded235d): a kit from the pins (the installed MSYS2 holds all 51 pinned versions; 441 MB,
 114 s); the zip (149.6 MB, 8,460 entries, audited: no game file); extracted under a non-ASCII path ("Jeux é"): the
