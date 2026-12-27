@@ -25,6 +25,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace shino
@@ -2009,6 +2010,20 @@ namespace shino
         a.end();
         if (a.loading()) // all the code memory changed: the compiled code's checks to be made again
         {
+            // A file is not trusted: a command whose data was being gathered reads what its code asks for, so that is
+            // what must be awaited, and not all here yet.
+            for (Vif *f : {&g_vif, &g_vif0})
+            {
+                Vif *in = std::exchange(g_cv, f);
+                const uint32_t bytes = f->need ? dataBytes(f->code) : 0;
+                g_cv = in;
+                if (f->need != bytes || (bytes ? f->data.size() >= bytes : !f->data.empty()))
+                {
+                    for (Vif *v : {&g_vif, &g_vif0})
+                        v->need = 0, v->data.clear();
+                    throw bozo::state::Error("save state: a VIF command's data of another size than it takes");
+                }
+            }
             for (uint32_t k = 0; k < vu::kSegments; ++k)
             {
                 ++vu::g_segmentVersion[k];
