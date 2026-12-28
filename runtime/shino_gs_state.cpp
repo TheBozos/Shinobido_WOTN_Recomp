@@ -7,6 +7,7 @@
 // frame buffer being displayed are shown; draws into other buffers (render-to-texture) are counted. The 3D, drawn by
 // the VU1 programs, is not here.
 #include "shino_gs.h"
+#include "shino_between.h"
 #include "shino_port.h"
 #include "shino_menu.h"
 #include "bozo/render/renderer.h"
@@ -600,26 +601,17 @@ namespace shino::gs
             // others are window pixels already (an identity matrix).
             bool native = false;
             std::array<float, 16> matrix{};
-            uint64_t key = 0, kind = 0; // a native draw's object (nativeObject): its key and kind, 0 none
+            // A native draw's object (nativeObject): its number this frame and its kind, 0 none; some of its vertices, for
+            // the frames between the game's (between::pair).
+            uint32_t object = 0;
+            uint64_t kind = 0;
+            float corners[between::kCorners][3] = {};
+            uint32_t cornerCount = 0;
         };
         std::unordered_map<uint32_t, std::vector<Batch>> g_frameDraws; // FRAME.FBP -> draws in order
-        // The object the native draws belong to (nativeObject), and the kinds' counts this frame (emptied at the flip).
-        uint64_t g_objectKey = 0, g_objectKind = 0;
-        // Interpolating, the object's vertices drawn from its first batch's centre (its matrix's origin then the
-        // object's own place: the renderer tells a camera cut and a teleport by how far the origins move on the screen;
-        // the scenery's matrix is the camera's alone, its origin the world's, anywhere about the screen)
-        bool g_objectCentred = false;
-        float g_objectCentre[3] = {};
-        std::unordered_map<uint64_t, uint32_t> g_objectKinds;
-        // The centres, kept from frame to frame by kind: the same point of the object in both frames, so its matrix
-        // between them is the object's own. A character's vertices come posed (its bones applied): a centre taken anew
-        // each frame moved with the pose, and the frames between drew each of its parts shifted back toward the
-        // older frame's centre (by 1 - alpha of the move), a limb twitching at the game's rate. Kept by key (the kind's
-        // n-th), two alike objects drawn the other way round the next frame swapped keys and centres: a guard's arms
-        // drawn off his body for a moment beside another guard (issue #23). So an object takes the nearest centre of
-        // its kind within its own size, the older frame's or one taken already this frame: alike objects in their own
-        // space (the guards' parts, a crate's) share one, alike scenery placed apart (world space) keeps its own.
-        std::unordered_map<uint64_t, std::vector<std::array<float, 3>>> g_centres, g_centresBefore;
+        // The object the native draws belong to (nativeObject): its number this frame (0: none) and its kind.
+        uint32_t g_object = 0, g_objects = 0;
+        uint64_t g_objectKind = 0;
         // The frame's vertices are made straight into the renderer's frame being built (Renderer::appendVertices): a
         // batch is a range of them, drawn at the flip (drawRange) without a copy; a two-pass draw's batches share one.
         bozo::render::Renderer &g_renderer = bozo::render::Renderer::instance();
@@ -898,7 +890,7 @@ namespace shino::gs
             const uint32_t end = g_renderer.builtVertices();
             auto same = [&](const Batch &b, uint64_t serial) {
                 return !b.material.sampleTarget && b.made == serial && b.texture == tex && b.first + b.count == end && b.native == (matrix != nullptr) &&
-                       (!matrix || (b.matrix == *matrix && b.key == g_objectKey));
+                       (!matrix || (b.matrix == *matrix && b.object == g_object));
             };
             auto fresh = [&](const Material &material, uint64_t serial) {
                 Batch b;
@@ -907,7 +899,7 @@ namespace shino::gs
                 {
                     b.native = true;
                     b.matrix = *matrix;
-                    b.key = g_objectKey;
+                    b.object = g_object;
                     b.kind = g_objectKind;
                     b.material.useQ = false; // the matrix gives the perspective
                 }
@@ -1649,20 +1641,10 @@ namespace shino::gs
 
     void nativeObject(uint64_t kind)
     {
-        g_objectKind = kind;
-        g_objectCentred = false;
-        if (kind == 0u || g_renderer.frameRate() == 0) // (the game's rate: no frames between, the batches merged as before)
-        {
-            g_objectKey = 0;
-            return;
-        }
-        // (the kind's n-th this frame: a key no other object of the frame has, the same next frame while the scene
-        // draws its objects in the same order; the renderer matches alike ones by place when that changes)
-        uint64_t k = kind ^ (0x9E3779B97F4A7C15ull * (uint64_t(++g_objectKinds[kind]) + 1u));
-        k ^= k >> 31;
-        k *= 0xBF58476D1CE4E5B9ull;
-        k ^= k >> 29;
-        g_objectKey = k ? k : 1u;
+        // (at the game's rate: no frames between, the batches merged whatever they are)
+        const bool between = kind != 0u && g_renderer.frameRate() != 0;
+        g_object = between ? ++g_objects : 0u;
+        g_objectKind = between ? kind : 0u;
     }
 
     void nativeTriangles(uint64_t prim, const float matrix[16], const Vertex *vertices, uint32_t count)
@@ -1709,50 +1691,6 @@ namespace shino::gs
             if (text.x0 >= width || text.x1 <= 0.0f)
                 return;
         }
-        const bool centred = g_objectKey != 0u && count != 0u && g_renderer.frameRate() != 0;
-        if (centred)
-        {
-            if (!g_objectCentred)
-            {
-                // its first batch's centre and size (half its box's diagonal)
-                double sum[3] = {};
-                float lo[3] = {vertices[0].x, vertices[0].y, vertices[0].z}, hi[3] = {lo[0], lo[1], lo[2]};
-                for (uint32_t i = 0; i < count; ++i)
-                {
-                    const float at[3] = {vertices[i].x, vertices[i].y, vertices[i].z};
-                    for (int k = 0; k < 3; ++k)
-                    {
-                        sum[k] += at[k];
-                        lo[k] = std::min(lo[k], at[k]);
-                        hi[k] = std::max(hi[k], at[k]);
-                    }
-                }
-                std::array<float, 3> fresh;
-                for (int k = 0; k < 3; ++k)
-                    fresh[k] = static_cast<float>(sum[k] / count);
-                const float size = std::max(0.5f * std::hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), 1.0f);
-                const auto near = [&](const std::vector<std::array<float, 3>> &list, float &best) -> const std::array<float, 3> * {
-                    const std::array<float, 3> *found = nullptr;
-                    for (const auto &c : list)
-                        if (const float d = std::hypot(c[0] - fresh[0], c[1] - fresh[1], c[2] - fresh[2]); d <= best)
-                            best = d, found = &c;
-                    return found;
-                };
-                float best = size;
-                std::vector<std::array<float, 3>> &now = g_centres[g_objectKind];
-                const std::array<float, 3> *taken = near(now, best), *kept = nullptr;
-                if (const auto before = g_centresBefore.find(g_objectKind); before != g_centresBefore.end())
-                    kept = near(before->second, best);
-                const std::array<float, 3> chosen = kept ? *kept : taken ? *taken : fresh;
-                std::copy(chosen.begin(), chosen.end(), g_objectCentre);
-                if (kept || !taken)
-                    now.push_back(chosen);
-                g_objectCentred = true;
-            }
-            const float *o = g_objectCentre;
-            for (int r = 0; r < 4; ++r) // m x T(o): column 3 is m (o, 1)
-                m[12 + r] += o[0] * m[r] + o[1] * m[4 + r] + o[2] * m[8 + r];
-        }
         // widescreen: the main view's 3D makes the next frame a widened one (not its 2D: letters through the camera)
         if (!(count != 0u && m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f && m[15] > 0.0f && m[0] > 0.0f && m[1] == 0.0f &&
               m[2] == 0.0f && m[4] == 0.0f && m[9] == 0.0f))
@@ -1767,6 +1705,14 @@ namespace shino::gs
         const auto [alo, ahi] = count ? sourceAlpha(make, lo, hi) : std::pair<uint32_t, uint32_t>{0u, 255u};
         if (!targetFor(make, into, alsoInto, &m, alo, ahi))
             return;
+        if (g_object != 0u)
+            for (Batch *b : {into, alsoInto})
+                if (b && b->cornerCount == 0u) // (a new one: vertices spread over its first draw)
+                    for (; b->cornerCount < std::min(count, between::kCorners); ++b->cornerCount)
+                    {
+                        const Vertex &v = vertices[size_t(b->cornerCount) * count / std::min(count, between::kCorners)];
+                        b->corners[b->cornerCount][0] = v.x, b->corners[b->cornerCount][1] = v.y, b->corners[b->cornerCount][2] = v.z;
+                    }
         const uint32_t first = g_renderer.builtVertices();
         Vertex *p = place(into, alsoInto, count);
         std::copy(vertices, vertices + count, p);
@@ -1776,13 +1722,6 @@ namespace shino::gs
             text.count = g_renderer.builtVertices() - first;
             g_hudPieces.push_back(text);
         }
-        if (centred)
-            for (uint32_t i = 0; i < count; ++i)
-            {
-                p[i].x -= g_objectCentre[0];
-                p[i].y -= g_objectCentre[1];
-                p[i].z -= g_objectCentre[2];
-            }
         g_prims += count / 3;
         if (static const bool sum = std::getenv("SHINO_CHECKSUM") != nullptr; sum) // the native batches' own: matrix and vertices
         {
@@ -2283,20 +2222,33 @@ namespace shino::gs
         // vertices window pixels already (an identity matrix).
         static const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         if (auto it = g_frameDraws.find(fbp); it != g_frameDraws.end())
+        {
+            // Frames between the game's (the Video tab's frame rate over 60): the native objects' batches keyed by the
+            // body they are of, drawn with its matrix between the two frames'; the rest as the newer frame has them.
+            static std::vector<between::Part> parts;
+            size_t part = 0;
+            parts.clear();
+            const bool interpolating = g_renderer.frameRate() != 0; // (the window's thread may set it meanwhile)
+            if (interpolating)
+            {
+                for (const Batch &b : it->second)
+                    if (b.object != 0u)
+                        parts.push_back({b.matrix.data(), b.kind, b.corners, b.cornerCount, 0});
+                between::pair(parts, screen.width, screen.height);
+            }
+            else
+                between::forget();
             for (const Batch &b : it->second)
             {
-                // Frames between the game's (the Video tab's frame rate over 60): a native object's batches keyed, drawn
-                // with its matrix between the two frames' (Renderer::setKey); the rest as the newer frame has them.
-                renderer.setKey(b.native ? b.key : 0u, b.native ? b.kind : 0u);
+                renderer.setKey(interpolating && b.object != 0u ? parts[part++].key : 0u);
                 if (b.first + b.count <= renderer.builtVertices()) // (the vertices since the last flip only)
                     renderer.drawRange(b.material, b.native ? b.matrix.data() : kIdentity, b.first, b.count, b.texture);
                 shown += b.count / 3;
             }
+        }
         renderer.setKey(0u);
-        g_objectKinds.clear();
-        g_centresBefore.swap(g_centres);
-        g_centres.clear();
-        g_objectKey = g_objectKind = 0;
+        g_object = g_objects = 0;
+        g_objectKind = 0;
         if (static const bool onShinoTestQuad = std::getenv("SHINO_TEST_QUAD") != nullptr; onShinoTestQuad) // presentation check: a red quad over the frame
         {
             Material m;

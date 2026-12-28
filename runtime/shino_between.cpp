@@ -1,0 +1,223 @@
+// The frames between the game's: bodies paired from one frame to the next (shino_between.h).
+#include "shino_between.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <unordered_map>
+
+namespace shino::between
+{
+    namespace
+    {
+        using Matrix = std::array<float, 16>;
+        struct MatrixHash
+        {
+            size_t operator()(const Matrix &m) const
+            {
+                uint64_t h = 0xCBF29CE484222325ull;
+                for (const float f : m)
+                {
+                    uint32_t bits;
+                    std::memcpy(&bits, &f, 4);
+                    h = (h ^ bits) * 0x100000001B3ull;
+                }
+                return static_cast<size_t>(h ^ (h >> 32));
+            }
+        };
+        struct Body
+        {
+            Matrix matrix{};
+            uint64_t key = 0;
+            std::vector<uint64_t> kinds; // its parts', one each
+            double place[3] = {};        // its origin in the world, or in the camera's space without the scenery
+        };
+        std::vector<Body> g_before;
+        uint64_t g_keys = 0;
+
+        // A character runs about 34 units a second and falls at under 200: 8 in the longest frame (0.04 s).
+        constexpr double kJump = 10.0;
+        constexpr uint32_t kSceneryParts = 8u; // fewer drawn with one matrix: no scenery to tell the camera's move by
+
+        // m's inverse (column-major); false when it has none.
+        bool invert(const Matrix &m, double out[16])
+        {
+            double a[4][8];
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                {
+                    a[r][c] = m[static_cast<size_t>(4 * c + r)];
+                    a[r][4 + c] = r == c ? 1.0 : 0.0;
+                }
+            for (int c = 0; c < 4; ++c)
+            {
+                int pivot = c;
+                for (int r = c + 1; r < 4; ++r)
+                    if (std::fabs(a[r][c]) > std::fabs(a[pivot][c]))
+                        pivot = r;
+                if (!(std::fabs(a[pivot][c]) > 1e-12))
+                    return false;
+                std::swap(a[c], a[pivot]);
+                const double by = 1.0 / a[c][c];
+                for (double &v : a[c])
+                    v *= by;
+                for (int r = 0; r < 4; ++r)
+                    if (const double f = a[r][c]; r != c && f != 0.0)
+                        for (int k = 0; k < 8; ++k)
+                            a[r][k] -= f * a[c][k];
+            }
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    out[4 * c + r] = a[r][4 + c];
+            return true;
+        }
+
+        // The bodies' places: their origins taken back through the scenery's matrix (the camera's), so the camera's own
+        // move does not show in them.
+        void place(std::vector<Body> &bodies, const Body *scenery)
+        {
+            double back[16];
+            const bool world = scenery && invert(scenery->matrix, back);
+            for (Body &b : bodies)
+            {
+                const float *m = b.matrix.data();
+                if (world)
+                {
+                    double p[4];
+                    for (int r = 0; r < 4; ++r)
+                        p[r] = back[r] * m[12] + back[4 + r] * m[13] + back[8 + r] * m[14] + back[12 + r] * m[15];
+                    const double w = std::fabs(p[3]) > 1e-9 ? p[3] : 1e-9;
+                    for (int k = 0; k < 3; ++k)
+                        b.place[k] = p[k] / w;
+                    continue;
+                }
+                // x and y less the picture's middle times w, over the lens's length; the depth
+                const double depth2 = double(m[3]) * m[3] + double(m[7]) * m[7] + double(m[11]) * m[11];
+                for (int k = 0; k < 2; ++k)
+                {
+                    const double middle = depth2 > 0.0 ? (double(m[k]) * m[3] + double(m[4 + k]) * m[7] + double(m[8 + k]) * m[11]) / depth2 : 0.0;
+                    const double lens = std::hypot(m[k] - middle * m[3], m[4 + k] - middle * m[7], m[8 + k] - middle * m[11]);
+                    b.place[k] = (m[12 + k] - middle * m[15]) / std::max(lens, 1e-9);
+                }
+                b.place[2] = m[15];
+            }
+        }
+
+        bool project(const float *m, const float v[3], float &x, float &y)
+        {
+            const float w = m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15];
+            if (!(w > 1e-3f))
+                return false;
+            x = (m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12]) / w;
+            y = (m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13]) / w;
+            return true;
+        }
+    }
+
+    void forget()
+    {
+        g_before.clear();
+    }
+
+    void pair(std::vector<Part> &parts, float width, float height)
+    {
+        // This frame's bodies.
+        std::vector<Body> now;
+        std::unordered_map<Matrix, uint32_t, MatrixHash> byMatrix;
+        std::vector<uint32_t> bodyOf(parts.size());
+        for (size_t i = 0; i < parts.size(); ++i)
+        {
+            Matrix m;
+            std::copy(parts[i].matrix, parts[i].matrix + 16, m.begin());
+            const auto [at, fresh] = byMatrix.try_emplace(m, static_cast<uint32_t>(now.size()));
+            if (fresh)
+                now.push_back({m, 0, {}, {}});
+            now[at->second].kinds.push_back(parts[i].kind);
+            bodyOf[i] = at->second;
+        }
+        // How many parts each shares with each of the frame before's.
+        std::unordered_map<uint64_t, std::vector<uint32_t>> owners;
+        for (uint32_t o = 0; o < g_before.size(); ++o)
+            for (const uint64_t kind : g_before[o].kinds)
+                if (auto &list = owners[kind]; list.empty() || list.back() != o)
+                    list.push_back(o);
+        struct Choice
+        {
+            uint32_t body, before, shared;
+            double far;
+        };
+        std::vector<Choice> choices;
+        const Body *scenery = nullptr, *sceneryBefore = nullptr;
+        uint32_t sceneryShared = kSceneryParts - 1u;
+        std::unordered_map<uint32_t, uint32_t> shared;
+        for (uint32_t n = 0; n < now.size(); ++n)
+        {
+            shared.clear();
+            uint32_t most = 0;
+            for (const uint64_t kind : now[n].kinds)
+                if (const auto it = owners.find(kind); it != owners.end())
+                    for (const uint32_t o : it->second)
+                        most = std::max(most, ++shared[o]);
+            for (const auto &[o, count] : shared)
+            {
+                // (half the most: a guard's parts out of the view are not drawn, so another guard may share more)
+                if (count * 2u >= most)
+                    choices.push_back({n, o, count, 0.0});
+                if (count > sceneryShared)
+                    sceneryShared = count, scenery = &now[n], sceneryBefore = &g_before[o];
+            }
+        }
+        place(now, scenery);
+        place(g_before, sceneryBefore);
+        for (Choice &c : choices)
+            c.far = std::hypot(now[c.body].place[0] - g_before[c.before].place[0], now[c.body].place[1] - g_before[c.before].place[1],
+                               now[c.body].place[2] - g_before[c.before].place[2]);
+        // Each with the nearest, the nearest pairs first; one whose nearest is another's is new.
+        std::sort(choices.begin(), choices.end(), [](const Choice &a, const Choice &b) {
+            return a.far != b.far ? a.far < b.far : a.shared != b.shared ? a.shared > b.shared : a.body != b.body ? a.body < b.body : a.before < b.before;
+        });
+        std::vector<int32_t> from(now.size(), -1);
+        std::vector<bool> decided(now.size(), false), taken(g_before.size(), false);
+        for (const Choice &c : choices)
+        {
+            if (decided[c.body])
+                continue;
+            decided[c.body] = true;
+            if (taken[c.before] || (scenery && c.far > kJump))
+                continue;
+            taken[c.before] = true;
+            from[c.body] = static_cast<int32_t>(c.before);
+        }
+        // A camera cut: 60% or more of the parts on the screen moved over 7.5% of its width (the renderer's own measure,
+        // which sees bodies here, too few to tell by).
+        uint32_t seen = 0, moved = 0;
+        for (size_t i = 0; i < parts.size(); ++i)
+        {
+            const int32_t o = from[bodyOf[i]];
+            if (o < 0)
+                continue;
+            float least = -1.0f;
+            for (uint32_t k = 0; k < parts[i].cornerCount; ++k)
+            {
+                float ax, ay, bx, by;
+                if (!project(g_before[static_cast<size_t>(o)].matrix.data(), parts[i].corners[k], ax, ay) ||
+                    !project(parts[i].matrix, parts[i].corners[k], bx, by))
+                    continue;
+                const auto shown = [&](float x, float y) { return x >= 0.0f && x <= width && y >= 0.0f && y <= height; };
+                if (!shown(ax, ay) && !shown(bx, by))
+                    continue;
+                const float move = std::hypot(bx - ax, by - ay);
+                least = least < 0.0f ? move : std::min(least, move);
+            }
+            seen += least >= 0.0f ? 1u : 0u;
+            moved += least > 0.075f * width ? 1u : 0u;
+        }
+        const bool cut = seen >= 6u && moved * 10u >= seen * 6u;
+        for (size_t n = 0; n < now.size(); ++n)
+            now[n].key = !cut && from[n] >= 0 ? g_before[static_cast<size_t>(from[n])].key : ++g_keys;
+        for (size_t i = 0; i < parts.size(); ++i)
+            parts[i].key = now[bodyOf[i]].key;
+        g_before = std::move(now);
+    }
+}
