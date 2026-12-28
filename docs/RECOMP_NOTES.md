@@ -2013,6 +2013,44 @@ the desktop portal's file dialog, a gamepad, sound).
 A native WSL build (Ubuntu 26.04, GCC 15) stopped at `ranlib` reading a large object on `/mnt/d` ("Cannot allocate
 memory": WSL's shared folders map large files badly); WSL's own disk is on C:, so it was not retried there.
 
+## Fast code (2026-12-28)
+
+The game's code is made by `bozo-fastcode` (BozoEngine's `docs/fast-code.md`): each statement's piece, compiled once, its
+operands filled in. The compiler still makes the 400 functions of `recomp/shino_busy.txt`. Processor time of the build
+on Windows (GCC 16, 4 jobs, a busy PC):
+
+| | the game's code | the whole build |
+| --- | --- | --- |
+| the compiler alone (before, or `-DBOZO_FAST_CODE=OFF`) | 2,420 s | about 4,800 s |
+| pieces, and the list by the compiler | 233 s | about 2,600 s |
+| pieces alone | 14 s | about 2,400 s |
+
+No statement is refused. What is left is the engine, the port and the VU1 programs.
+
+**The list is needed.** The game's code is 17 to 67% of the game thread's work, by the scene. Processor time a frame (900
+frames, median of 5 runs, the builds alternated) against the compiler alone:
+
+| scene (`build/*.state`) | compiler | pieces alone | with the list |
+| --- | --- | --- | --- |
+| w4 | 2.15 ms | +31% | +2% |
+| play5200 | 8.91 ms | +35% | -4% |
+| stone41 | 9.13 ms | +33% | +5% |
+| r94 (the fight) | 9.24 ms | +25% | -3% |
+| w6 | 4.08 ms | +24% | 0% |
+| courtyard | 11.42 ms | +31% | -5% |
+| final_eve | 10.76 ms | +33% | +6% |
+
+The runs of one build spread by 10 to 30%, so a few percent either way would not show.
+
+**The list** is the 400 most sampled functions over 400 frames of each of 115 states, from the first mission to the last:
+95% of the time in the game's code. Made with `PS2X_PROFILE=<from>:<to>:<file>` on a build with `-DBOZO_FAST_CODE=OFF`
+(`body_0x...` is a function), each scene weighing the same. They are one file for the compiler: 1.8 GB of memory at most, less
+than a VU1 file's 2.1 GB.
+
+**Checked:** the EE's RAM 50 frames after each of 115 states is the compiler's, with the list and without; the same for 8
+states on Linux (GCC 15, headless); `shino_build.py` with the release's kit in a folder with a space and an accent (its game
+played 6 states, the same RAM). Not checked: the launcher's window doing it, and GCC 13.
+
 ## The camera's options (2026-12-27)
 
 Issues #27 (a fine field of view), #28 (the camera's turning and tilting switched off) and #22 (the HUD's shape). The
