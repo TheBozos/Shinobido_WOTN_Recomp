@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Security
+- Save states: a damaged file, or one made to do harm, is refused instead of being believed, and the game goes on where
+  it was. Before, one could make the game write, rename or delete a file outside its memory cards' folder. Load only
+  save states you trust all the same.
+
 ## [0.1.13] - 2026-12-27
 
 (0.1.12 was not published; its Memory cards tab is here.)
