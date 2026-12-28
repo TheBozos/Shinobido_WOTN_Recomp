@@ -4,6 +4,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+- Installing or updating the game takes much less work for your PC: about half the processor time to build it.
+
 ### Security
 - Save states: a damaged file, or one made to do harm, is refused instead of being believed, and the game goes on where
   it was. Before, one could make the game write, rename or delete a file outside its memory cards' folder. Load only

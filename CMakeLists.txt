@@ -92,7 +92,9 @@ add_custom_command(OUTPUT ${shino_sources}
   COMMENT "Recompiling SCES_539.31")
 add_custom_target(shino_generate DEPENDS ${shino_sources})
 
-add_library(shino_game STATIC ${shino_sources})
+# The game's code from pieces compiled once (BozoEngine/docs/fast-code.md), the functions it spends its time in by the
+# compiler (docs/RECOMP_NOTES.md, "Fast code"). -DBOZO_FAST_CODE=OFF: all of it by the compiler.
+bozo_add_game_code(shino_game BUSY ${CMAKE_SOURCE_DIR}/recomp/shino_busy.txt ${shino_sources})
 target_link_libraries(shino_game PUBLIC bozo_runtime_headers)
 target_include_directories(shino_game PUBLIC ${shino_gen})
 target_compile_options(shino_game PRIVATE -O2 -w -ffp-contract=off) # -O2: the r94 fight 5-18% faster than at -O1 (docs/RECOMP_NOTES.md)
