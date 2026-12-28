@@ -2049,7 +2049,12 @@ than a VU1 file's 2.1 GB.
 
 **Checked:** the EE's RAM 50 frames after each of 115 states is the compiler's, with the list and without; the same for 8
 states on Linux (GCC 15, headless); `shino_build.py` with the release's kit in a folder with a space and an accent (its game
-played 6 states, the same RAM). Not checked: the launcher's window doing it, and GCC 13.
+played 6 states, the same RAM).
+
+**Through the launcher** (0.1.14's trial packages, 4 jobs): on Windows 0.1.13 prepared in 19:33 (3,935 s of processor time
+for the whole run), then updated by the Update button and built again in 13:38 (2,347 s); on Linux (Ubuntu 24.04, GCC 13,
+Xvfb) a new install in 19:25. The game played 40 s and closed with exit code 0 after both installs; after the update it ran
+the test's 30 s, then the test ended it, and it gives the same RAM in 6 states.
 
 ## The camera's options (2026-12-27)
 

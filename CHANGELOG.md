@@ -10,7 +10,7 @@ The launcher offers the update (on Windows and Linux); it then builds the game a
 settings are kept).
 
 ### Changed
-- Installing or updating the game takes much less work for your PC: about half the processor time to build it.
+- Installing or updating the game takes less work for your PC: about 40% less processor time to build it.
 
 ### Fixed
 - The launcher's "What's new" no longer breaks a sentence in two, nor runs a list's lines together.
