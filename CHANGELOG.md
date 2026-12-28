@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-28
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Changed
 - Installing or updating the game takes much less work for your PC: about half the processor time to build it.
 
