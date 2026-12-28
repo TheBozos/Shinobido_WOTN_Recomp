@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-28
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - The camera's options have a third switch, "Follows the locked-on enemy" (F2's Camera tab, and the Camera page in the
   game's menus): the view turns to the enemy you lock on to, whatever the two other switches say. On by default
