@@ -76,6 +76,7 @@ namespace shino::menu
             FovCutscene,
             Follow,
             Tilt,
+            LockOn,
             CameraRows
         };
         enum CheatRow
@@ -244,6 +245,8 @@ namespace shino::menu
                 o.follow = !o.follow;
             else if (g.row == Tilt)
                 o.tilt = !o.tilt;
+            else if (g.row == LockOn)
+                o.lock = !o.lock;
             camera::setOptions(o, true);
         }
 
@@ -533,6 +536,7 @@ namespace shino::menu
                 }
                 row(Follow, "Turns with the ninja", o.follow ? "On" : "Off");
                 row(Tilt, "Tilts with the ground", o.tilt ? "On" : "Off");
+                row(LockOn, "Follows the locked-on enemy", o.lock ? "On" : "Off");
                 break;
             }
             case Page::Cheats:

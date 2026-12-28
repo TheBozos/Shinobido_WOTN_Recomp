@@ -451,6 +451,10 @@ int main(int argc, char **argv)
                 std::printf("[shino:time] frame %llu clock %u step %.4f player %.2f %.2f %.2f motion %u%c", (unsigned long long)f,
                             r32(timer + 0x1c), rf(timer + 8), player ? rf(player + 0x40) : 0.0f, player ? rf(player + 0x44) : 0.0f,
                             player ? rf(player + 0x48) : 0.0f, r32(0x6711b4u), 10);
+            // (the main camera, gp-0x6d44: the way it looks, its matrix's third row, and its eye)
+            if (const uint32_t camera = r32(0x625a2cu); camera >= 0x100000u && camera < 0x1FFFF00u)
+                std::printf("[shino:view] frame %llu looks %.5f %.5f %.5f eye %.3f %.3f %.3f%c", (unsigned long long)f, rf(camera + 0x20), rf(camera + 0x24),
+                            rf(camera + 0x28), rf(camera + 0x30), rf(camera + 0x34), rf(camera + 0x38), 10);
         }
         // SHINO_TRACE_PLAYER=<every>[:<address>]: the player's object (or the one at that address) (the pointer at gp-0x6a0c, 0x625d64), its first 8 KB, every n
         // frames into build/player_trace.bin (frame, then the bytes): the search for its fields.
