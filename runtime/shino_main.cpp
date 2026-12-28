@@ -434,6 +434,7 @@ int main(int argc, char **argv)
                 std::fflush(trace);
             }
         }
+        shino::camera::frame(d.runtime().memory.ram());
         // SHINO_TRACE_TIME=1: each frame, the game's clock (its frame timer's vblank count, +0x1c of the struct at
         // gp-0x6cec, and its step +8 in seconds) and the ninja's position (+0x40): play compared by game time, at 25 and
         // at 60 frames a second.
@@ -451,6 +452,11 @@ int main(int argc, char **argv)
                 std::printf("[shino:time] frame %llu clock %u step %.4f player %.2f %.2f %.2f motion %u%c", (unsigned long long)f,
                             r32(timer + 0x1c), rf(timer + 8), player ? rf(player + 0x40) : 0.0f, player ? rf(player + 0x44) : 0.0f,
                             player ? rf(player + 0x48) : 0.0f, r32(0x6711b4u), 10);
+            // (the main camera, gp-0x6d44: the way it looks, its matrix's third row, its eye, and where it is:
+            // camera::Scene, 0 a mission, 1 the Hideout, 2 a cutscene)
+            if (const uint32_t main = r32(0x625a2cu); main >= 0x100000u && main < 0x1FFFF00u)
+                std::printf("[shino:view] frame %llu looks %.5f %.5f %.5f eye %.3f %.3f %.3f scene %d%c", (unsigned long long)f, rf(main + 0x20), rf(main + 0x24),
+                            rf(main + 0x28), rf(main + 0x30), rf(main + 0x34), rf(main + 0x38), int(shino::camera::scene(ram)), 10);
         }
         // SHINO_TRACE_PLAYER=<every>[:<address>]: the player's object (or the one at that address) (the pointer at gp-0x6a0c, 0x625d64), its first 8 KB, every n
         // frames into build/player_trace.bin (frame, then the bytes): the search for its fields.

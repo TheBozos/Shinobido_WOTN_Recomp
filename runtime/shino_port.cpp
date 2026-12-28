@@ -630,17 +630,27 @@ namespace shino
             case 0x0013a4acu: // native site: lwc1 f1,0x40(s2): the same, a scene's camera (0x13a2e0)
             case 0x00139634u: // native site: lwc1 f1,0x40(s2): climbing (0x139520)
             case 0x0013a664u: // native site: lwc1 f1,0x40(s2): climbing (0x13a530)
-            case 0x0013b404u: // native site: lwc1 f1,0x40(s1): along an edge (0x13b310)
                 if (camera::follows())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
+            // Locked on an enemy (0x13b310, the target the character's +0x3e0), the camera turns towards him and tilts by
+            // his height: an option of its own.
+            case 0x0013b404u: // native site: lwc1 f1,0x40(s1): the time since the stick, locked on
+            case 0x0013b6acu: // native site: lwc1 f1,0x40(s1): the same, for the pitch
+                if (camera::locks())
                     return false;
                 ctx->f[1] = 0.0f;
                 return true;
             // Keeping its heading, the game takes it from the matrix, which looks from the eye as it eases after him: a
             // ninja running across pulled it round slowly (14 degrees in 100 frames, more along a wall). The heading of
-            // the frame before is given instead; each frame's is noted once the stick has turned it.
+            // the frame before is given instead; each frame's is noted once the stick has turned it. Not while the stick
+            // turns it: the game then sets the view at once, without easing, so a kept heading that the view had not
+            // reached was a jump at each touch of the stick.
             case 0x00137f18u: // native site: lwc1 f0,0x190(sp): the heading's x (its z at +8), of length 1
             case 0x0013b980u: // native site: lwc1 f0,0x1e0(sp): the same
-                if (!camera::follows())
+                // (f22 / f21: the turn the stick gives this frame)
+                if (const bool ground = pc == 0x00137f18u; !(ground ? camera::follows() : camera::locks()) && ctx->f[ground ? 22 : 21] == 0.0f)
                 {
                     float heading[3];
                     uint8_t *at = rdram + ((ctx->r[29].uw[0] + (pc == 0x00137f18u ? 0x190u : 0x1e0u)) & 0x1FFFFFFu);
@@ -657,15 +667,29 @@ namespace shino
                 camera::keepHeading(bozo::port::vblankCount(rt), heading[0], heading[2]);
                 return false;
             }
+            // Then the eye, eased (0x1367c0): it trails him, which turned the view as he set off and stopped.
+            case 0x001382c4u: // native site: lw a0,0xc(s1): the eye moved (the camera's matrix's +0x30; it looks at +0x40)
+            case 0x0013ba2cu: // native site: lw a0,0xc(s1): the same, locked on
+            {
+                if (pc == 0x001382c4u ? camera::follows() : camera::locks())
+                    return false;
+                uint32_t view;
+                std::memcpy(&view, rdram + ((ctx->r[17].uw[0] + 0xcu) & 0x1FFFFFFu), 4);
+                float row[12]; // the way it looked (+0x20), the eye, the point it looks at
+                std::memcpy(row, rdram + ((view + 0x20u) & 0x1FFFFFFu), sizeof(row));
+                camera::steadyEye(bozo::port::vblankCount(rt), row[0], row[2], row + 8, 1.0f - std::pow(0.9f, consoleFrames(rdram)), row + 4);
+                std::memcpy(rdram + ((view + 0x30u) & 0x1FFFFFFu), row + 4, 12);
+                return false;
+            }
             // The camera tilting by itself, switched off (issue #28). Two parts: the ground's slope (its normal against
-            // the camera's way forward) turned into a pitch (+0x54, up to 45 degrees; 45 degrees a second on the ground,
-            // 540 along an edge), and, 0.5 s after the stick, the player's pitch (+0x4c) held within 10 to 20 degrees
+            // the camera's way forward) turned into a pitch (+0x54, up to 45 degrees, 45 degrees a second; locked on, the
+            // enemy's height, 540 a second), and, 0.5 s after the stick, the player's pitch (+0x4c) held within 10 to 20 degrees
             // while he runs. Off, the ground reads as too steep to follow (its normal's y under 0.342: the game's own
             // test), the slope's pitch given back at the game's rate; and the time since the stick reads 0.
             case 0x00137d58u: // native site: lwc1 f1,0x14(s0): the ground's normal's y (0x137a40)
-            case 0x0013b5ccu: // native site: lwc1 f1,0x104(sp): the same (0x13b310)
+            case 0x0013b5ccu: // native site: lwc1 f1,0x104(sp): the same, locked on
             {
-                if (camera::tilts())
+                if (pc == 0x00137d58u ? camera::tilts() : camera::locks())
                     return false;
                 uint8_t *slope = rdram + ((ctx->r[17].uw[0] + 0x54u) & 0x1FFFFFFu);
                 float pitch;
@@ -677,7 +701,6 @@ namespace shino
                 return true;
             }
             case 0x00137f94u: // native site: lwc1 f1,0x40(s1): the time since the stick, for the pitch (0x137a40)
-            case 0x0013b6acu: // native site: lwc1 f1,0x40(s1): the same (0x13b310)
                 if (camera::tilts())
                     return false;
                 ctx->f[1] = 0.0f;

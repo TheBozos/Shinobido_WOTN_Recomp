@@ -60,6 +60,11 @@ namespace shino::camera
             ui::heading("Movement");
             changed |= ui::toggleRow("Turns with the ninja", "The camera turns towards where he goes. Off: only the right stick and R1 turn it.", &o.follow);
             changed |= ui::toggleRow("Tilts with the ground", "The camera tilts on roofs and slopes, and levels as he runs. Off: only the right stick tilts it.", &o.tilt);
+            changed |= ui::toggleRow("Follows the locked-on enemy", "Locked on, the camera keeps the enemy in view, whatever the two above. Off: it stays yours to turn.", &o.lock);
+
+            ui::heading("Blur");
+            changed |= ui::toggleRow("In the Hideout", "The game's soft glow: the picture blended over itself, a little to each side.", &o.blur);
+            changed |= ui::toggleRow("In cutscenes", "Each frame leaves a trail on the next.", &o.blurCutscenes);
 
             if (changed)
             {

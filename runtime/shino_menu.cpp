@@ -76,6 +76,9 @@ namespace shino::menu
             FovCutscene,
             Follow,
             Tilt,
+            LockOn,
+            Blur,
+            BlurCutscenes,
             CameraRows
         };
         enum CheatRow
@@ -244,6 +247,12 @@ namespace shino::menu
                 o.follow = !o.follow;
             else if (g.row == Tilt)
                 o.tilt = !o.tilt;
+            else if (g.row == LockOn)
+                o.lock = !o.lock;
+            else if (g.row == Blur)
+                o.blur = !o.blur;
+            else if (g.row == BlurCutscenes)
+                o.blurCutscenes = !o.blurCutscenes;
             camera::setOptions(o, true);
         }
 
@@ -533,6 +542,9 @@ namespace shino::menu
                 }
                 row(Follow, "Turns with the ninja", o.follow ? "On" : "Off");
                 row(Tilt, "Tilts with the ground", o.tilt ? "On" : "Off");
+                row(LockOn, "Follows the locked-on enemy", o.lock ? "On" : "Off");
+                row(Blur, "Blur in the Hideout", o.blur ? "On" : "Off");
+                row(BlurCutscenes, "Blur in cutscenes", o.blurCutscenes ? "On" : "Off");
                 break;
             }
             case Page::Cheats:
