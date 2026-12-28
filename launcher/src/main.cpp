@@ -1690,7 +1690,7 @@ static void drawFrame(App &app)
         const float boxW = popupW - 2 * S(28);
         ImGui::BeginChild("##whatsnew-text", ImVec2(boxW, std::min(H - S(260), S(420))), ImGuiChildFlags_None);
         ImGui::PushTextWrapPos(boxW - S(16));
-        // Lines, a bullet's indented continuation lines joined to it (the text wraps to the box instead).
+        // Lines, a paragraph's or a bullet's continuation lines joined to it (the text wraps to the box instead).
         std::vector<std::string> lines;
         for (size_t at = 0; at <= app.whatsNew.size();)
         {
@@ -1700,7 +1700,8 @@ static void drawFrame(App &app)
             std::string line = app.whatsNew.substr(at, end - at);
             at = end + 1;
             const size_t text = line.find_first_not_of(' ');
-            if (text != std::string::npos && text >= 2 && !lines.empty() && !lines.back().empty())
+            const bool starts = text == std::string::npos || line.compare(text, 2, "- ") == 0 || line.compare(text, 4, "### ") == 0;
+            if (!starts && !lines.empty() && !lines.back().empty() && lines.back().rfind("### ", 0) != 0)
                 lines.back() += " " + line.substr(text);
             else
                 lines.push_back(text == std::string::npos ? std::string() : line);
@@ -1718,8 +1719,9 @@ static void drawFrame(App &app)
                 ui::text(plainMarkdown(line.substr(4)).c_str(), 19, ui::color::accent);
                 continue;
             }
-            if (line.rfind("- ", 0) == 0)
-                line = "\xE2\x80\xA2 " + line.substr(2);
+            const size_t bullet = line.find_first_not_of(' ');
+            if (line.compare(bullet, 2, "- ") == 0) // a list in a bullet keeps its indent
+                line = line.substr(0, bullet) + (bullet ? "\xE2\x80\x93 " : "\xE2\x80\xA2 ") + line.substr(bullet + 2);
             ui::textWrapped(plainMarkdown(line).c_str(), 17, ui::color::ink);
         }
         ImGui::PopTextWrapPos();

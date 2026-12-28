@@ -12,6 +12,9 @@ settings are kept).
 ### Changed
 - Installing or updating the game takes much less work for your PC: about half the processor time to build it.
 
+### Fixed
+- The launcher's "What's new" no longer breaks a sentence in two, nor runs a list's lines together.
+
 ### Security
 - Save states: a damaged file, or one made to do harm, is refused instead of being believed, and the game goes on where
   it was. Before, one could make the game write, rename or delete a file outside its memory cards' folder. Load only
