@@ -42,6 +42,8 @@ namespace shino::camera
             o.follow = !off("SHINO_CAMERA_FOLLOW");
             o.tilt = !off("SHINO_CAMERA_TILT");
             o.lock = !off("SHINO_CAMERA_LOCK");
+            o.blur = !off("SHINO_BLUR");
+            o.blurCutscenes = !off("SHINO_BLUR_CUTSCENES");
             return o;
         }
 
@@ -49,7 +51,7 @@ namespace shino::camera
         std::filesystem::path g_file;
         // What the game's thread reads each frame.
         std::atomic<float> g_fov[kScenes];
-        std::atomic<bool> g_follow, g_tilt, g_lockOn;
+        std::atomic<bool> g_follow, g_tilt, g_lockOn, g_blur, g_blurCutscenes;
         void store(const Options &o)
         {
             for (int i = 0; i < kScenes; ++i)
@@ -57,6 +59,8 @@ namespace shino::camera
             g_follow.store(o.follow, std::memory_order_relaxed);
             g_tilt.store(o.tilt, std::memory_order_relaxed);
             g_lockOn.store(o.lock, std::memory_order_relaxed);
+            g_blur.store(o.blur, std::memory_order_relaxed);
+            g_blurCutscenes.store(o.blurCutscenes, std::memory_order_relaxed);
         }
         const bool g_started = (store(fromEnvironment()), true);
 
@@ -70,14 +74,16 @@ namespace shino::camera
                 f << "# Shinobido's camera (F2, Camera)\n"
                      "# fov, fov_hideout, fov_cutscenes: the field of view in percent of the game's own, 50 to 150\n"
                      "# follow: the camera turns towards where the ninja goes; tilt: it tilts with the ground's slope;\n"
-                     "# lock: it keeps the enemy locked on in view (on, off)\n";
+                     "# lock: it keeps the enemy locked on in view\n"
+                     "# blur: the Hideout's soft glow; blur_cutscenes: each frame's trail on the next in cutscenes (on, off)\n";
                 char line[64];
                 for (int i = 0; i < kScenes; ++i)
                 {
                     std::snprintf(line, sizeof(line), "%s = %.6g\n", kFovNames[i], double(o.fov[i]));
                     f << line;
                 }
-                f << "follow = " << (o.follow ? "on" : "off") << "\ntilt = " << (o.tilt ? "on" : "off") << "\nlock = " << (o.lock ? "on" : "off") << "\n";
+                f << "follow = " << (o.follow ? "on" : "off") << "\ntilt = " << (o.tilt ? "on" : "off") << "\nlock = " << (o.lock ? "on" : "off")
+                  << "\nblur = " << (o.blur ? "on" : "off") << "\nblur_cutscenes = " << (o.blurCutscenes ? "on" : "off") << "\n";
                 f.flush();
                 if (!f)
                 {
@@ -100,6 +106,8 @@ namespace shino::camera
         o.follow = g_follow.load(std::memory_order_relaxed);
         o.tilt = g_tilt.load(std::memory_order_relaxed);
         o.lock = g_lockOn.load(std::memory_order_relaxed);
+        o.blur = g_blur.load(std::memory_order_relaxed);
+        o.blurCutscenes = g_blurCutscenes.load(std::memory_order_relaxed);
         return o;
     }
     void setOptions(const Options &o, bool save)
@@ -131,6 +139,10 @@ namespace shino::camera
                 o.tilt = value == "on";
             if (name == "lock" && (value == "on" || value == "off"))
                 o.lock = value == "on";
+            if (name == "blur" && (value == "on" || value == "off"))
+                o.blur = value == "on";
+            if (name == "blur_cutscenes" && (value == "on" || value == "off"))
+                o.blurCutscenes = value == "on";
         }
         store(o);
     }
@@ -151,6 +163,13 @@ namespace shino::camera
     bool follows() { return g_follow.load(std::memory_order_relaxed); }
     bool tilts() { return g_tilt.load(std::memory_order_relaxed); }
     bool locks() { return g_lockOn.load(std::memory_order_relaxed); }
+
+    namespace
+    {
+        bool g_inCutscene = false;
+    }
+    void frame(const uint8_t *rdram) { g_inCutscene = scene(rdram) == Scene::Cutscene; }
+    bool blurs() { return (g_inCutscene ? g_blurCutscenes : g_blur).load(std::memory_order_relaxed); }
 
     namespace
     {

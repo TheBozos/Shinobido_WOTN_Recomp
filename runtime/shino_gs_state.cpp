@@ -8,6 +8,7 @@
 // the VU1 programs, is not here.
 #include "shino_gs.h"
 #include "shino_between.h"
+#include "shino_camera.h"
 #include "shino_port.h"
 #include "shino_menu.h"
 #include "bozo/render/renderer.h"
@@ -1007,6 +1008,22 @@ namespace shino::gs
             }
         }
 
+        // The game's blur (issue #42): the whole screen blended, less than half and at the frame's own brightness, with
+        // the frame itself (the Hideout's glow) or the one before (the cutscenes' trail). Its fans' triangles have every
+        // corner at the screen's.
+        float frameWidth(const Context &c);
+        bool wholeScreenBlur(const Context &c, uint64_t attrs, const GsVertex *v, uint32_t count)
+        {
+            if (!((attrs >> 6) & 1u) || (c.alpha & 0xFFu) != 0x44u || !(samplesOwnFrame(c, attrs) || samplesPreviousFrame(c, attrs)))
+                return false;
+            const float width = frameWidth(c);
+            for (uint32_t i = 0; i < count; ++i)
+                if ((std::fabs(v[i].x) > 4.0f && std::fabs(v[i].x - width) > 4.0f) || (std::fabs(v[i].y) > 4.0f && v[i].y < 440.0f) ||
+                    (v[i].rgba & 0xFFFFFFu) != 0x808080u || (v[i].rgba >> 24) >= 0x40u)
+                    return false;
+            return true;
+        }
+
         void emit(const GsVertex *v, uint32_t count, uint32_t type, uint64_t attrs)
         {
             if (type == 0 || type == 7)
@@ -1015,6 +1032,8 @@ namespace shino::gs
             // picture; with SHINO_NATIVE_3D=0 for the 3D's).
             if (static const char *skip = std::getenv("SHINO_SKIP_TBP"); skip &&
                 (g_s.ctx[(attrs >> 9) & 1u].tex0 & 0x3FFFu) == std::strtoull(skip, nullptr, 16))
+                return;
+            if (!camera::blurs() && wholeScreenBlur(g_s.ctx[(attrs >> 9) & 1u], attrs, v, count))
                 return;
             noteDraw();
             notePacketDraw(v, count, type, attrs);

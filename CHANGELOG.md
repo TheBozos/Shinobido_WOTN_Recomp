@@ -4,6 +4,20 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- The camera's options have a third switch, "Follows the locked-on enemy" (F2's Camera tab, and the Camera page in the
+  game's menus): the view turns to the enemy you lock on to, whatever the two other switches say. On by default
+  (issue #28).
+- Two switches for the game's blur, in the same places: "In the Hideout" (its soft glow) and "In cutscenes" (each frame's
+  trail on the next). Off, the picture is sharp and as bright (issue #42).
+
+### Fixed
+- With a frame rate above 60, characters' limbs, walls and bridge rails no longer come off or vanish for an instant. It had
+  come back, worse, in 0.1.13 (issue #23).
+- With "Turns with the ninja" and "Tilts with the ground" off, locking on to an enemy frames it again (issue #28).
+- With "Turns with the ninja" off, the view no longer shifts as he starts or stops, nor jumps when you move the right
+  stick while he runs (issue #28).
+
 ## [0.1.14] - 2026-12-28
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

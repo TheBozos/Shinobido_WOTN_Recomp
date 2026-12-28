@@ -1980,6 +1980,19 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   left and right 28 and 36 times in about 100 moving presents, the ninja 6, now none. (A reversal: a present closer
   to the one two before than to the one before, by the changed pixels; `build/scratch/fps_rev2.py`.) At the game's
   rate nothing changes (no centre is taken).
+- **Whole bodies** (2026-12-28, issue #23 again: "even worse" since 0.1.13). It replaces the objects' centres above
+  (`g_centres` is gone). Engine 0.7.97 judges a jump by the batch's corners, no longer by its matrix's origin; the port's
+  objects were each paired on their own, by place, against that: of a character's parts, or the scenery's, some were
+  drawn between and others at the newer frame's place, or between two different objects. In a fight from
+  `build/play5200.state` at 240 a second, 83% of the frames had a part over 2 pixels off its body (831 at worst): wall
+  panels gone, bridge rails off their posts. Now `runtime/shino_between.*` pairs **bodies**: all that a frame draws with
+  one matrix, bit for bit (a character with its limbs, a crate, the whole scenery). A body is the one of the frame
+  before with the most kinds in common (half at least), then the nearest in the world (its origin taken back through the
+  scenery's matrix), one to one; over 10 units away it is a new one. All its batches get one key, so one move. A
+  camera cut (60% of six parts or more seen in both frames moved by over 7.5% of the width) gives every body a new key.
+  Same fight: no part off its body in 1,683 frames, at 4:3 and at 21:9; the opening cutscene's cut to black goes from
+  one shot to the other with no picture of both. The processor time at 240 a second is the same (16.5 to 17.7 s of it
+  for the same 1,000 frames, before and now), and so are the draws' checksums and the RAM, at the game's rate and at 240.
 
 ## Linux (2026-12-03)
 
@@ -2058,7 +2071,8 @@ the test's 30 s, then the test ended it, and it gives the same RAM in 6 states.
 
 ## The camera's options (2026-12-27)
 
-Issues #27 (a fine field of view), #28 (the camera's turning and tilting switched off) and #22 (the HUD's shape). The
+Issues #27 (a fine field of view), #28 (the camera's turning and tilting switched off), #22 (the HUD's shape) and #42
+(the blur). The
 options are `runtime/shino_camera.*` (the user folder's `camera.ini`), read by native sites in `shino_port.cpp`.
 
 **Field of view.** Every main camera, whatever its mode, hands its two tangents to its view in one place (`0x10b1d0`:
@@ -2068,27 +2082,43 @@ another view, do not move. Which option applies: a cutscene fixes the frame time
 cutscenes at 60"), the Hideout's scene is at gp-0x6cbc (0 in a mission).
 
 **What turns the camera.** The modes that turn with the ninja (`0x137a40` on the ground, `0x139520` and `0x13a530`
-climbing, `0x13b310` along an edge) count the seconds since the right stick last moved the camera (+0x40). Up to 0.5 s
+climbing, `0x13b310` locked on to an enemy) count the seconds since the right stick last moved the camera (+0x40). Up to 0.5 s
 (2 s climbing) they keep the camera's heading, turned by the stick; past it they turn it towards his velocity (+0x310)
 or his facing. Switched off, that time reads 0 where it is tested: the state the game is in while the player steers.
 R1 still brings the camera behind him (the flag 0x10000000 of +0xc0).
 
 The game takes the heading it keeps from the camera's matrix, which looks from the eye as it eases after him: run across,
 the ninja pulls it round slowly. The port keeps the heading itself then (the one the stick last left, given up when over
-45 degrees from where the camera looks: a teleport, a wall).
+45 degrees from where the camera looks: a teleport, a wall). While the stick turns the view, the game sets the eye at
+once, else it eases it (`0x1367c0`): the eye trailed him, 12 to 14 degrees off the heading kept as he ran, and a touch
+of the stick put the view back in one frame (up to 18.7 degrees; issue #28, 2026-12-28). So the kept heading is given
+only when the stick is still, and the eased eye is moved round the point looked at towards that heading
+(`camera::steadyEye`, at `0x1382c4` and `0x13ba2c`): the view changes by half a degree at most as he starts, stops, or
+the stick moves.
+
+**Locked on to an enemy.** `0x13b310` is that mode (its target the character's +0x3e0, with +0x3e4 & 0x10); 0.1.13 took it
+for the one along an edge, and the two options switched the enemy's framing off. It has its own option since
+(`camera::locks()`, on by default).
 
 **What tilts it.** Two things, both switched off together. The ground's slope (the normal at the character's +0x450
 +0x570, against the camera's way forward) becomes a pitch of its own (+0x54, up to 45 degrees), at 45 degrees a second
-on the ground and 540 along an edge (`0x13b310`: the snap on a roof's tiles). And 0.5 s after the stick, while he runs,
+on the ground and 540 locked on to an enemy (`0x13b310`). And 0.5 s after the stick, while he runs,
 the player's pitch (+0x4c) is held within 10 to 20 degrees (`0x13e440`). Off, the ground reads as too steep to follow
 (the game's own test) and the slope's pitch is given back at 45 degrees a second.
 
 The modes that look at a target (`0x13aa90`, `0x13bb20`, `0x13c100`) are left as they are.
 
+**The blur** (2026-12-28, issue #42). The game has two, neither by depth, each a fan over the whole screen, blended by
+its alpha (ALPHA `0x44`) with the colour neutral: in the Hideout, the frame drawn over itself twice, 2 pixels one way and
+2 the other (alpha 0x14 of 0x80); in a cutscene, the frame before over the new one (0x32): a trail. 119 save states run on
+for 20 s each show the first in every Hideout scene (its story scenes too) and none in a mission. `wholeScreenBlur`
+(`shino_gs_state.cpp`) leaves them out when the option for where the game is (`camera::scene`) is off: the picture is as
+bright (means within 0.4) and sharper, and the RAM the same.
+
 **The HUD's shape.** `gs::hudSpan` is the part of the picture's width its edges are at: any shape's aspect over the
 picture's. In a 4:3 one the pieces keep their places in the middle, and the radar's shift is 0. For tests:
 `SHINO_WIDESCREEN_HUD=4:3` ... `32:9`, `SHINO_FOV`, `SHINO_FOV_HIDEOUT`, `SHINO_FOV_CUTSCENES` (percent),
-`SHINO_CAMERA_FOLLOW=0`, `SHINO_CAMERA_TILT=0`.
+`SHINO_CAMERA_FOLLOW=0`, `SHINO_CAMERA_TILT=0`, `SHINO_CAMERA_LOCK=0`, `SHINO_BLUR=0`, `SHINO_BLUR_CUTSCENES=0`.
 
 ## Next
 
