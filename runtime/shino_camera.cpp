@@ -167,8 +167,30 @@ namespace shino::camera
     namespace
     {
         bool g_inCutscene = false;
+        // The camera as the frame before left it, noted before its mode moves it
+        struct Before
+        {
+            uint64_t vblank = ~0ull;
+            uint32_t view = 0;
+            float eye[3] = {}, target[3] = {};
+        } g_before;
     }
-    void frame(const uint8_t *rdram) { g_inCutscene = scene(rdram) == Scene::Cutscene; }
+    void frame(const uint8_t *rdram)
+    {
+        g_inCutscene = scene(rdram) == Scene::Cutscene;
+        // SHINO_TRACE_CAMERA=1: each frame, the game's clock (vblanks), the camera's eye and the point it looks at.
+        if (static const bool trace = std::getenv("SHINO_TRACE_CAMERA") != nullptr; trace)
+        {
+            uint32_t timer = 0, clock = 0;
+            std::memcpy(&timer, rdram + 0x625a84u, 4);
+            if (g_before.view == 0 || timer < 0x100000u || timer > 0x1FFFF00u)
+                return;
+            float at[8];
+            std::memcpy(&clock, rdram + timer + 0x1cu, 4);
+            std::memcpy(at, rdram + g_before.view + 0x30u, sizeof(at));
+            std::printf("[camera] %u eye %.4f %.4f %.4f at %.4f %.4f %.4f\n", clock, at[0], at[1], at[2], at[4], at[5], at[6]);
+        }
+    }
     bool blurs() { return (g_inCutscene ? g_blurCutscenes : g_blur).load(std::memory_order_relaxed); }
 
     namespace
@@ -196,15 +218,44 @@ namespace shino::camera
         if (length > 1e-3f)
             g_heading = {vblank, x / length, z / length, g_heading.given};
     }
-    void steadyEye(uint64_t vblank, float x, float z, const float target[3], float share, float eye[3])
+    void before(uint64_t vblank, const uint8_t *rdram, uint32_t view)
+    {
+        g_before.vblank = vblank;
+        g_before.view = view;
+        std::memcpy(g_before.eye, rdram + view + 0x30u, sizeof(g_before.eye));
+        std::memcpy(g_before.target, rdram + view + 0x40u, sizeof(g_before.target));
+    }
+    float easedDistance(uint64_t vblank, const float way[3], const float target[3], const Easing &easing, float otherwise)
+    {
+        const Before &b = g_before;
+        if (b.vblank != vblank)
+            return otherwise;
+        const float was = std::hypot(b.target[0] - b.eye[0], b.target[1] - b.eye[1], b.target[2] - b.eye[2]);
+        const float left = was + (target[0] - b.target[0]) * way[0] + (target[1] - b.target[1]) * way[1] +
+                           (target[2] - b.target[2]) * way[2] - easing.rest; // the point went on, the eye not yet
+        const float size = std::fabs(left);
+        if (!(size < easing.rest)) // (a jump, or a wall's: the game's own)
+            return otherwise;
+        const float kept = size <= easing.least ? 0.0f : (size - easing.least) * (1.0f - easing.share);
+        return easing.rest + std::copysign(kept, left);
+    }
+    void steadyEye(uint64_t vblank, const float way[3], const float target[3], const Easing &easing, float eye[3])
     {
         const Heading &h = g_heading;
-        const float looked = std::hypot(x, z), away = std::hypot(target[0] - eye[0], target[2] - eye[2]);
-        if (h.given != vblank || h.vblank != vblank || !(looked > 1e-3f) || !(away > 1e-3f))
+        const Before &b = g_before;
+        if (h.given != vblank || h.vblank != vblank || b.vblank != vblank)
             return;
-        const float left = std::atan2(h.x * z - h.z * x, h.x * x + h.z * z); // from the heading to where it looked
-        const float turn = left * (1.0f - std::clamp(share, 0.0f, 1.0f)), c = std::cos(turn), s = std::sin(turn);
-        eye[0] = target[0] - away * (h.x * c - h.z * s);
-        eye[2] = target[2] - away * (h.z * c + h.x * s);
+        const float x = b.target[0] - b.eye[0], y = b.target[1] - b.eye[1], z = b.target[2] - b.eye[2], along = std::hypot(x, z);
+        const float wanted = std::hypot(way[0], way[2]);
+        if (!(along > 1e-3f) || !(wanted > 1e-3f))
+            return;
+        const float left = 1.0f - std::clamp(easing.share, 0.0f, 1.0f);
+        const float turn = left * std::atan2(way[0] * z - way[2] * x, way[0] * x + way[2] * z); // from the way wanted to where it looked
+        const float pitch = std::atan2(way[1], wanted), up = pitch + left * (std::atan2(y, along) - pitch);
+        const float hx = way[0] / wanted, hz = way[2] / wanted, c = std::cos(turn), s = std::sin(turn), level = std::cos(up);
+        const float now[3] = {(hx * c - hz * s) * level, std::sin(up), (hz * c + hx * s) * level};
+        const float away = easedDistance(vblank, now, target, easing, std::hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]));
+        for (int i = 0; i < 3; ++i)
+            eye[i] = target[i] - away * now[i];
     }
 }

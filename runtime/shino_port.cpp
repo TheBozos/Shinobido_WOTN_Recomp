@@ -665,20 +665,41 @@ namespace shino
                 float heading[3];
                 std::memcpy(heading, rdram + ((ctx->r[29].uw[0] + (pc == 0x00137d44u ? 0x190u : 0x1e0u)) & 0x1FFFFFFu), sizeof(heading));
                 camera::keepHeading(bozo::port::vblankCount(rt), heading[0], heading[2]);
-                return false;
-            }
-            // Then the eye, eased (0x1367c0): it trails him, which turned the view as he set off and stopped.
-            case 0x001382c4u: // native site: lw a0,0xc(s1): the eye moved (the camera's matrix's +0x30; it looks at +0x40)
-            case 0x0013ba2cu: // native site: lw a0,0xc(s1): the same, locked on
-            {
-                if (pc == 0x001382c4u ? camera::follows() : camera::locks())
-                    return false;
                 uint32_t view;
                 std::memcpy(&view, rdram + ((ctx->r[17].uw[0] + 0xcu) & 0x1FFFFFFu), 4);
-                float row[12]; // the way it looked (+0x20), the eye, the point it looks at
-                std::memcpy(row, rdram + ((view + 0x20u) & 0x1FFFFFFu), sizeof(row));
-                camera::steadyEye(bozo::port::vblankCount(rt), row[0], row[2], row + 8, 1.0f - std::pow(0.9f, consoleFrames(rdram)), row + 4);
-                std::memcpy(rdram + ((view + 0x30u) & 0x1FFFFFFu), row + 4, 12);
+                camera::before(bozo::port::vblankCount(rt), rdram, view & 0x1FFFFFFu);
+                return false;
+            }
+            // Then the eye, eased (0x1367c0): it trails him, which turned and tilted the view as he set off and stopped.
+            // While the stick moves the view the game does not ease it: the eye is set where the stick says, at a
+            // distance (+0x44) eased another way. He ran away from the camera or towards it, the eye 5 to 7 units behind
+            // its place: each touch of the stick drew the view in, or out, and tilted it (issue #28). Both ways the
+            // direction is the player's now, and the distance goes on from the frame before's.
+            case 0x001382c4u: // native site: lw a0,0xc(s1): the eye eased (the camera's matrix's +0x30; it looks at +0x40)
+            case 0x0013ba2cu: // native site: lw a0,0xc(s1): the same, locked on
+            case 0x001383c0u: // native site: swc1 f0,0x44(s1): the distance, while the stick moves the view
+            case 0x0013bac8u: // native site: swc1 f0,0x44(s1): the same, locked on
+            {
+                const bool ground = pc == 0x001382c4u || pc == 0x001383c0u;
+                if (ground ? camera::follows() : camera::locks())
+                    return false;
+                const uint32_t mode = ctx->r[17].uw[0];
+                uint32_t view;
+                std::memcpy(&view, rdram + ((mode + 0xcu) & 0x1FFFFFFu), 4);
+                float way[3], row[8]; // the way it is to look (sp+0xe0, of length 1); the eye, the point it looks at
+                std::memcpy(way, rdram + ((ctx->r[29].uw[0] + 0xe0u) & 0x1FFFFFFu), sizeof(way));
+                std::memcpy(row, rdram + ((view + 0x30u) & 0x1FFFFFFu), sizeof(row));
+                camera::Easing easing;
+                std::memcpy(&easing.rest, rdram + ((mode + 0x48u) & 0x1FFFFFFu), 4);
+                easing.least = ground ? 0.1f * ctx->f[20] * ctx->f[23] : ctx->f[22]; // (0x1367c0's f13 x f12)
+                easing.share = 1.0f - std::pow(0.9f, consoleFrames(rdram));
+                if (pc == 0x001383c0u || pc == 0x0013bac8u)
+                {
+                    ctx->f[0] = camera::easedDistance(bozo::port::vblankCount(rt), way, row + 4, easing, ctx->f[0]);
+                    return false;
+                }
+                camera::steadyEye(bozo::port::vblankCount(rt), way, row + 4, easing, row);
+                std::memcpy(rdram + ((view + 0x30u) & 0x1FFFFFFu), row, 12);
                 return false;
             }
             // The camera tilting by itself, switched off (issue #28). Two parts: the ground's slope (its normal against

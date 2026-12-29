@@ -2097,6 +2097,14 @@ only when the stick is still, and the eased eye is moved round the point looked 
 (`camera::steadyEye`, at `0x1382c4` and `0x13ba2c`): the view changes by half a degree at most as he starts, stops, or
 the stick moves.
 
+That left the other half (issue #28, 2026-12-29). Running straight away from the camera or towards it, the eye trails in
+distance, and as the camera looks down on him, in tilt: a touch of the stick, up or down as well, set it at its place in one
+frame (3.7 units and 2 degrees from low down, 6.2 degrees from above). Now the direction is the player's whether the stick
+moves or not, and only the distance eases, in both cases from the frame before's (`camera::easedDistance`, by the game's
+own rate; at `0x1383c0` and `0x13bac8` while the stick moves it): the same flicks change the pace of the view by the stick's
+own 0.4 degrees and 0.1 units. The camera pulled in by a wall is the game's, as before. `SHINO_TRACE_CAMERA=1` logs the eye
+and the point it looks at each frame.
+
 **Locked on to an enemy.** `0x13b310` is that mode (its target the character's +0x3e0, with +0x3e4 & 0x10); 0.1.13 took it
 for the one along an edge, and the two options switched the enemy's framing off. It has its own option since
 (`camera::locks()`, on by default).
