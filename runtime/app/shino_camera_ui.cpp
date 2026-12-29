@@ -59,8 +59,11 @@ namespace shino::camera
 
             ui::heading("Movement");
             changed |= ui::toggleRow("Turns with the ninja", "The camera turns towards where he goes. Off: only the right stick and R1 turn it.", &o.follow);
+            changed |= ui::toggleRow("Moves off when close to him", "Held close to him by a wall, the camera moves round to where it has room. Off: it stays there.", &o.close);
             changed |= ui::toggleRow("Tilts with the ground", "The camera tilts on roofs and slopes, and levels as he runs. Off: only the right stick tilts it.", &o.tilt);
-            changed |= ui::toggleRow("Follows the locked-on enemy", "Locked on, the camera keeps the enemy in view, whatever the two above. Off: it stays yours to turn.", &o.lock);
+            changed |= ui::toggleRow("Tilts when he hangs", "On a ledge, the camera rises and looks down on him. Off: it keeps your tilt.", &o.ledge);
+            changed |= ui::toggleRow("Follows the locked-on enemy", "Locked on, the camera keeps the enemy in view, whatever the ones above. Off: it stays yours to turn.", &o.lock);
+            changed |= ui::toggleRow("Stays tilted after a kill", "After a finishing move from above, locked on, the camera is still tilted down for a moment. Off: it comes back level.", &o.kill);
 
             ui::heading("Blur");
             changed |= ui::toggleRow("In the Hideout", "The game's soft glow: the picture blended over itself, a little to each side.", &o.blur);

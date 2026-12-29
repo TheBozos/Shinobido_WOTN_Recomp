@@ -726,18 +726,57 @@ namespace shino
                 ctx->f[12] = t > 0.0f ? std::pow(t, 1.0f / consoleFrames(rdram)) : t;
                 return true;
             }
+            case 0x0013dcacu: // native site: move s0,v0: the camera's mode picked for the frame (0x13dc80)
+                camera::moving(rdram, ctx->r[18].uw[0] & 0x1FFFFFFu);
+                return false;
+            // Locked on as he struck from above, the camera is left tilted down at the enemy (+0x54, 45 degrees at most) when
+            // the finishing move's camera gives it back, and takes a second to level: an option of its own (issue #28).
+            case 0x0013d014u: // native site: sd ra,0x10(sp): modes 6 and 7 left (0x13d010)
+                camera::sceneEnds(bozo::port::vblankCount(rt), rdram, ctx->r[4].uw[0] & 0x1FFFFFFu);
+                return false;
             // The camera turning with the ninja, switched off (the Camera tab, issue #28). The modes that turn with him
             // count the time since the right stick last moved the camera (+0x40): within 0.5 s of it (2 s climbing) they
             // keep the camera's heading, turned by the stick, and later turn it towards where he goes. Off, that time
             // reads 0: the game's own state while the player steers it. (The time itself still counts: the tilt reads it.)
             case 0x00137eb4u: // native site: lwc1 f1,0x40(s1): the mode on the ground (0x137a40)
-            case 0x00137300u: // native site: lwc1 f1,0x40(s0): its turns round what hides him (0x138460), after 0.5 s too
-            case 0x0013a4acu: // native site: lwc1 f1,0x40(s2): the same, a scene's camera (0x13a2e0)
             case 0x00139634u: // native site: lwc1 f1,0x40(s2): climbing (0x139520)
             case 0x0013a664u: // native site: lwc1 f1,0x40(s2): climbing (0x13a530)
                 if (camera::follows())
                     return false;
                 ctx->f[1] = 0.0f;
+                return true;
+            // Held close to him by a wall, the camera moves round to where it has room (0x138460, after 0.5 s too).
+            case 0x00137300u: // native site: lwc1 f1,0x40(s0): on the ground (0x1371e0)
+            case 0x0013a4acu: // native site: lwc1 f1,0x40(s2): the same, a scene's camera (0x13a2e0)
+                if (camera::movesOff())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
+            // Hanging from a ledge (0x139db0), once the stick is let go the camera turns towards the wall and its pitch
+            // (+0x4c, the player's own) goes to 60 degrees down, one a frame: the turn is the first option's, the tilt one of
+            // its own. The time since the stick reads 0 without either; without one of them its share is taken out. A
+            // camera on the wall's side (s0) still comes round to his back.
+            case 0x00139ee0u: // native site: lwc1 f1,0x40(s1): the time since the stick
+                if (camera::follows() || camera::tiltsOnLedges())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
+            case 0x0013a230u: // native site: move a0,s2: the share of the heading kept this frame is f12
+                if (!camera::follows())
+                {
+                    // (the camera's heading, sp+0x110, against the one wanted, sp+0x140: more than a quarter turn off)
+                    float now[3], wanted[3];
+                    std::memcpy(now, rdram + ((ctx->r[29].uw[0] + 0x110u) & 0x1FFFFFFu), sizeof(now));
+                    std::memcpy(wanted, rdram + ((ctx->r[29].uw[0] + 0x140u) & 0x1FFFFFFu), sizeof(wanted));
+                    if (now[0] * wanted[0] + now[2] * wanted[2] > 0.0f)
+                        ctx->f[12] = 1.0f;
+                }
+                return false;
+            case 0x0013a284u: // native site: add.s f0,f3,f2: the pitch it goes to (f3) and a frame's step (f2); it is at f1
+                if (camera::tiltsOnLedges())
+                    return false;
+                ctx->f[3] = ctx->f[0] = ctx->f[1];
+                ctx->f[2] = 0.0f;
                 return true;
             // Locked on an enemy (0x13b310, the target the character's +0x3e0), the camera turns towards him and tilts by
             // his height: an option of its own.
@@ -757,6 +796,11 @@ namespace shino
                 // (f22 / f21: the turn the stick gives this frame)
                 if (const bool ground = pc == 0x00137f18u; !(ground ? camera::follows() : camera::locks()) && ctx->f[ground ? 22 : 21] == 0.0f)
                 {
+                    // (not while the camera moves round what holds it close to him, +0x380 frames: the heading is that move's)
+                    float moving;
+                    std::memcpy(&moving, rdram + ((ctx->r[17].uw[0] + 0x380u) & 0x1FFFFFFu), 4);
+                    if (moving > 0.0f)
+                        return false;
                     float heading[3];
                     uint8_t *at = rdram + ((ctx->r[29].uw[0] + (pc == 0x00137f18u ? 0x190u : 0x1e0u)) & 0x1FFFFFFu);
                     std::memcpy(heading, at, sizeof(heading));

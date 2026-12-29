@@ -40,8 +40,11 @@ namespace shino::camera
                 return e && std::string_view(e) == "0";
             };
             o.follow = !off("SHINO_CAMERA_FOLLOW");
+            o.close = !off("SHINO_CAMERA_CLOSE");
             o.tilt = !off("SHINO_CAMERA_TILT");
+            o.ledge = !off("SHINO_CAMERA_LEDGE");
             o.lock = !off("SHINO_CAMERA_LOCK");
+            o.kill = !off("SHINO_CAMERA_KILL");
             o.blur = !off("SHINO_BLUR");
             o.blurCutscenes = !off("SHINO_BLUR_CUTSCENES");
             return o;
@@ -51,18 +54,29 @@ namespace shino::camera
         std::filesystem::path g_file;
         // What the game's thread reads each frame.
         std::atomic<float> g_fov[kScenes];
-        std::atomic<bool> g_follow, g_tilt, g_lockOn, g_blur, g_blurCutscenes;
+        std::atomic<bool> g_follow, g_close, g_tilt, g_ledge, g_lockOn, g_kill, g_blur, g_blurCutscenes;
         void store(const Options &o)
         {
             for (int i = 0; i < kScenes; ++i)
                 g_fov[i].store(std::clamp(o.fov[i], kMinFov, kMaxFov), std::memory_order_relaxed);
             g_follow.store(o.follow, std::memory_order_relaxed);
+            g_close.store(o.close, std::memory_order_relaxed);
             g_tilt.store(o.tilt, std::memory_order_relaxed);
+            g_ledge.store(o.ledge, std::memory_order_relaxed);
             g_lockOn.store(o.lock, std::memory_order_relaxed);
+            g_kill.store(o.kill, std::memory_order_relaxed);
             g_blur.store(o.blur, std::memory_order_relaxed);
             g_blurCutscenes.store(o.blurCutscenes, std::memory_order_relaxed);
         }
         const bool g_started = (store(fromEnvironment()), true);
+
+        constexpr struct Switch
+        {
+            const char *name;
+            bool Options::*option;
+        } kSwitches[] = {{"follow", &Options::follow}, {"close", &Options::close}, {"tilt", &Options::tilt},
+                         {"ledge", &Options::ledge}, {"lock", &Options::lock}, {"kill", &Options::kill},
+                         {"blur", &Options::blur}, {"blur_cutscenes", &Options::blurCutscenes}};
 
         void write(const Options &o)
         {
@@ -73,8 +87,9 @@ namespace shino::camera
                 std::ofstream f(beside, std::ios::trunc);
                 f << "# Shinobido's camera (F2, Camera)\n"
                      "# fov, fov_hideout, fov_cutscenes: the field of view in percent of the game's own, 50 to 150\n"
-                     "# follow: the camera turns towards where the ninja goes; tilt: it tilts with the ground's slope;\n"
-                     "# lock: it keeps the enemy locked on in view\n"
+                     "# follow: the camera turns towards where the ninja goes; close: held close to him by a wall, it moves off;\n"
+                     "# tilt: it tilts with the ground's slope; ledge: it looks down on him as he hangs from a ledge;\n"
+                     "# lock: it keeps the enemy locked on in view; kill: it stays tilted after a finishing move from above\n"
                      "# blur: the Hideout's soft glow; blur_cutscenes: each frame's trail on the next in cutscenes (on, off)\n";
                 char line[64];
                 for (int i = 0; i < kScenes; ++i)
@@ -82,8 +97,8 @@ namespace shino::camera
                     std::snprintf(line, sizeof(line), "%s = %.6g\n", kFovNames[i], double(o.fov[i]));
                     f << line;
                 }
-                f << "follow = " << (o.follow ? "on" : "off") << "\ntilt = " << (o.tilt ? "on" : "off") << "\nlock = " << (o.lock ? "on" : "off")
-                  << "\nblur = " << (o.blur ? "on" : "off") << "\nblur_cutscenes = " << (o.blurCutscenes ? "on" : "off") << "\n";
+                for (const Switch &s : kSwitches)
+                    f << s.name << " = " << (o.*s.option ? "on" : "off") << "\n";
                 f.flush();
                 if (!f)
                 {
@@ -104,8 +119,11 @@ namespace shino::camera
         for (int i = 0; i < kScenes; ++i)
             o.fov[i] = g_fov[i].load(std::memory_order_relaxed);
         o.follow = g_follow.load(std::memory_order_relaxed);
+        o.close = g_close.load(std::memory_order_relaxed);
         o.tilt = g_tilt.load(std::memory_order_relaxed);
+        o.ledge = g_ledge.load(std::memory_order_relaxed);
         o.lock = g_lockOn.load(std::memory_order_relaxed);
+        o.kill = g_kill.load(std::memory_order_relaxed);
         o.blur = g_blur.load(std::memory_order_relaxed);
         o.blurCutscenes = g_blurCutscenes.load(std::memory_order_relaxed);
         return o;
@@ -123,6 +141,7 @@ namespace shino::camera
         g_file = file;
         Options o = options();
         std::ifstream f(file);
+        bool close = false; // the file has it (0.1.16's has not: "follow" was both)
         for (std::string line; std::getline(f, line);)
         {
             line.erase(std::remove_if(line.begin(), line.end(), [](char c) { return c == ' ' || c == '\t' || c == '\r'; }), line.end());
@@ -133,17 +152,15 @@ namespace shino::camera
             for (int i = 0; i < kScenes; ++i)
                 if (name == kFovNames[i])
                     parseFov(value.c_str(), o.fov[i]);
-            if (name == "follow" && (value == "on" || value == "off"))
-                o.follow = value == "on";
-            if (name == "tilt" && (value == "on" || value == "off"))
-                o.tilt = value == "on";
-            if (name == "lock" && (value == "on" || value == "off"))
-                o.lock = value == "on";
-            if (name == "blur" && (value == "on" || value == "off"))
-                o.blur = value == "on";
-            if (name == "blur_cutscenes" && (value == "on" || value == "off"))
-                o.blurCutscenes = value == "on";
+            for (const Switch &s : kSwitches)
+                if (name == s.name && (value == "on" || value == "off"))
+                {
+                    o.*s.option = value == "on";
+                    close |= s.option == &Options::close;
+                }
         }
+        if (!close && !o.follow)
+            o.close = false;
         store(o);
     }
 
@@ -161,12 +178,17 @@ namespace shino::camera
     }
     float fovScale(const uint8_t *rdram) { return g_fov[int(scene(rdram))].load(std::memory_order_relaxed) / 100.0f; }
     bool follows() { return g_follow.load(std::memory_order_relaxed); }
+    bool movesOff() { return g_close.load(std::memory_order_relaxed); }
     bool tilts() { return g_tilt.load(std::memory_order_relaxed); }
+    bool tiltsOnLedges() { return g_ledge.load(std::memory_order_relaxed); }
+    bool keepsKillTilt() { return g_kill.load(std::memory_order_relaxed); }
     bool locks() { return g_lockOn.load(std::memory_order_relaxed); }
 
     namespace
     {
         bool g_inCutscene = false;
+        uint32_t g_mode = 0;        // the main camera's mode object, once it has run
+        float g_groundPitch = 0.0f; // its slope's pitch when the ground's camera last ran
         // The camera as the frame before left it, noted before its mode moves it
         struct Before
         {
@@ -178,30 +200,35 @@ namespace shino::camera
     void frame(const uint8_t *rdram)
     {
         g_inCutscene = scene(rdram) == Scene::Cutscene;
-        // SHINO_TRACE_CAMERA=1: each frame, the game's clock (vblanks), the camera's eye and the point it looks at.
+        // SHINO_TRACE_CAMERA=1: each frame, the game's clock (vblanks), the camera's eye and the point it looks at, its
+        // mode's number, the player's pitch and the slope's.
         if (static const bool trace = std::getenv("SHINO_TRACE_CAMERA") != nullptr; trace)
         {
-            uint32_t timer = 0, clock = 0;
+            uint32_t timer = 0, clock = 0, view = 0, number = 0;
             std::memcpy(&timer, rdram + 0x625a84u, 4);
-            if (g_before.view == 0 || timer < 0x100000u || timer > 0x1FFFF00u)
+            if (g_mode == 0 || timer < 0x100000u || timer > 0x1FFFF00u)
                 return;
-            float at[8];
+            float at[8], pitch[3];
             std::memcpy(&clock, rdram + timer + 0x1cu, 4);
-            std::memcpy(at, rdram + g_before.view + 0x30u, sizeof(at));
-            std::printf("[camera] %u eye %.4f %.4f %.4f at %.4f %.4f %.4f\n", clock, at[0], at[1], at[2], at[4], at[5], at[6]);
+            std::memcpy(&view, rdram + g_mode + 0xcu, 4);
+            std::memcpy(&number, rdram + g_mode + 0x78u, 4);
+            std::memcpy(pitch, rdram + g_mode + 0x4cu, sizeof(pitch));
+            std::memcpy(at, rdram + (view & 0x1FFFFFFu) + 0x30u, sizeof(at));
+            std::printf("[camera] %u eye %.4f %.4f %.4f at %.4f %.4f %.4f mode %x pitch %.3f slope %.3f\n", clock, at[0], at[1], at[2], at[4],
+                        at[5], at[6], number, pitch[0], pitch[2]);
         }
     }
     bool blurs() { return (g_inCutscene ? g_blurCutscenes : g_blur).load(std::memory_order_relaxed); }
 
     namespace
     {
+        constexpr uint64_t kLastFrame = 8; // fields: a frame's at 25 a second is 2, a slow one's more
         struct Heading
         {
             uint64_t vblank = 0;
             float x = 0, z = 0;
             uint64_t given = ~0ull; // the frame keptHeading last gave it back
         } g_heading;
-        constexpr uint64_t kLastFrame = 8; // fields: a frame's at 25 a second is 2, a slow one's more
     }
     void keptHeading(uint64_t vblank, float &x, float &z)
     {
@@ -217,6 +244,21 @@ namespace shino::camera
         const float length = std::sqrt(x * x + z * z);
         if (length > 1e-3f)
             g_heading = {vblank, x / length, z / length, g_heading.given};
+    }
+    void moving(const uint8_t *rdram, uint32_t mode)
+    {
+        uint32_t number;
+        std::memcpy(&number, rdram + mode + 0x78u, 4);
+        if (number == 0u)
+            std::memcpy(&g_groundPitch, rdram + mode + 0x54u, 4);
+        g_mode = mode;
+    }
+    void sceneEnds(uint64_t vblank, uint8_t *rdram, uint32_t mode)
+    {
+        // (A move filmed by the ground's camera, 0x137a40, has had the slope's pitch eased back meanwhile.)
+        if (keepsKillTilt() || (vblank >= g_before.vblank && vblank - g_before.vblank <= kLastFrame))
+            return;
+        std::memcpy(rdram + mode + 0x54u, &g_groundPitch, 4);
     }
     void before(uint64_t vblank, const uint8_t *rdram, uint32_t view)
     {
