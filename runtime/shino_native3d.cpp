@@ -1243,6 +1243,16 @@ namespace shino::native3d
         static std::vector<bozo::render::Vertex> triangles;
         triangles.clear();
         triangles.reserve(count * 3);
+        // Those cut or left out at the near plane, whole, for the frames between the game's (gs::keepsBehind)
+        static std::vector<bozo::render::Vertex> behind, behind2;
+        behind.clear();
+        behind2.clear();
+        const bool keepBehind = kind.clipper && submit && gs::keepsBehind();
+        // Widescreen: the console's near plane (w 1) is made for a 4:3 view. Past its sides it cut walls that a wider one
+        // sees beside the camera (seen through, issue #24): there, and there only, they are kept nearer. `side`: the 4:3
+        // view's side on that plane, in x (clip[][0]).
+        const float share = kind.clipper && submit ? gs::consoleShare() : 1.0f, side = 0.5f * sx * share, nearest = gs::kSideNear * share;
+        const bool wideSides = share < 1.0f;
         // A two-pass variant's second strip (657, 1149, 520: the subroutine at 0x3bb8 / 0x30d8): each vertex's again with
         // the second pass's UVs and colour (the environment map from its normal), its triangles made (and cut) with the
         // first strip's. Q as the first strip's: 1 / w for a clipper's, kz / (w kz) the characters', 1 without the divide.
@@ -1268,7 +1278,7 @@ namespace shino::native3d
                 corner2[k].rgba = sp.rgba;
             }
         }
-        for (uint32_t k = 2; k < count && !allOutside; k += kind.list ? 3u : 1u)
+        for (uint32_t k = 2; k < count && (!allOutside || ((keepBehind || wideSides) && (allOutside & 32u))); k += kind.list ? 3u : 1u)
         {
             if (adc[k])
             {
@@ -1279,7 +1289,14 @@ namespace shino::native3d
             // a guard-band plane only decides with every corner in front (behind the camera a corner's x and y are
             // mirrored: what is left after the near cut may well be on the picture).
             const uint8_t all = outside[k] & outside[k - 1] & outside[k - 2], any = outside[k] | outside[k - 1] | outside[k - 2];
-            if ((all & 48u) || ((all & 15u) && !(any & 32u)))
+            if (keepBehind && (any & 32u))
+                for (uint32_t j = k - 2; j <= k; ++j)
+                {
+                    behind.push_back(corner[j]);
+                    if (twoStrips)
+                        behind2.push_back(corner2[j]);
+                }
+            if ((all & (wideSides ? 16u : 48u)) || ((all & 15u) && !(any & 32u)))
             {
                 ++g_stats.rejected;
                 continue;
@@ -1301,70 +1318,81 @@ namespace shino::native3d
             struct Corner
             {
                 bozo::render::Vertex v;
-                float w;
+                float x, w;
                 bozo::render::Vertex v2; // the second strip's (two-pass)
             };
-            Corner poly[9] = {{corner[k - 2], clip[k - 2][3], twoStrips ? corner2[k - 2] : corner[k - 2]},
-                              {corner[k - 1], clip[k - 1][3], twoStrips ? corner2[k - 1] : corner[k - 1]},
-                              {corner[k], clip[k][3], twoStrips ? corner2[k] : corner[k]}};
-            uint32_t n = 3;
-            // inside: near, z >= -|w| (w >= 1); far, z <= |w| (w <= 2500), z = depth0 + depth1 w
-            auto distance = [&](float w, int plane) {
-                const float z = depth0 + depth1 * w, aw = std::fabs(w);
-                return plane == 0 ? z + aw : aw - z;
-            };
-            for (int plane = 0; plane < 2 && n >= 3; ++plane)
+            const auto cornerOf = [&](uint32_t j) { return Corner{corner[j], clip[j][0], clip[j][3], twoStrips ? corner2[j] : corner[j]}; };
+            const Corner whole[3] = {cornerOf(k - 2), cornerOf(k - 1), cornerOf(k)};
+            // Inside: near, z >= -w (w >= 1); far, z <= w (w <= 2500), z = depth0 + depth1 w. By w, not the clip flags'
+            // |w|: behind the camera |w| bends the distance, so that a corner made there stayed behind it, and the
+            // renderer's depth wraps for one (the floor and the walls by the camera left out, issue #24). The near
+            // plane a thousandth further: a corner made on it, its w made again from its position, stays past 1.
+            // Then, in a widened view, the parts nearer than it to the left and to the right of the 4:3 one's.
+            for (int part = 0; part < (wideSides && (any & 32u) ? 3 : 1); ++part)
             {
-                Corner out[9];
-                uint32_t m = 0;
-                for (uint32_t i = 0; i < n; ++i)
+                const auto distance = [&](const Corner &c, int plane) {
+                    const float z = depth0 + depth1 * c.w, front = z + c.w - 0.002f;
+                    if (part == 0)
+                        return plane == 0 ? front : c.w - z;
+                    return plane == 0 ? c.w - nearest : plane == 1 ? -front : (part == 1 ? -c.x : c.x) - side;
+                };
+                Corner poly[9];
+                std::copy(whole, whole + 3, poly);
+                uint32_t n = 3;
+                for (int plane = 0; plane < (part == 0 ? 2 : 3) && n >= 3; ++plane)
                 {
-                    const Corner &a = poly[i], &b = poly[(i + 1) % n];
-                    const float da = distance(a.w, plane), db = distance(b.w, plane);
-                    if (da >= 0.0f)
-                        out[m++] = a;
-                    if ((da >= 0.0f) != (db >= 0.0f) && m < 9)
+                    Corner out[9];
+                    uint32_t m = 0;
+                    for (uint32_t i = 0; i < n; ++i)
                     {
-                        const float t = da / (da - db);
-                        Corner c;
-                        auto mix = [t](float x, float y) { return x + (y - x) * t; };
-                        auto mixVertex = [&](const bozo::render::Vertex &p, const bozo::render::Vertex &r) {
-                            bozo::render::Vertex o;
-                            o.x = mix(p.x, r.x);
-                            o.y = mix(p.y, r.y);
-                            o.z = mix(p.z, r.z);
-                            o.u = mix(p.u, r.u);
-                            o.v = mix(p.v, r.v);
-                            o.fog = mix(p.fog, r.fog);
-                            o.q = 1.0f;
-                            uint32_t rgba = 0;
-                            for (int ch = 0; ch < 4; ++ch)
-                            {
-                                const float ca = float((p.rgba >> (8 * ch)) & 0xFFu), cb = float((r.rgba >> (8 * ch)) & 0xFFu);
-                                rgba |= (static_cast<uint32_t>(mix(ca, cb) + 0.5f) & 0xFFu) << (8 * ch);
-                            }
-                            o.rgba = rgba;
-                            return o;
-                        };
-                        c.w = mix(a.w, b.w);
-                        c.v = mixVertex(a.v, b.v);
-                        c.v2 = mixVertex(a.v2, b.v2);
-                        out[m++] = c;
+                        const Corner &a = poly[i], &b = poly[(i + 1) % n];
+                        const float da = distance(a, plane), db = distance(b, plane);
+                        if (da >= 0.0f && m < 9)
+                            out[m++] = a;
+                        if ((da >= 0.0f) != (db >= 0.0f) && m < 9)
+                        {
+                            const float t = da / (da - db);
+                            Corner c;
+                            auto mix = [t](float x, float y) { return x + (y - x) * t; };
+                            auto mixVertex = [&](const bozo::render::Vertex &p, const bozo::render::Vertex &r) {
+                                bozo::render::Vertex o;
+                                o.x = mix(p.x, r.x);
+                                o.y = mix(p.y, r.y);
+                                o.z = mix(p.z, r.z);
+                                o.u = mix(p.u, r.u);
+                                o.v = mix(p.v, r.v);
+                                o.fog = mix(p.fog, r.fog);
+                                o.q = 1.0f;
+                                uint32_t rgba = 0;
+                                for (int ch = 0; ch < 4; ++ch)
+                                {
+                                    const float ca = float((p.rgba >> (8 * ch)) & 0xFFu), cb = float((r.rgba >> (8 * ch)) & 0xFFu);
+                                    rgba |= (static_cast<uint32_t>(mix(ca, cb) + 0.5f) & 0xFFu) << (8 * ch);
+                                }
+                                o.rgba = rgba;
+                                return o;
+                            };
+                            c.x = mix(a.x, b.x);
+                            c.w = mix(a.w, b.w);
+                            c.v = mixVertex(a.v, b.v);
+                            c.v2 = mixVertex(a.v2, b.v2);
+                            out[m++] = c;
+                        }
                     }
+                    std::copy(out, out + m, poly);
+                    n = m;
                 }
-                std::copy(out, out + m, poly);
-                n = m;
-            }
-            for (uint32_t i = 1; i + 1 < n; ++i)
-            {
-                triangles.push_back(poly[0].v);
-                triangles.push_back(poly[i].v);
-                triangles.push_back(poly[i + 1].v);
-                if (twoStrips)
+                for (uint32_t i = 1; i + 1 < n; ++i)
                 {
-                    second.push_back(poly[0].v2);
-                    second.push_back(poly[i].v2);
-                    second.push_back(poly[i + 1].v2);
+                    triangles.push_back(poly[0].v);
+                    triangles.push_back(poly[i].v);
+                    triangles.push_back(poly[i + 1].v);
+                    if (twoStrips)
+                    {
+                        second.push_back(poly[0].v2);
+                        second.push_back(poly[i].v2);
+                        second.push_back(poly[i + 1].v2);
+                    }
                 }
             }
         }
@@ -1475,16 +1503,19 @@ namespace shino::native3d
             // TEX0_1), the strip; the one at 956 (FOGCOL, TEX0_2), the strip again with the second pass's UVs and colours
             // (its own tag at 962), made with the first above.
             gs::path1(v.data, 959);
-            if (!triangles.empty())
-                gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()));
+            if (!triangles.empty() || !behind.empty())
+                gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), kind.clipper, behind.data(),
+                                    static_cast<uint32_t>(behind.size()));
             gs::path1(v.data, 956);
-            if (!second.empty())
-                gs::nativeTriangles(primOf(962), matrix, second.data(), static_cast<uint32_t>(second.size()));
+            if (!second.empty() || !behind2.empty())
+                gs::nativeTriangles(primOf(962), matrix, second.data(), static_cast<uint32_t>(second.size()), kind.clipper, behind2.data(),
+                                    static_cast<uint32_t>(behind2.size()));
             return;
         }
-        if (triangles.empty())
+        if (triangles.empty() && behind.empty())
             return;
-        gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()));
+        gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), kind.clipper, behind.data(),
+                            static_cast<uint32_t>(behind.size()));
     }
 
     void compare(const vu::Unit &v)

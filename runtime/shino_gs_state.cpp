@@ -608,6 +608,7 @@ namespace shino::gs
             uint64_t kind = 0;
             float corners[between::kCorners][3] = {};
             uint32_t cornerCount = 0;
+            std::vector<Vertex> behind; // its triangles cut or left out at the camera's near plane, whole (keepsBehind)
         };
         std::unordered_map<uint32_t, std::vector<Batch>> g_frameDraws; // FRAME.FBP -> draws in order
         // The object the native draws belong to (nativeObject): its number this frame (0: none) and its kind.
@@ -1376,6 +1377,7 @@ namespace shino::gs
     }
     float spanOf(float hud, float aspect) { return hud > 0.0f && hud < aspect - 0.001f ? hud / aspect : 1.0f; }
     bool wideFrame() { return g_wideFrame; }
+    float consoleShare() { return g_wideFrame ? kWide : 1.0f; }
     float widescreenAspect()
     {
         static const float fromEnvironment = [] {
@@ -1666,7 +1668,68 @@ namespace shino::gs
         g_objectKind = between ? kind : 0u;
     }
 
-    void nativeTriangles(uint64_t prim, const float matrix[16], const Vertex *vertices, uint32_t count)
+    bool keepsBehind() { return g_object != 0u; }
+
+    namespace
+    {
+        // The part of the triangles that the older matrix has in front of the camera's near plane and the newer one behind
+        // it, appended to `out`: what a frame between the two still shows and the newer one's cut left out. `half`: half
+        // the picture's width. The near plane as shino_native3d.cpp cuts there: w 1, and nearer past the 4:3 view's sides.
+        void leftBehind(const std::vector<Vertex> &triangles, const float *older, const float *newer, float half, std::vector<Vertex> &out)
+        {
+            const float share = consoleShare(), side = half * share, nearest = kSideNear * share;
+            const auto w = [](const float *m, const Vertex &v) { return m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15]; };
+            const auto x = [&](const float *m, const Vertex &v) { return m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12] - half * w(m, v); };
+            for (size_t t = 0; t + 2 < triangles.size(); t += 3)
+                for (int part = 0; part < (share < 1.0f ? 3 : 1); ++part) // past the plane; nearer, to the left and to the right
+                {
+                    // (the newer's plane a hundredth over the cut's: no seam between the two)
+                    const auto inside = [&](int plane, const Vertex &v) {
+                        switch (plane)
+                        {
+                        case 0: return 1.01f - w(newer, v);
+                        case 1: return part == 0 ? w(older, v) - 1.001f : w(older, v) - nearest;
+                        case 2: return 1.001f - w(older, v);
+                        default: return (part == 1 ? -x(older, v) : x(older, v)) - side;
+                        }
+                    };
+                    Vertex poly[12];
+                    uint32_t n = 3;
+                    std::copy(&triangles[t], &triangles[t] + 3, poly);
+                    for (int plane = 0; plane < (part == 0 ? 2 : 4) && n >= 3; ++plane)
+                    {
+                        Vertex kept[12];
+                        uint32_t m = 0;
+                        for (uint32_t i = 0; i < n; ++i)
+                        {
+                            const Vertex &a = poly[i], &b = poly[(i + 1) % n];
+                            const float da = inside(plane, a), db = inside(plane, b);
+                            if (da >= 0.0f && m < 12)
+                                kept[m++] = a;
+                            if ((da >= 0.0f) == (db >= 0.0f) || m >= 12)
+                                continue;
+                            const float at = da / (da - db);
+                            const auto mix = [at](float from, float to) { return from + (to - from) * at; };
+                            Vertex v = a;
+                            v.x = mix(a.x, b.x), v.y = mix(a.y, b.y), v.z = mix(a.z, b.z);
+                            v.u = mix(a.u, b.u), v.v = mix(a.v, b.v), v.fog = mix(a.fog, b.fog);
+                            v.rgba = 0;
+                            for (int shift = 0; shift < 32; shift += 8)
+                                v.rgba |= (static_cast<uint32_t>(mix(float((a.rgba >> shift) & 0xFFu), float((b.rgba >> shift) & 0xFFu)) + 0.5f) & 0xFFu) << shift;
+                            kept[m++] = v;
+                        }
+                        std::copy(kept, kept + m, poly);
+                        n = m;
+                    }
+                    for (uint32_t i = 1; i + 1 < n; ++i)
+                        for (const uint32_t k : {0u, i, i + 1u})
+                            out.push_back(poly[k]);
+                }
+        }
+    }
+
+    void nativeTriangles(uint64_t prim, const float matrix[16], const Vertex *vertices, uint32_t count, bool nearCut,
+                         const Vertex *behind, uint32_t behindCount)
     {
         if (prim != ~0ull)
             writeRegister(0x00, prim);
@@ -1710,6 +1773,11 @@ namespace shino::gs
             if (text.x0 >= width || text.x1 <= 0.0f)
                 return;
         }
+        // The radar's needle (no divide by w, turned): drawn last, at a depth just past the near plane (65,200 of 65,535),
+        // which the walls kept nearer beside a widened view hid. In front of all there.
+        const bool needle = g_wideFrame && !flat && count != 0u && m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f && m[15] > 0.0f;
+        if (needle)
+            m[14] += 65535.0f * m[15];
         // widescreen: the main view's 3D makes the next frame a widened one (not its 2D: letters through the camera)
         if (!(count != 0u && m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f && m[15] > 0.0f && m[0] > 0.0f && m[1] == 0.0f &&
               m[2] == 0.0f && m[4] == 0.0f && m[9] == 0.0f))
@@ -1721,7 +1789,12 @@ namespace shino::gs
             lo = std::min(lo, vertices[i].rgba >> 24);
             hi = std::max(hi, vertices[i].rgba >> 24);
         }
-        const auto [alo, ahi] = count ? sourceAlpha(make, lo, hi) : std::pair<uint32_t, uint32_t>{0u, 255u};
+        for (uint32_t i = 0; i < behindCount; ++i)
+        {
+            lo = std::min(lo, behind[i].rgba >> 24);
+            hi = std::max(hi, behind[i].rgba >> 24);
+        }
+        const auto [alo, ahi] = count || behindCount ? sourceAlpha(make, lo, hi) : std::pair<uint32_t, uint32_t>{0u, 255u};
         if (!targetFor(make, into, alsoInto, &m, alo, ahi))
             return;
         if (g_object != 0u)
@@ -1732,6 +1805,20 @@ namespace shino::gs
                         const Vertex &v = vertices[size_t(b->cornerCount) * count / std::min(count, between::kCorners)];
                         b->corners[b->cornerCount][0] = v.x, b->corners[b->cornerCount][1] = v.y, b->corners[b->cornerCount][2] = v.z;
                     }
+        // Cut at the camera's near plane: in a frame between the game's the camera is not the one they were cut for, and
+        // a corner nearer than the plane, or behind it, keeps the range's end rather than wraps.
+        // (and in a widened view, whose sides are cut nearer than the console's plane)
+        if (nearCut && (g_object != 0u || g_wideFrame))
+            for (Batch *b : {into, alsoInto})
+                if (b)
+                {
+                    b->material.depthClamp = true;
+                    b->behind.insert(b->behind.end(), behind, behind + behindCount);
+                }
+        if (needle)
+            for (Batch *b : {into, alsoInto})
+                if (b)
+                    b->material.depthClamp = true;
         const uint32_t first = g_renderer.builtVertices();
         Vertex *p = place(into, alsoInto, count);
         std::copy(vertices, vertices + count, p);
@@ -2252,16 +2339,29 @@ namespace shino::gs
             {
                 for (const Batch &b : it->second)
                     if (b.object != 0u)
-                        parts.push_back({b.matrix.data(), b.kind, b.corners, b.cornerCount, 0});
+                        parts.push_back({b.matrix.data(), b.kind, b.corners, b.cornerCount, {}, false, 0});
                 between::pair(parts, screen.width, screen.height);
             }
             else
                 between::forget();
             for (const Batch &b : it->second)
             {
-                renderer.setKey(interpolating && b.object != 0u ? parts[part++].key : 0u);
-                if (b.first + b.count <= renderer.builtVertices()) // (the vertices since the last flip only)
+                const between::Part *of = interpolating && b.object != 0u ? &parts[part++] : nullptr;
+                renderer.setKey(of ? of->key : 0u);
+                if (b.count != 0u && b.first + b.count <= renderer.builtVertices()) // (the vertices since the last flip only)
                     renderer.drawRange(b.material, b.native ? b.matrix.data() : kIdentity, b.first, b.count, b.texture);
+                if (of && of->hasBefore && !b.behind.empty())
+                {
+                    static std::vector<Vertex> left;
+                    left.clear();
+                    leftBehind(b.behind, of->before, b.matrix.data(), screen.width * 0.5f, left);
+                    if (!left.empty())
+                    {
+                        const uint32_t first = renderer.builtVertices(), count = static_cast<uint32_t>(left.size());
+                        std::copy(left.begin(), left.end(), renderer.appendVertices(count));
+                        renderer.drawRange(b.material, b.matrix.data(), first, count, b.texture);
+                    }
+                }
                 shown += b.count / 3;
             }
         }

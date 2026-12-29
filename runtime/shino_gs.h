@@ -17,8 +17,13 @@ namespace shino::gs
 {
     // A native draw (runtime/shino_native3d.cpp): triangles in the object's space with their object-to-GS-screen matrix
     // (column c is matrix[4c..4c+3]: GS pixels times w, GS Z times w, w), drawn with PRIM `prim`'s attributes (~0: the
-    // PRIM set) and its context's registers and texture, in the frame's order with the GS packets' draws.
-    void nativeTriangles(uint64_t prim, const float matrix[16], const bozo::render::Vertex *vertices, uint32_t count);
+    // PRIM set) and its context's registers and texture, in the frame's order with the GS packets' draws. `nearCut`: the caller cut them at the
+    // camera's near plane; `behind`: those it cut or left out there, whole (keepsBehind).
+    void nativeTriangles(uint64_t prim, const float matrix[16], const bozo::render::Vertex *vertices, uint32_t count, bool nearCut = false,
+                         const bozo::render::Vertex *behind = nullptr, uint32_t behindCount = 0);
+    // Frames are drawn between the game's: the camera there is not the one the triangles are cut for, and may still see
+    // what is behind the newer one.
+    bool keepsBehind();
     // The object the next native draws belong to (frames between the game's: Renderer::setKey): `kind` what it is
     // (its mesh: the same from one frame to the next), 0 none (drawn as the newer frame has it). Its key is the kind and
     // how many of that kind the frame drew before it.
@@ -61,6 +66,11 @@ namespace shino::gs
     // This frame built for the widened picture: the shape wanted and the frame before drew the main view's 3D (decided
     // at the flip; the camera is widened, the 2D narrowed and the picture shown wide by it, all of a frame alike).
     bool wideFrame();
+    // The console's 4:3 view's width in this frame's (1 in a 4:3 one).
+    float consoleShare();
+    // Past the 4:3 view's sides the 3D is cut nearer than the console's near plane, at this times consoleShare(): the
+    // picture's edge meets no nearer point there.
+    constexpr float kSideNear = 0.8f;
     // The textures of a size the game's draws used since the last flip (decoded as they were drawn with; the game's
     // thread): the port's own pages find the game's font (1024 x 256) and brush (256 x 16) there (shino_menu.cpp),
     // wherever in GS memory the game put them.

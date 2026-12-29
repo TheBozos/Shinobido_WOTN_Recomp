@@ -18,6 +18,8 @@ namespace shino::between
         uint64_t kind = 0;                           // what it is, the same from frame to frame wherever it is drawn
         const float (*corners)[3] = nullptr;         // some of its vertices, up to kCorners
         uint32_t cornerCount = 0;
+        float before[16] = {};    // out: its body's matrix in the frame before, with hasBefore
+        bool hasBefore = false;
         uint64_t key = 0; // out: its body's, for Renderer::setKey: the one the same body had in the frame before
     };
     // The game's thread, once a frame: the parts' keys. A body with none before it (new, teleported, a camera cut) gets
