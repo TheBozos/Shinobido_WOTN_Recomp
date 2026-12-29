@@ -267,6 +267,9 @@ namespace shino
         // the wall beside it was cut open (issue #24, by the castle's stairs). Drawn towards the point it looks at then.
         void keepOffWall(uint8_t *rdram, uint32_t mode)
         {
+            static const bool unkept = [] { const char *e = std::getenv("SHINO_CAMERA_CRACKS"); return e && *e == '0'; }();
+            if (unkept)
+                return;
             constexpr float kOff = 1.24f;
             uint32_t view, wall;
             std::memcpy(&view, rdram + ((mode + 0xcu) & 0x1FFFFFFu), 4);
