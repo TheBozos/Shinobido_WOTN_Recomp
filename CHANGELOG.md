@@ -4,6 +4,19 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- Three more switches for the camera, in F2's Camera tab and in the game's pause menu (issue #28): "Moves off when close to
+  him", "Tilts when he hangs" (from an edge) and "Stays tilted after a kill" (from above, locked on). On, the camera is the
+  game's own.
+
+### Fixed
+- The camera no longer goes into the castle's stone walls through the cracks between their pieces, nor ends up right against a
+  wall for a frame now and then (issue #24).
+- After a mission loads on a wide screen, the picture is no longer shifted to one side (issue #50).
+- At 21:9 and wider, a hints' box of four lines or more keeps its panel within its frame (issue #47).
+- With a frame rate above 60, the characters' own movements are drawn between the game's frames too: a sword no longer
+  floats away from the hand that swings it (issue #51).
+
 ## [0.1.16] - 2026-12-29
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
