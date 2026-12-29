@@ -513,7 +513,9 @@ namespace shino::menu
                 x += w + 40;
             }
             // The rows.
-            const float size = 18, top = 118, step = 30, left = 110, right = 530;
+            // (A long page's closer together, the last one still above the line of help.)
+            const float size = 18, top = 118, left = 110, right = 530;
+            const float step = std::min(30.0f, std::floor((370.0f - top) / float(std::max(rowCount(g.page) - 1, 1))));
             auto row = [&](int i, std::string_view label, const std::string &value, bool available = true) {
                 const float y = top + float(i) * step;
                 if (i == g.row)
