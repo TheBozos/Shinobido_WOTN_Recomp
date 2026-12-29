@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- The ground and the walls right next to the camera are no longer cut away, letting you see through them, at any picture
+  shape, nor flickering with a frame rate above 60 (issue #24).
+- On a wide screen, a wall beside the camera no longer stops short of the picture's edge (issue #24).
+
 ## [0.1.15] - 2026-12-28
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

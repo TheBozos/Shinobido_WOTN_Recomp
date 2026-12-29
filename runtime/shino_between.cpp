@@ -217,7 +217,13 @@ namespace shino::between
         for (size_t n = 0; n < now.size(); ++n)
             now[n].key = !cut && from[n] >= 0 ? g_before[static_cast<size_t>(from[n])].key : ++g_keys;
         for (size_t i = 0; i < parts.size(); ++i)
+        {
+            const int32_t o = cut ? -1 : from[bodyOf[i]];
             parts[i].key = now[bodyOf[i]].key;
+            parts[i].hasBefore = o >= 0;
+            if (o >= 0)
+                std::copy(g_before[static_cast<size_t>(o)].matrix.begin(), g_before[static_cast<size_t>(o)].matrix.end(), parts[i].before);
+        }
         g_before = std::move(now);
     }
 }

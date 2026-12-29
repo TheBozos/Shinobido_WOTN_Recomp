@@ -119,7 +119,8 @@ did not draw fog then: off on both; drawn since stage 2f), each triangle's ADC a
 - all three corners nearer than the near plane (w < 1) or farther than the far one (w > 2500): rejected;
 - all three outside one guard-band plane, every corner in front: rejected (behind the camera a corner's x and y are
   mirrored, so the clipper cuts at the near plane first);
-- across the near or the far plane: cut there (Sutherland-Hodgman in clip space, the attributes interpolated);
+- across the near or the far plane: cut there (Sutherland-Hodgman in clip space, the attributes interpolated; by w since
+  2026-12-29: "The near plane's cut" below);
 - the guard band's cuts left to the GPU.
 Then the variant runs on (compiled) with its GS packets not sent: what it leaves in VU1 memory (the clip positions in
 slot 0, the ADC in slot 1's w) and in the registers is read by later programs, the lit objects' passes among them
@@ -633,3 +634,33 @@ whole. `SHINO_TRACE_WIDE_CHANGES=1` prints each frame the picture's shape change
    engine's mesh and texture packs: `bozo/render/mesh_pack.h`, `texture_pack.h`).
 5. **2D, particles and effects**: the HUD, menus, text, the afterimage and the screen effects, natively.
 6. **What it opens**: resolution and anti-aliasing (the engine's video settings), widescreen from the camera (done: "Widescreen"), 60 frames a second from the game's own timer (RECOMP_NOTES.md), texture packs.
+
+## The near plane's cut (2026-12-29, issue #24)
+
+A player's six save states, the camera close to a wall or the ground, showed the nearest part of both missing, at 4:3 as
+at 48:9. `SHINO_NATIVE_3D=0` (the game's own drawing) had them whole, and `verify` found no batch different: the camera
+and the clipper's flags were right, the cut made after them was not.
+- **By w, not |w|.** The clip flags compare with |w|, and so did the cut's distance to the plane. |w| bends at the
+  camera's plane, so for a triangle with a corner behind the camera the new corner was still behind it (w < 0); the
+  renderer's depth wraps there and the GPU dropped the part. The distance is now `z + w - 0.002` (near) and `w - z` (far).
+- **Frames between the game's.** The newer frame's triangles are cut for the newer camera; drawn with a matrix between
+  the two, the part the newer camera has behind it was missing, and a wall flickered while the camera turned. A batch
+  keeps its triangles with a corner nearer than the plane (`Batch::behind`, only while such frames are drawn); at the
+  flip `leftBehind` cuts out of them what the older matrix (`between::Part::before`) has in front of the plane and the
+  newer one behind it, drawn after the batch with its material and key. Not across a camera cut.
+- **A widened view's sides.** The console's near plane (w 1) is made for a 4:3 view: at 48:9 a wall beside the camera
+  ended before the picture's edge, on the game's own drawing too. Past the 4:3 view's sides, and only there, the cut is at
+  w `kSideNear` x the 4:3 view's share of the width (0.8 x 0.25 at 48:9). Those parts are nearer than the depth range:
+  their batches are drawn with `depthClamp`.
+- **The radar's needle** is drawn last at a depth just past the near plane (65,200 of 65,535), so those parts hid it: in a
+  widened frame its depth is moved in front of all.
+- **The renderer's part (BozoEngine, after 0.7.110).** Between two frames a kept triangle can have a corner behind the
+  camera; `depthClamp` clamped each corner's depth, so there the near end was cut off, or lay behind what is further: at
+  48:9 a wall's end still dropped out in a few in-between pictures while the camera turned. The engine now clamps pixel by
+  pixel (`GL_DEPTH_CLAMP`). Until the pin has it, those few remain; the game's own frames are whole without it.
+
+Checked with the six states (with the engine's part): at 4:3 the picture is the game's own drawing's but for 0.03 to 0.1%
+of the pixels (four states captured on the same frame; the two others by eye); at 48:9 the walls reach the edge, the needle
+in its ring; at 240 frames a second, 48:9, no gap in 211 presents of the camera turning along a wall (0.1.15: in most of
+those where it turned past it). `verify`: 0 positions different of 23,882 batches. The fight from `play5200.state`: the
+EE's RAM the same as before at the game's rate and at 240, the CPU's time too; 119 save states load and run.
