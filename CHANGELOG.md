@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+- Installing or updating the game starts faster: the steps before the compilation take a few seconds instead of over a
+  minute.
+
 ### Fixed
 - The ground and the walls right next to the camera are no longer cut away, letting you see through them, at any picture
   shape, nor flickering with a frame rate above 60 (issue #24).

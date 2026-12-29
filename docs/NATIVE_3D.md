@@ -654,12 +654,12 @@ and the clipper's flags were right, the cut made after them was not.
   their batches are drawn with `depthClamp`.
 - **The radar's needle** is drawn last at a depth just past the near plane (65,200 of 65,535), so those parts hid it: in a
   widened frame its depth is moved in front of all.
-- **The renderer's part (BozoEngine, after 0.7.110).** Between two frames a kept triangle can have a corner behind the
+- **The renderer's part (BozoEngine 0.7.115).** Between two frames a kept triangle can have a corner behind the
   camera; `depthClamp` clamped each corner's depth, so there the near end was cut off, or lay behind what is further: at
   48:9 a wall's end still dropped out in a few in-between pictures while the camera turned. The engine now clamps pixel by
-  pixel (`GL_DEPTH_CLAMP`). Until the pin has it, those few remain; the game's own frames are whole without it.
+  pixel (`GL_DEPTH_CLAMP`).
 
-Checked with the six states (with the engine's part): at 4:3 the picture is the game's own drawing's but for 0.03 to 0.1%
+Checked with the six states: at 4:3 the picture is the game's own drawing's but for 0.03 to 0.1%
 of the pixels (four states captured on the same frame; the two others by eye); at 48:9 the walls reach the edge, the needle
 in its ring; at 240 frames a second, 48:9, no gap in 211 presents of the camera turning along a wall (0.1.15: in most of
 those where it turned past it). `verify`: 0 positions different of 23,882 batches. The fight from `play5200.state`: the
