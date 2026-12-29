@@ -11,6 +11,12 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - Three more switches for the camera, in F2's Camera tab and in the game's pause menu (issue #28): "Moves off when close to
   him", "Tilts when he hangs" (from an edge) and "Stays tilted after a kill" (from above, locked on). On, the camera is the
   game's own.
+- Your saves, settings and logs can be kept beside the game (portable) or in any folder: the launcher's Maintenance tab,
+  "Where files are kept". What you have is copied there, and nothing is deleted. A `portable.txt` beside the launcher, or
+  `shinobido --user-dir <folder>`, does it by hand (issue #52).
+- The settings window (F2) can be moved and resized with the mouse, and keeps its place. At the end of its Video tab: how
+  dark the game gets behind it (0 to 100%), an automatic reset, and "Reset layout" (issue #53).
+- Each save state has a Delete button, which asks first (issue #54).
 
 ### Fixed
 - The camera no longer goes into the castle's stone walls through the cracks between their pieces, nor ends up right against a

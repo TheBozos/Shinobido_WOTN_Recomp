@@ -185,7 +185,11 @@ int main(int argc, char **argv)
     bool mute = false; // --mute: no sound through the speakers (hidden runs, tests, captures)
 #ifdef SHINO_WITH_WINDOW
     window = true;
-    bozo::app::setIdentity({"Shinobido: Way of the Ninja", "Shinobido_WOTN_Recomp", "shinobido-recomp", "SCES_539.31"});
+    {
+        bozo::app::Identity identity{"Shinobido: Way of the Ninja", "Shinobido_WOTN_Recomp", "shinobido-recomp", "SCES_539.31"};
+        identity.portableIn = {".", ".."}; // portable.txt beside the game, or beside the launcher (a release's game\ folder)
+        bozo::app::setIdentity(identity);
+    }
     bozo::app::WindowOptions windowOptions;
     windowOptions.title = "Shinobido: Way of the Ninja - BozoEngine";
     windowOptions.width = 960;
@@ -228,6 +232,10 @@ int main(int argc, char **argv)
             options.padScript = argv[++i];
         else if (a == "--card-dir" && i + 1 < argc)
             options.cardDir = argv[++i];
+#ifdef SHINO_WITH_WINDOW
+        else if (a == "--user-dir" && i + 1 < argc) // saves, settings, logs (bozo/app/app.h, userDirectory)
+            bozo::app::setUserDirectory(argv[++i]);
+#endif
         else if (a == "--out" && i + 1 < argc)
             options.out = argv[++i];
         else if (a == "--elf" && i + 1 < argc)
@@ -268,7 +276,7 @@ int main(int argc, char **argv)
                                  "                 [--card-dir DIR] [--pad-script FILE] [--wav FILE] [--out FILE]\n"
                                  "                 [--profile-io] [--quiet] [--mute]\n"
                                  "                 [--dump-ram FILE] [--load-state FILE] [--save-state FILE --save-state-at N]\n"
-                                 "                 [--fullscreen] [--no-vsync] [--hidden]\n");
+                                 "                 [--fullscreen] [--no-vsync] [--hidden] [--user-dir DIR]\n");
             return a == "--help" ? 0 : 2;
         }
     }
