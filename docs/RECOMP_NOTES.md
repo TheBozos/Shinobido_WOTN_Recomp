@@ -1966,7 +1966,7 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   last mission's opening cutscene (it plays at 25 game frames a second: 4.8 presents a frame), its cuts drawn as the new
   shot (0 of 91, 0 of 390 between across them) and smooth again the next frame; the Hideout's menus (the 3D and the
   signboards between, the 2D as is). What stays at the game's rate: the characters' poses (their bones; their place and
-  facing move between), the particles, and the HUD. F3's large number counts the game's frames (60 in play), its
+  facing move between; drawn between too since 2026-12-29, below), the particles, and the HUD. F3's large number counts the game's frames (60 in play), its
   second line the presents. A frame between adds a game frame (17 ms) of input lag.
 - **Fixed 2026-12-07: twitching.** A player (0.1.6, 120 a second, an RTX 3050 laptop) saw the trees, the buildings and
   the ground twitch, and the ninja's arm: each object's centre was taken anew each frame from its first batch. A
@@ -1993,6 +1993,16 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   Same fight: no part off its body in 1,683 frames, at 4:3 and at 21:9; the opening cutscene's cut to black goes from
   one shot to the other with no picture of both. The processor time at 240 a second is the same (16.5 to 17.7 s of it
   for the same 1,000 frames, before and now), and so are the draws' checksums and the RAM, at the game's rate and at 240.
+- **The poses too** (2026-12-29, issue #51). A character's triangles come posed, so a body's matrix moved them all by one
+  move and the pose itself stepped at the game's rate: his sword, turning in his hand, floated away from it between two of
+  the game's frames. A posed object's triangles are now numbered (the body's key, the object's kind, which of the alike
+  ones, the triangle's number in it) and handed to `Renderer::drawTracked`, which draws each corner between its two places.
+  The ones not drawn (turned away, cut) are published in a batch that draws nothing (`gs::hiddenTriangles`): one that turns
+  into view has a place to come from, else specks appeared beside a fast hand. In a fight at 240 a second every tracked
+  triangle finds itself (12,058 of 12,058). It costs about a fifth of a core at 240 a second (25.4 s of processor time
+  for 18 s played, 20 to 22 before), and nothing at the game's rate. `SHINO_BETWEEN_POSES=0`: as before. Not found: a
+  sword thrown by the ninja turns about 25 times a second in the reporter's clip (a crate or a body thrown moves at every
+  frame), and none of the states here has one to throw.
 
 ## Linux (2026-12-03)
 
@@ -2108,6 +2118,20 @@ and the point it looks at each frame.
 **Locked on to an enemy.** `0x13b310` is that mode (its target the character's +0x3e0, with +0x3e4 & 0x10); 0.1.13 took it
 for the one along an edge, and the two options switched the enemy's framing off. It has its own option since
 (`camera::locks()`, on by default).
+
+**Split further** (issue #28, 2026-12-29). Three more switches, on by default, for what the first ones held together or did
+not reach: `close` (the camera moving off again when it stands right against him, `0x137300` / `0x13a4ac`; an old
+`camera.ini` with following off has it off too), `ledge` (looking down as he hangs from an edge, `0x139ee0`, `0x13a230`,
+`0x13a284`) and `kill` (a killing blow's own camera ends with the slope's pitch it had, eased away over about a second:
+seen after a kill from above while locked on; off, `0x13d014` puts the ground's back at once).
+`SHINO_CAMERA_CLOSE=0`, `SHINO_CAMERA_LEDGE=0`, `SHINO_CAMERA_KILL=0` for tests.
+
+**Walls** (issue #24, 2026-12-29). The game casts one ray from the ninja to the camera (`0x1388e0`), then sweeps a ball of
+1.25 along it. The castle's stone walls have cracks up to 0.7 of a unit wide where two of their pieces meet: a ray through
+one hits nothing, and the camera goes into the wall and stays (on the console too). A ray that hits nothing is tried again
+beside itself; a hit on both sides, about as far, is the wall (`crackInWall`, `0x1389a8`; `SHINO_CAMERA_CRACKS=0`). And now
+and then, at a slant, the ball misses and leaves the eye almost on the stone: it is drawn back to the distance the game
+means (`keepOffWall`, `0x138f88`).
 
 **What tilts it.** Two things, both switched off together. The ground's slope (the normal at the character's +0x450
 +0x570, against the camera's way forward) becomes a pitch of its own (+0x54, up to 45 degrees), at 45 degrees a second

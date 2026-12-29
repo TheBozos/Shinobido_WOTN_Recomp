@@ -189,10 +189,118 @@ namespace shino
             return weight >= 1.0f;
         }
 
+        // The game's ray against the world (0x11f510(world gp-0x6d2c, from, to, kind)): its hit's address, or 0. Run on a
+        // copy of the context, on the stack below its own, the EE clock untouched: nothing else runs meanwhile.
+        constexpr uint32_t kRay = 0x11f510u, kHitBytes = 0x90u; // (a hit: its point +0, normal +0x10, share of the ray +0x78)
+        uint32_t castRay(uint8_t *rdram, const R5900Context *ctx, Runtime *rt, uint32_t from, const float to[4])
+        {
+            bool overridden = false;
+            const RecompiledFunction ray = rt->functions.callTarget(kRay, overridden);
+            if (!ray || overridden)
+                return 0;
+            R5900Context c = *ctx;
+            const uint32_t stack = ((ctx->r[29].uw[0] & ~0xFu) - 0x100u), end = 0x1389a8u;
+            std::memcpy(rdram + (stack & 0x1FFFFFFu), to, 16);
+            c.r[29].ud[0] = stack, c.r[31].ud[0] = end;
+            std::memcpy(&c.r[4].uw[0], rdram + ((ctx->r[28].uw[0] - 0x6d2cu) & 0x1FFFFFFu), 4);
+            c.r[4].uw[1] = 0u;
+            c.r[5].ud[0] = from, c.r[6].ud[0] = stack, c.r[7].ud[0] = 0x1000000u;
+            c.cycleLimit = ~0ull;
+            c.pc = kRay;
+            ray(rdram, &c, rt);
+            return c.pc == end && !c.leaving ? c.r[2].uw[0] : 0u;
+        }
+        // The camera's ray went through a crack in a wall (issue #24): the ray from the point it looks at (+0x40 of its
+        // view) to the eye (sp+0x5d0) hit nothing, and one 0.04 of its length to each side, or 0.08, or above and below,
+        // does, about as far away. The castle's stone walls have such cracks, up to 0.7 of a unit wide, where two of their
+        // pieces meet: the eye went into the wall and stayed there, on the console too. The nearer of the two hits, its
+        // point put on the camera's ray; 0 when there is none.
+        uint32_t crackInWall(uint8_t *rdram, const R5900Context *ctx, Runtime *rt)
+        {
+            static const bool off = [] { const char *e = std::getenv("SHINO_CAMERA_CRACKS"); return e && *e == '0'; }();
+            if (off)
+                return 0;
+            uint32_t view;
+            std::memcpy(&view, rdram + ((ctx->r[20].uw[0] + 0xcu) & 0x1FFFFFFu), 4);
+            float at[4], eye[4];
+            std::memcpy(at, rdram + ((view + 0x40u) & 0x1FFFFFFu), 16);
+            std::memcpy(eye, rdram + ((ctx->r[29].uw[0] + 0x5d0u) & 0x1FFFFFFu), 16);
+            const float way[3] = {eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]};
+            const float flat = std::sqrt(way[0] * way[0] + way[2] * way[2]), length = std::sqrt(flat * flat + way[1] * way[1]);
+            if (!(flat > 0.1f) || !(length < 1000.0f))
+                return 0;
+            const float side[3] = {way[2] / flat * length, 0.0f, -way[0] / flat * length};
+            const float up[3] = {-way[0] * way[1] / flat, flat, -way[2] * way[1] / flat};
+            for (const auto &[to, apart] : {std::pair{side, 0.04f}, std::pair{side, 0.08f}, std::pair{up, 0.04f}})
+            {
+                uint8_t hits[2][kHitBytes];
+                float share[2];
+                uint32_t found = 0;
+                int n = 0;
+                for (; n < 2; ++n)
+                {
+                    const float sign = n ? -apart : apart;
+                    const float aim[4] = {eye[0] + sign * to[0], eye[1] + sign * to[1], eye[2] + sign * to[2], eye[3]};
+                    found = castRay(rdram, ctx, rt, view + 0x40u, aim);
+                    if (!found)
+                        break;
+                    std::memcpy(hits[n], rdram + (found & 0x1FFFFFFu), kHitBytes);
+                    std::memcpy(&share[n], hits[n] + 0x78, 4);
+                }
+                if (n < 2 || !(std::fabs(share[0] - share[1]) < 0.25f)) // (a wall seen at a slant: one side's hit is further)
+                    continue;
+                const int nearer = share[1] < share[0];
+                const float point[3] = {at[0] + way[0] * share[nearer], at[1] + way[1] * share[nearer], at[2] + way[2] * share[nearer]};
+                std::memcpy(hits[nearer], point, sizeof(point));
+                std::memcpy(rdram + (found & 0x1FFFFFFu), hits[nearer], kHitBytes);
+                if (static const bool trace = std::getenv("SHINO_TRACE_CAMERA") != nullptr; trace)
+                    std::printf("[camera] %llu a crack in a wall at %.2f %.2f %.2f\n",
+                                static_cast<unsigned long long>(bozo::port::vblankCount(rt)), point[0], point[1], point[2]);
+                return found;
+            }
+            return 0;
+        }
+
+        // The camera kept off the wall its ray hit (the hit copied to the mode's +0x140, +0x124 pointing at it): the game
+        // sweeps a ball of 1.25 along the ray, which leaves the eye 1.24 from the wall; for a frame now and then, seen at a
+        // slant, the ball misses and the eye is left nearly on the stone (0.3 of a unit and less), and on a very wide picture
+        // the wall beside it was cut open (issue #24, by the castle's stairs). Drawn towards the point it looks at then.
+        void keepOffWall(uint8_t *rdram, uint32_t mode)
+        {
+            static const bool unkept = [] { const char *e = std::getenv("SHINO_CAMERA_CRACKS"); return e && *e == '0'; }();
+            if (unkept)
+                return;
+            constexpr float kOff = 1.24f;
+            uint32_t view, wall;
+            std::memcpy(&view, rdram + ((mode + 0xcu) & 0x1FFFFFFu), 4);
+            std::memcpy(&wall, rdram + ((mode + 0x124u) & 0x1FFFFFFu), 4);
+            if (wall != mode + 0x140u)
+                return;
+            float row[8], hit[8]; // the eye, the point it looks at; the hit's point and the wall's normal
+            std::memcpy(row, rdram + ((view + 0x30u) & 0x1FFFFFFu), sizeof(row));
+            std::memcpy(hit, rdram + (wall & 0x1FFFFFFu), sizeof(hit));
+            const auto off = [&](const float *p) { return (p[0] - hit[0]) * hit[4] + (p[1] - hit[1]) * hit[5] + (p[2] - hit[2]) * hit[6]; };
+            const float eye = off(row), at = off(row + 4);
+            if (!(eye < kOff - 0.01f) || !(at > kOff))
+                return;
+            const float share = (kOff - eye) / (at - eye);
+            for (int i = 0; i < 3; ++i)
+                row[i] += (row[i + 4] - row[i]) * share;
+            std::memcpy(rdram + ((view + 0x30u) & 0x1FFFFFFu), row, 12);
+        }
+
         bool nativeInstruction(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t pc)
         {
             switch (pc)
             {
+            case 0x00138f88u: // native site: lwc1 f26,0x18(sp): the camera out of the walls (0x1388e0's end)
+                keepOffWall(rdram, ctx->r[20].uw[0]);
+                return false;
+            case 0x001389a8u: // native site: move s0,v0: what the ray from the ninja to the camera hit (0x1388e0)
+                if (ctx->r[2].uw[0] == 0u)
+                    if (const uint32_t hit = crackInWall(rdram, ctx, rt))
+                        ctx->r[2].ud[0] = hit;
+                return false;
             // 0x110140's gravity steps (gravityStep): the stores of the new vertical velocity
             case 0x0011032cu: // native site: swc1 f0,0x314(s1): the jump's gravity
             case 0x0011095cu: // native site: swc1 f0,0x314(s1): the jump's gravity
@@ -621,18 +729,57 @@ namespace shino
                 ctx->f[12] = t > 0.0f ? std::pow(t, 1.0f / consoleFrames(rdram)) : t;
                 return true;
             }
+            case 0x0013dcacu: // native site: move s0,v0: the camera's mode picked for the frame (0x13dc80)
+                camera::moving(rdram, ctx->r[18].uw[0] & 0x1FFFFFFu);
+                return false;
+            // Locked on as he struck from above, the camera is left tilted down at the enemy (+0x54, 45 degrees at most) when
+            // the finishing move's camera gives it back, and takes a second to level: an option of its own (issue #28).
+            case 0x0013d014u: // native site: sd ra,0x10(sp): modes 6 and 7 left (0x13d010)
+                camera::sceneEnds(bozo::port::vblankCount(rt), rdram, ctx->r[4].uw[0] & 0x1FFFFFFu);
+                return false;
             // The camera turning with the ninja, switched off (the Camera tab, issue #28). The modes that turn with him
             // count the time since the right stick last moved the camera (+0x40): within 0.5 s of it (2 s climbing) they
             // keep the camera's heading, turned by the stick, and later turn it towards where he goes. Off, that time
             // reads 0: the game's own state while the player steers it. (The time itself still counts: the tilt reads it.)
             case 0x00137eb4u: // native site: lwc1 f1,0x40(s1): the mode on the ground (0x137a40)
-            case 0x00137300u: // native site: lwc1 f1,0x40(s0): its turns round what hides him (0x138460), after 0.5 s too
-            case 0x0013a4acu: // native site: lwc1 f1,0x40(s2): the same, a scene's camera (0x13a2e0)
             case 0x00139634u: // native site: lwc1 f1,0x40(s2): climbing (0x139520)
             case 0x0013a664u: // native site: lwc1 f1,0x40(s2): climbing (0x13a530)
                 if (camera::follows())
                     return false;
                 ctx->f[1] = 0.0f;
+                return true;
+            // Held close to him by a wall, the camera moves round to where it has room (0x138460, after 0.5 s too).
+            case 0x00137300u: // native site: lwc1 f1,0x40(s0): on the ground (0x1371e0)
+            case 0x0013a4acu: // native site: lwc1 f1,0x40(s2): the same, a scene's camera (0x13a2e0)
+                if (camera::movesOff())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
+            // Hanging from a ledge (0x139db0), once the stick is let go the camera turns towards the wall and its pitch
+            // (+0x4c, the player's own) goes to 60 degrees down, one a frame: the turn is the first option's, the tilt one of
+            // its own. The time since the stick reads 0 without either; without one of them its share is taken out. A
+            // camera on the wall's side (s0) still comes round to his back.
+            case 0x00139ee0u: // native site: lwc1 f1,0x40(s1): the time since the stick
+                if (camera::follows() || camera::tiltsOnLedges())
+                    return false;
+                ctx->f[1] = 0.0f;
+                return true;
+            case 0x0013a230u: // native site: move a0,s2: the share of the heading kept this frame is f12
+                if (!camera::follows())
+                {
+                    // (the camera's heading, sp+0x110, against the one wanted, sp+0x140: more than a quarter turn off)
+                    float now[3], wanted[3];
+                    std::memcpy(now, rdram + ((ctx->r[29].uw[0] + 0x110u) & 0x1FFFFFFu), sizeof(now));
+                    std::memcpy(wanted, rdram + ((ctx->r[29].uw[0] + 0x140u) & 0x1FFFFFFu), sizeof(wanted));
+                    if (now[0] * wanted[0] + now[2] * wanted[2] > 0.0f)
+                        ctx->f[12] = 1.0f;
+                }
+                return false;
+            case 0x0013a284u: // native site: add.s f0,f3,f2: the pitch it goes to (f3) and a frame's step (f2); it is at f1
+                if (camera::tiltsOnLedges())
+                    return false;
+                ctx->f[3] = ctx->f[0] = ctx->f[1];
+                ctx->f[2] = 0.0f;
                 return true;
             // Locked on an enemy (0x13b310, the target the character's +0x3e0), the camera turns towards him and tilts by
             // his height: an option of its own.
@@ -652,6 +799,11 @@ namespace shino
                 // (f22 / f21: the turn the stick gives this frame)
                 if (const bool ground = pc == 0x00137f18u; !(ground ? camera::follows() : camera::locks()) && ctx->f[ground ? 22 : 21] == 0.0f)
                 {
+                    // (not while the camera moves round what holds it close to him, +0x380 frames: the heading is that move's)
+                    float moving;
+                    std::memcpy(&moving, rdram + ((ctx->r[17].uw[0] + 0x380u) & 0x1FFFFFFu), 4);
+                    if (moving > 0.0f)
+                        return false;
                     float heading[3];
                     uint8_t *at = rdram + ((ctx->r[29].uw[0] + (pc == 0x00137f18u ? 0x190u : 0x1e0u)) & 0x1FFFFFFu);
                     std::memcpy(heading, at, sizeof(heading));
@@ -1233,7 +1385,29 @@ namespace shino
                 ctx->f[0] = on ? wide : base;
                 uint32_t view = 0;
                 std::memcpy(&view, rdram + ((camera + 0xf4u) & 0x1FFFFFFu), 4);
-                if (!main && view) // the projection's horizontal shift (view +0x78, read by 0x4377a0)
+                constexpr float kShapes[] = {4.0f / 3.0f, 1.6f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f};
+                if (main && view) // the main camera's view holding the radar's shift (issue #50): the picture off centre
+                {
+                    float shift;
+                    std::memcpy(&shift, rdram + ((view + 0x78u) & 0x1FFFFFFu), 4);
+                    bool radars = false;
+                    if (shift > 0.0f)
+                        for (const float a : kShapes)
+                            for (const float hud : kShapes) // (the radar's tangent in 4:3 is 2/3, whatever the field of view)
+                                radars = radars || (a > 1.5f && hud <= a &&
+                                                    std::fabs(shift - (a * 0.5f) * (gs::spanOf(hud, a) - (4.0f / 3.0f) / a) / 4.0f) < 1e-5f);
+                    if (radars)
+                    {
+                        std::memset(rdram + ((view + 0x78u) & 0x1FFFFFFu), 0, 4);
+                        if (std::getenv("SHINO_TRACE_FOV"))
+                            std::printf("[shino:fov] frame %llu the main view %08x held the radar's shift %g\n",
+                                        static_cast<unsigned long long>(bozo::port::vblankCount(rt)), view, shift);
+                    }
+                }
+                // The projection's horizontal shift (view +0x78, read by 0x4377a0). Not while there is no main camera yet: a
+                // stage's first one is set up here (0x10ab70) before it is noted as the main one (0x10ab80), and took the
+                // radar's shift for good when the frame was a widened one (issue #50).
+                if (!main && view && mainCamera(rdram))
                 {
                     static std::unordered_map<uint32_t, float> written; // left alone once the game sets its own
                     float shift;
@@ -1242,7 +1416,6 @@ namespace shino
                     // the port's own: the one it wrote, or (after a save state's load) the widened view's
                     // (or one the port wrote for another shape, of the picture or the HUD: a save state's)
                     bool ours = shift == (mine == written.end() ? 0.0f : mine->second);
-                    constexpr float kShapes[] = {4.0f / 3.0f, 1.6f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f};
                     for (const float a : kShapes)
                         for (const float hud : kShapes)
                             ours = ours || (a > 1.5f && hud <= a && shift == shiftFor(a, gs::spanOf(hud, a)));

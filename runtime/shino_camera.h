@@ -1,7 +1,8 @@
 // The camera's options (issues #27, #28 and #42), set in the window's Camera tab (F2, runtime/app/shino_camera_ui.cpp) or the
 // Camera page of the game's own menus (shino_menu.cpp), kept in the user folder's camera.ini; for runs without a window
 // (and hidden ones, which leave the player's file alone) from the environment: SHINO_FOV, SHINO_FOV_HIDEOUT and
-// SHINO_FOV_CUTSCENES=<percent>, SHINO_CAMERA_FOLLOW=0, SHINO_CAMERA_TILT=0, SHINO_CAMERA_LOCK=0,
+// SHINO_FOV_CUTSCENES=<percent>, SHINO_CAMERA_FOLLOW=0, SHINO_CAMERA_CLOSE=0, SHINO_CAMERA_TILT=0, SHINO_CAMERA_LEDGE=0,
+// SHINO_CAMERA_LOCK=0, SHINO_CAMERA_KILL=0,
 // SHINO_BLUR=0, SHINO_BLUR_CUTSCENES=0. Read on the game's thread by the camera's
 // native sites (shino_port.cpp). docs/RECOMP_NOTES.md, "The camera's options".
 #pragma once
@@ -25,8 +26,11 @@ namespace shino::camera
     {
         float fov[kScenes] = {100.0f, 100.0f, 100.0f}; // by Scene
         bool follow = true;                            // it turns towards where the ninja goes (the game's way)
+        bool close = true;                             // held close to him by a wall, it moves round to where it has room
         bool tilt = true;                              // it tilts with the ground's slope, and levels as he runs
-        bool lock = true;                              // it keeps the enemy locked on in view, whatever the two above
+        bool ledge = true;                             // it rises and looks down on him as he hangs from a ledge
+        bool lock = true;                              // it keeps the enemy locked on in view, whatever the ones above
+        bool kill = true;                              // after a finishing move it is left tilted as the lock-on had it
         bool blur = true;                              // the game's soft blur: the Hideout's glow
         bool blurCutscenes = true;                     // the cutscenes': each frame's trail on the next
     };
@@ -43,8 +47,11 @@ namespace shino::camera
     // The scale of the main camera's tangents now (1: the game's own).
     float fovScale(const uint8_t *rdram);
     bool follows();
+    bool movesOff();
     bool tilts();
+    bool tiltsOnLedges();
     bool locks();
+    bool keepsKillTilt();
     // Once a frame: where the game is, for blurs().
     void frame(const uint8_t *rdram);
     // The picture blended onto itself (or the frame before onto it) over the whole screen is drawn.
@@ -53,6 +60,11 @@ namespace shino::camera
     // are replaced by the one kept last frame, unless it is not of last frame or far from where the camera looks.
     void keptHeading(uint64_t vblank, float &x, float &z);
     void keepHeading(uint64_t vblank, float x, float z);
+    // The main camera's mode object, as the game picks its mode for the frame (0x13dc80).
+    void moving(const uint8_t *rdram, uint32_t mode);
+    // A scene's camera (a finishing move's: modes 6 and 7) ends: the slope's pitch (the mode object's +0x54) as it was before
+    // the lock-on tilted it, when it was not the ground's camera that filmed the move.
+    void sceneEnds(uint64_t vblank, uint8_t *rdram, uint32_t mode);
     // The camera's matrix (`view`: the eye at +0x30, the point it looks at at +0x40), before its mode moves it this frame.
     void before(uint64_t vblank, const uint8_t *rdram, uint32_t view);
     // How the game eases the eye: towards `rest` from the point it looks at, by `least` units and `share` of what is left.

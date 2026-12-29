@@ -545,6 +545,9 @@ the port's widescreen: the game's 16:9 alone gives the same picture as the port'
 pixel for pixel), both together the same again, the needle in its ring. The setting is the game's, in its memory, so a
 save state or a game save keeps it. The radar's shift is also recognised as the port's own after a save state's load (a
 state saved widescreen and loaded 4:3 had kept the shift, and lost its needle off the edge).
+A stage's first camera is set up (`0x10ab70`) before the game notes it as the main one (`0x10ab80`): on a widened frame it
+took the radar's shift, and kept it, the whole picture off centre (issue #50, 2026-12-29). No shift is given now while there
+is no main camera, and a main camera holding one (a state saved so) loses it.
 
 **16:10 (2026-12-16, issue #9).** The engine's Widescreen is Off / 16:9 / 16:10 (BozoEngine #356:
 `video::offerWidescreen16x10`, `video::widescreenAspect`; `widescreen = 16:10` in video.ini, `SHINO_WIDESCREEN=16:10`
@@ -625,7 +628,9 @@ Fixed 2026-12-29 (issue #47). Past 16:9 three things came apart:
   it are placed by the same area (its icon, the money whose coin touches it). A band's ends stay with the band.
 - **The hints' box.** Its frame's top, middle and bottom are bands, their ends at the screen's edges. Bands stacked edge to
   edge are a box (`boxed`), kept within `pageSpan` with the pieces at their ends (moved at the flip, `HudBand::first`); a
-  bar alone (the Hideout's) still goes across.
+  bar alone (the Hideout's) still goes across. A box of four lines and more has a middle too tall for a band (141 of 512;
+  a quarter of the width at most): its panel stayed stretched while its frame was kept (issue #47, 2026-12-29). A taller
+  piece against the top or bottom of a band of the same ends is one now (`besides`).
 - **The letters.** They are drawn through the radar's view, which the port shifts sideways for its ring. Their places take
   the shift off at the view's plane, 1 away, and they are 1.1 away: a tenth of it was left (1.6 pixels at 16:9, 2.8 at 21:9,
   4.8 at 48:9), "Okay" leaving its button. `nativeTriangles` puts the shift in at 1 (`m[12] += m[8]`); in 4:3 there is none.

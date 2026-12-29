@@ -75,8 +75,11 @@ namespace shino::menu
             FovHideout,
             FovCutscene,
             Follow,
+            Close,
             Tilt,
+            Ledge,
             LockOn,
+            KillTilt,
             Blur,
             BlurCutscenes,
             CameraRows
@@ -245,10 +248,16 @@ namespace shino::menu
                                           camera::kMinFov, camera::kMaxFov);
             else if (g.row == Follow)
                 o.follow = !o.follow;
+            else if (g.row == Close)
+                o.close = !o.close;
             else if (g.row == Tilt)
                 o.tilt = !o.tilt;
+            else if (g.row == Ledge)
+                o.ledge = !o.ledge;
             else if (g.row == LockOn)
                 o.lock = !o.lock;
+            else if (g.row == KillTilt)
+                o.kill = !o.kill;
             else if (g.row == Blur)
                 o.blur = !o.blur;
             else if (g.row == BlurCutscenes)
@@ -504,7 +513,9 @@ namespace shino::menu
                 x += w + 40;
             }
             // The rows.
-            const float size = 18, top = 118, step = 30, left = 110, right = 530;
+            // (A long page's closer together, the last one still above the line of help.)
+            const float size = 18, top = 118, left = 110, right = 530;
+            const float step = std::min(30.0f, std::floor((370.0f - top) / float(std::max(rowCount(g.page) - 1, 1))));
             auto row = [&](int i, std::string_view label, const std::string &value, bool available = true) {
                 const float y = top + float(i) * step;
                 if (i == g.row)
@@ -541,8 +552,11 @@ namespace shino::menu
                     row(i, labels[i], value);
                 }
                 row(Follow, "Turns with the ninja", o.follow ? "On" : "Off");
+                row(Close, "Moves off when close to him", o.close ? "On" : "Off");
                 row(Tilt, "Tilts with the ground", o.tilt ? "On" : "Off");
+                row(Ledge, "Tilts when he hangs", o.ledge ? "On" : "Off");
                 row(LockOn, "Follows the locked-on enemy", o.lock ? "On" : "Off");
+                row(KillTilt, "Stays tilted after a kill", o.kill ? "On" : "Off");
                 row(Blur, "Blur in the Hideout", o.blur ? "On" : "Off");
                 row(BlurCutscenes, "Blur in cutscenes", o.blurCutscenes ? "On" : "Off");
                 break;
