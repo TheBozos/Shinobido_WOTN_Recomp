@@ -1447,6 +1447,12 @@ namespace shino::gs
         {
             return {placedAt(0.0f, b.width, span) + b.x0 * kWide, placedAt(b.width, b.width, span) - (b.width - b.x1) * kWide};
         }
+        // Two bands of the same ends, one against the other's top or bottom
+        bool besides(const HudBand &a, const HudBand &b)
+        {
+            return a.width == b.width && std::fabs(a.x0 - b.x0) <= 4.0f && std::fabs(a.x1 - b.x1) <= 4.0f &&
+                   (std::fabs(a.y1 - b.y0) <= 1.0f || std::fabs(b.y1 - a.y0) <= 1.0f);
+        }
         // At the flip: the pieces that overlap or touch, one element of the HUD (a box and its borders, a row and its
         // ends, the life bar's parts), narrowed towards one anchor, its third by the whole element's bounds; a piece
         // narrowed towards another (a box's border in the screen's left third, its panel in the middle one) moved there.
@@ -1477,12 +1483,8 @@ namespace shino::gs
             std::vector<bool> boxed(g_hudBands.size(), false);
             for (size_t i = 0; i < g_hudBands.size(); ++i)
                 for (size_t j = i + 1; j < g_hudBands.size(); ++j)
-                {
-                    const HudBand &a = g_hudBands[i], &b = g_hudBands[j];
-                    if (a.width == b.width && std::fabs(a.x0 - b.x0) <= 4.0f && std::fabs(a.x1 - b.x1) <= 4.0f &&
-                        (std::fabs(a.y1 - b.y0) <= kTouch || std::fabs(b.y1 - a.y0) <= kTouch))
+                    if (besides(g_hudBands[i], g_hudBands[j]))
                         boxed[i] = boxed[j] = true;
-                }
             std::vector<bool> cap(n, false), pictured(n, false), within(n, false); // (within: its element is on a page or a box's end)
             for (uint32_t i = 0; i < n; ++i)
             {
@@ -1652,7 +1654,12 @@ namespace shino::gs
                 // (a band is a bar: the pause menu's Check Mission paper, 0.78 of the screen across and nearly all its
                 // height, is a page, narrowed whole with its title, rules and text)
                 // (the game's 4:3 drawing judged, whatever the shape shown: 3/4 of its width in 16:9 and 16:10 alike)
-                const bool band = !picture && !layer && x1 - x0 >= width * 0.75f && y1 - y0 <= width * 0.25f;
+                // (a taller one drawn between bands of its width, against one's top or bottom, is their box's middle: the
+                // hints' of four lines and more, 141 of 512 tall (issue #47))
+                bool band = !picture && !layer && x1 - x0 >= width * 0.75f && y1 - y0 <= width * 0.25f;
+                if (!band && !picture && !layer && x1 - x0 >= width * 0.75f)
+                    for (const HudBand &b : g_hudBands)
+                        band = band || besides(b, {x0, x1, y0, y1, width});
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
                 {
                     isBand = true;
