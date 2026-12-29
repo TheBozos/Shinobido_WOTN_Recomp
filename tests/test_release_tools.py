@@ -296,6 +296,20 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(any('source/tool: an ELF file' in p for p in problems), problems)
             self.assertTrue(any('SCES_539.31' in p for p in problems), problems)
 
+    def test_linux_release_takes_the_engines_compiled_objects_only(self):
+        header = b'\x7fELF\x02\x01\x01' + b'\0' * 9
+        there = 'source/BozoEngine/compiled/linux-x64/bozo_audio/'
+        with tempfile.TemporaryDirectory() as folder:
+            good = self.linux_release(folder, [(there + 'spu.cpp.o', header + b'\x01\x00\x3e\x00')])
+            self.assertEqual(make_release.verify_tar(str(good)), [])
+            self.assertEqual(make_release.audit_tree(str(Path(folder) / 'stage' / 'source')), [])
+            bad = self.linux_release(folder, [
+                (there + 'program.o', header + b'\x02\x00\x3e\x00'),  # an executable
+                (there + 'module.o', b'\x7fELF\x01\x01\x01' + b'\0' * 9 + b'\x80\xff\x08\x00'),  # an IRX
+                ('source/runtime/spu.cpp.o', header + b'\x01\x00\x3e\x00')])
+            problems = make_release.verify_tar(str(bad))
+            self.assertEqual(len([p for p in problems if 'an ELF file' in p]), 3, problems)
+
     def test_linux_release_is_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             self.assertEqual(self.linux_release(a).read_bytes(), self.linux_release(b).read_bytes())
