@@ -618,6 +618,21 @@ sat on the paper as drawn. A band is a bar: only a primitive at most a quarter o
 Hideout's bottom bar: 460 x 48) is one now; the paper is a piece like the others, and `regroupHud` narrows the page
 whole. `SHINO_TRACE_WIDE_CHANGES=1` prints each frame the picture's shape changes (16:9 or 4:3), with the frame's marks.
 
+Fixed 2026-12-29 (issue #47). Past 16:9 three things came apart:
+- **The mission scroll.** Its paper (x -2 to 395 of 512, opaque) starts at a side and covers most of the screen: a layer,
+  stretched across, at 48:9 four times as wide as drawn. An opaque textured layer from one side is a page now
+  (`g_hudPages`): stretched to its share of `pageSpan` at most (the HUD's area, 16:9 at the widest), and the elements over
+  it are placed by the same area (its icon, the money whose coin touches it). A band's ends stay with the band.
+- **The hints' box.** Its frame's top, middle and bottom are bands, their ends at the screen's edges. Bands stacked edge to
+  edge are a box (`boxed`), kept within `pageSpan` with the pieces at their ends (moved at the flip, `HudBand::first`); a
+  bar alone (the Hideout's) still goes across.
+- **The letters.** They are drawn through the radar's view, which the port shifts sideways for its ring. Their places take
+  the shift off at the view's plane, 1 away, and they are 1.1 away: a tenth of it was left (1.6 pixels at 16:9, 2.8 at 21:9,
+  4.8 at 48:9), "Okay" leaving its button. `nativeTriangles` puts the shift in at 1 (`m[12] += m[8]`); in 4:3 there is none.
+
+Checked: both screens at 4:3, 16:9, 21:9, 32:9 and 48:9 and with the HUD within 4:3, 16:9 and 21:9; the Hideout's menus, lists
+and bar at 32:9 as before.
+
 ## The plan
 
 1. **Read what each vertex program computes**, variant by variant, from the recompiled code and the interpreter

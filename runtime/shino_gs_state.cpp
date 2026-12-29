@@ -1415,7 +1415,11 @@ namespace shino::gs
         float anchorFor(float x, float width) { return x < width / 3.0f ? 0.0f : x > width * 2.0f / 3.0f ? width : width * 0.5f; }
         // Where an anchor (the 4:3 drawing's left edge, middle or right edge) is in the widened picture: the screen's
         // edges, or (the HUD kept within a narrower shape) that area's.
-        float placedAt(float anchor, float width) { return width * 0.5f + (anchor - width * 0.5f) * g_hudSpan; }
+        float placedAt(float anchor, float width, float span = g_hudSpan) { return width * 0.5f + (anchor - width * 0.5f) * span; }
+        // The area a page or a message box is kept within: the HUD's, 16:9 at the widest (issue #47: stretched across a
+        // 21:9 picture and wider, the mission scroll covered the screen and the hints' frame ran from edge to edge, their
+        // text a narrow column in the middle).
+        float pageSpan() { return std::min(g_hudSpan, spanOf(16.0f / 9.0f, g_wideAspect)); }
         // A HUD primitive narrowed towards its anchor this frame: its vertices in the frame being built, its bounds as
         // the game drew them (4:3) and the anchor it was narrowed towards. Text drawn through a camera (nativeTriangles:
         // a flat, unturned 2D matrix: the menus' and the message boxes' letters) is narrowed towards the middle by the
@@ -1432,8 +1436,17 @@ namespace shino::gs
         struct HudBand
         {
             float x0, x1, y0, y1, width;
+            uint32_t first = 0, count = 0; // its vertices in the frame being built
         };
         std::vector<HudBand> g_hudBands;
+        // This frame's pages (the mission scroll's paper: opaque, from a side across most of the screen), stretched to
+        // their share of a 16:9 picture at most; the elements over one are placed by the same area.
+        std::vector<HudBand> g_hudPages;
+        // A band's ends in the widened picture, within an area
+        std::pair<float, float> bandEnds(const HudBand &b, float span)
+        {
+            return {placedAt(0.0f, b.width, span) + b.x0 * kWide, placedAt(b.width, b.width, span) - (b.width - b.x1) * kWide};
+        }
         // At the flip: the pieces that overlap or touch, one element of the HUD (a box and its borders, a row and its
         // ends, the life bar's parts), narrowed towards one anchor, its third by the whole element's bounds; a piece
         // narrowed towards another (a box's border in the screen's left third, its panel in the middle one) moved there.
@@ -1446,6 +1459,7 @@ namespace shino::gs
             {
                 g_hudPieces.clear();
                 g_hudBands.clear();
+                g_hudPages.clear();
                 return;
             }
             std::vector<uint32_t> group(n);
@@ -1457,13 +1471,29 @@ namespace shino::gs
                 return i;
             };
             constexpr float kTouch = 1.0f; // (GS pixels: pieces drawn edge to edge)
-            std::vector<bool> cap(n, false), pictured(n, false);
+            const float inPage = pageSpan();
+            // A band with others drawn against its top or bottom is a box's (the hints': its frame's top, middle and
+            // bottom), not a bar across the screen (the Hideout's): kept within the pages' area, its ends with it.
+            std::vector<bool> boxed(g_hudBands.size(), false);
+            for (size_t i = 0; i < g_hudBands.size(); ++i)
+                for (size_t j = i + 1; j < g_hudBands.size(); ++j)
+                {
+                    const HudBand &a = g_hudBands[i], &b = g_hudBands[j];
+                    if (a.width == b.width && std::fabs(a.x0 - b.x0) <= 4.0f && std::fabs(a.x1 - b.x1) <= 4.0f &&
+                        (std::fabs(a.y1 - b.y0) <= kTouch || std::fabs(b.y1 - a.y0) <= kTouch))
+                        boxed[i] = boxed[j] = true;
+                }
+            std::vector<bool> cap(n, false), pictured(n, false), within(n, false); // (within: its element is on a page or a box's end)
             for (uint32_t i = 0; i < n; ++i)
             {
                 const HudPiece &p = g_hudPieces[i];
-                for (const HudBand &b : g_hudBands)
-                    if (!p.text && b.width == p.width && p.y0 <= b.y1 + kTouch && b.y0 <= p.y1 + kTouch)
-                        cap[i] = cap[i] || (p.x1 <= b.x0 + kTouch && p.x1 >= b.x0 - kTouch) || (p.x0 >= b.x1 - kTouch && p.x0 <= b.x1 + kTouch);
+                for (size_t k = 0; k < g_hudBands.size(); ++k)
+                    if (const HudBand &b = g_hudBands[k]; !p.text && b.width == p.width && p.y0 <= b.y1 + kTouch && b.y0 <= p.y1 + kTouch &&
+                        ((p.x1 <= b.x0 + kTouch && p.x1 >= b.x0 - kTouch) || (p.x0 >= b.x1 - kTouch && p.x0 <= b.x1 + kTouch)))
+                    {
+                        cap[i] = true;
+                        within[i] = within[i] || boxed[k];
+                    }
             }
             for (uint32_t i = 0; i < n; ++i)
                 for (uint32_t j = i + 1; j < n; ++j)
@@ -1494,6 +1524,9 @@ namespace shino::gs
                 hi[r] = seen[r] ? std::max(hi[r], g_hudPieces[i].x1) : g_hudPieces[i].x1;
                 seen[r] = true;
                 pictured[r] = pictured[r] || !g_hudPieces[i].text;
+                for (const HudBand &page : g_hudPages)
+                    if (const HudPiece &p = g_hudPieces[i]; !cap[i] && page.width == p.width && p.x0 < page.x1 && page.x0 < p.x1 && p.y0 < page.y1 && page.y0 < p.y1)
+                        within[r] = true;
             }
             // each element's letters' left edge; an element with a picture whose letters start where a row of letters
             // with none does (within a pixel) is in that column
@@ -1522,14 +1555,28 @@ namespace shino::gs
                 const float anchor = column[r] ? p.width * 0.5f : anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
                 // (text with no picture of the HUD's: as the widened camera drew it, towards the middle, with the rest
                 // of the camera's 2D; with one, it goes where that goes: a button's label with its button)
-                if (anchor == p.anchor || p.first + p.count > built || !pictured[r])
+                const float span = within[r] ? inPage : g_hudSpan;
+                if ((anchor == p.anchor && span == g_hudSpan) || p.first + p.count > built || !pictured[r])
                     continue;
-                const float shift = (anchor - p.anchor) * (g_hudSpan - kWide) * p.unit;
+                // (from where its own anchor put it (the middle: the same in any area) to where its element's does)
+                const float shift = ((placedAt(anchor, p.width, span) - anchor * kWide) -
+                                     (placedAt(p.anchor, p.width) - p.anchor * kWide)) * p.unit;
                 for (uint32_t k = 0; k < p.count; ++k)
                     vertices[p.first + k].x += shift;
             }
+            if (inPage != g_hudSpan)
+                for (size_t k = 0; k < g_hudBands.size(); ++k)
+                    if (const HudBand &b = g_hudBands[k]; boxed[k] && b.first + b.count <= built)
+                    {
+                        const auto [from0, from1] = bandEnds(b, g_hudSpan);
+                        const auto [to0, to1] = bandEnds(b, inPage);
+                        for (uint32_t i = 0; i < b.count; ++i)
+                            if (float &x = vertices[b.first + i].x; from1 > from0)
+                                x = to0 + (x - from0) * (to1 - to0) / (from1 - from0);
+                    }
             g_hudPieces.clear();
             g_hudBands.clear();
+            g_hudPages.clear();
         }
     }
 
@@ -1567,7 +1614,7 @@ namespace shino::gs
         for (uint32_t i = 0; i + need[type] <= count; i += need[type])
         {
             HudPiece piece; // narrowed towards an anchor (count: its vertices, when drawn)
-            bool toAnchor = false;
+            bool toAnchor = false, isBand = false;
             for (uint32_t j = 0; j < need[type]; ++j)
             {
                 const ScreenVertex &w = vertices[i + j];
@@ -1608,11 +1655,18 @@ namespace shino::gs
                 const bool band = !picture && !layer && x1 - x0 >= width * 0.75f && y1 - y0 <= width * 0.25f;
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
                 {
+                    isBand = true;
                     g_hudBands.push_back({x0, x1, y0, y1, width});
-                    const float to0 = placedAt(0.0f, width) + x0 * kWide, to1 = placedAt(width, width) - (width - x1) * kWide;
+                    const auto [to0, to1] = bandEnds(g_hudBands.back(), g_hudSpan);
                     const float scale = (to1 - to0) / (x1 - x0);
                     for (uint32_t j = 0; j < need[type]; ++j)
                         g[j].x = to0 + (g[j].x - x0) * scale;
+                }
+                else if (layer && !(left && right) && ((attrs >> 4) & 1u) && alpha >= 0x80u && !fromFrame) // a page
+                {
+                    g_hudPages.push_back({x0, x1, y0, y1, width});
+                    for (uint32_t j = 0; j < need[type]; ++j)
+                        g[j].x = placedAt(g[j].x, width, pageSpan());
                 }
                 else if (picture || !layer)
                 {
@@ -1647,6 +1701,8 @@ namespace shino::gs
                 piece.count = g_renderer.builtVertices() - piece.first;
                 if (toAnchor && piece.count != 0u) // (regrouped at the flip: regroupHud)
                     g_hudPieces.push_back(piece);
+                if (isBand)
+                    g_hudBands.back().first = piece.first, g_hudBands.back().count = piece.count;
             }
         }
         if (count) // the registers as the packets leave them
@@ -1754,6 +1810,11 @@ namespace shino::gs
                           m[15] > 0.0f && m[0] > 0.0f && m[1] == 0.0f && m[2] == 0.0f && m[4] == 0.0f && m[9] == 0.0f;
         if (flat)
         {
+            // (the letters' view is the radar's, shifted sideways for its ring (shino_port.cpp, 0x10b1f0): their places
+            // take the shift off at the view's plane, 1 away, and they are 1.1 away: a tenth of it was left, up to 5
+            // pixels to the right in 48:9, "Okay" leaving its button (issue #47). In 4:3 there is none.)
+            m[12] += m[8];
+            m[8] = 0.0f;
             float x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
             for (uint32_t i = 0; i < count; ++i)
             {

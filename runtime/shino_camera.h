@@ -53,8 +53,18 @@ namespace shino::camera
     // are replaced by the one kept last frame, unless it is not of last frame or far from where the camera looks.
     void keptHeading(uint64_t vblank, float &x, float &z);
     void keepHeading(uint64_t vblank, float x, float z);
-    // The eye eased after the ninja, with a heading given back by keptHeading this frame: it is moved round the point
-    // it looks at (`target`) so that the view turns only towards that heading, by `share` of what is left from where it
-    // looked (`x`, `z`), whatever way he runs.
-    void steadyEye(uint64_t vblank, float x, float z, const float target[3], float share, float eye[3]);
+    // The camera's matrix (`view`: the eye at +0x30, the point it looks at at +0x40), before its mode moves it this frame.
+    void before(uint64_t vblank, const uint8_t *rdram, uint32_t view);
+    // How the game eases the eye: towards `rest` from the point it looks at, by `least` units and `share` of what is left.
+    struct Easing
+    {
+        float rest, least, share;
+    };
+    // The eye's distance this frame, looking `way` (of length 1): the frame before's and how far the point it looks at
+    // (`target`) went that way, eased. `otherwise` when that is not known, or far off.
+    float easedDistance(uint64_t vblank, const float way[3], const float target[3], const Easing &easing, float otherwise);
+    // The eye eased after the ninja, with a heading given back by keptHeading this frame: placed so that the view turns
+    // and tilts only towards the way wanted (`way`), by the easing's share of what is left, whatever way he runs; he only
+    // changes its distance.
+    void steadyEye(uint64_t vblank, const float way[3], const float target[3], const Easing &easing, float eye[3]);
 }

@@ -12,6 +12,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - The ground and the walls right next to the camera are no longer cut away, letting you see through them, at any picture
   shape, nor flickering with a frame rate above 60 (issue #24).
 - On a wide screen, a wall beside the camera no longer stops short of the picture's edge (issue #24).
+- At 21:9 and wider, the mission scroll and the hints' box keep the shape they have at 16:9 instead of stretching across the
+  screen, and follow the HUD's shape when it is narrower (issue #47).
+- On a wide screen, "Okay" stays in the middle of its button, and the menus' text in its place (issue #47).
+- With "Turns with the ninja" off, touching the right stick while he runs away from the camera or towards it no longer makes
+  the view jump (issue #28).
 
 ## [0.1.15] - 2026-12-28
 
