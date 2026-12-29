@@ -2012,7 +2012,8 @@ Checked in Docker (the `tmb-linux:24.04` image: Ubuntu 24.04, GCC 13, the system
   frames a second uncapped.
 - Mesa's software rasterizer (llvmpipe, and Zink on lavapipe) leaves a wedge of the floor out at the bottom right of
   that frame: floor triangles that cross behind the camera (w < 0; their depth for those vertices wraps as the GS's
-  does), clipped differently there. Not seen on the GPU; a software-only quirk, left as is.
+  does), clipped differently there. Not seen on the GPU; a software-only quirk, left as is. (2026-12-29: such triangles
+  were cut wrongly at the near plane, fixed for issue #24, `docs/NATIVE_3D.md`; it may have been this. Not tried again.)
 - the release archive (`make_release.py --linux`, 23.6 MB): audited, unpacked into a path with spaces and accents, the
   launcher's self-check passes (it needs only libc and libm); its self-test (`--selftest <iso>`, Xvfb, llvmpipe)
   prepared the game from the disc in 14:53, went through every screen (the update check through the system's libcurl
