@@ -189,10 +189,87 @@ namespace shino
             return weight >= 1.0f;
         }
 
+        // The game's ray against the world (0x11f510(world gp-0x6d2c, from, to, kind)): its hit's address, or 0. Run on a
+        // copy of the context, on the stack below its own, the EE clock untouched: nothing else runs meanwhile.
+        constexpr uint32_t kRay = 0x11f510u, kHitBytes = 0x90u; // (a hit: its point +0, normal +0x10, share of the ray +0x78)
+        uint32_t castRay(uint8_t *rdram, const R5900Context *ctx, Runtime *rt, uint32_t from, const float to[4])
+        {
+            bool overridden = false;
+            const RecompiledFunction ray = rt->functions.callTarget(kRay, overridden);
+            if (!ray || overridden)
+                return 0;
+            R5900Context c = *ctx;
+            const uint32_t stack = ((ctx->r[29].uw[0] & ~0xFu) - 0x100u), end = 0x1389a8u;
+            std::memcpy(rdram + (stack & 0x1FFFFFFu), to, 16);
+            c.r[29].ud[0] = stack, c.r[31].ud[0] = end;
+            std::memcpy(&c.r[4].uw[0], rdram + ((ctx->r[28].uw[0] - 0x6d2cu) & 0x1FFFFFFu), 4);
+            c.r[4].uw[1] = 0u;
+            c.r[5].ud[0] = from, c.r[6].ud[0] = stack, c.r[7].ud[0] = 0x1000000u;
+            c.cycleLimit = ~0ull;
+            c.pc = kRay;
+            ray(rdram, &c, rt);
+            return c.pc == end && !c.leaving ? c.r[2].uw[0] : 0u;
+        }
+        // The camera's ray went through a crack in a wall (issue #24): the ray from the point it looks at (+0x40 of its
+        // view) to the eye (sp+0x5d0) hit nothing, and one 0.04 of its length to each side, or 0.08, or above and below,
+        // does, about as far away. The castle's stone walls have such cracks, up to 0.7 of a unit wide, where two of their
+        // pieces meet: the eye went into the wall and stayed there, on the console too. The nearer of the two hits, its
+        // point put on the camera's ray; 0 when there is none.
+        uint32_t crackInWall(uint8_t *rdram, const R5900Context *ctx, Runtime *rt)
+        {
+            static const bool off = [] { const char *e = std::getenv("SHINO_CAMERA_CRACKS"); return e && *e == '0'; }();
+            if (off)
+                return 0;
+            uint32_t view;
+            std::memcpy(&view, rdram + ((ctx->r[20].uw[0] + 0xcu) & 0x1FFFFFFu), 4);
+            float at[4], eye[4];
+            std::memcpy(at, rdram + ((view + 0x40u) & 0x1FFFFFFu), 16);
+            std::memcpy(eye, rdram + ((ctx->r[29].uw[0] + 0x5d0u) & 0x1FFFFFFu), 16);
+            const float way[3] = {eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]};
+            const float flat = std::sqrt(way[0] * way[0] + way[2] * way[2]), length = std::sqrt(flat * flat + way[1] * way[1]);
+            if (!(flat > 0.1f) || !(length < 1000.0f))
+                return 0;
+            const float side[3] = {way[2] / flat * length, 0.0f, -way[0] / flat * length};
+            const float up[3] = {-way[0] * way[1] / flat, flat, -way[2] * way[1] / flat};
+            for (const auto &[to, apart] : {std::pair{side, 0.04f}, std::pair{side, 0.08f}, std::pair{up, 0.04f}})
+            {
+                uint8_t hits[2][kHitBytes];
+                float share[2];
+                uint32_t found = 0;
+                int n = 0;
+                for (; n < 2; ++n)
+                {
+                    const float sign = n ? -apart : apart;
+                    const float aim[4] = {eye[0] + sign * to[0], eye[1] + sign * to[1], eye[2] + sign * to[2], eye[3]};
+                    found = castRay(rdram, ctx, rt, view + 0x40u, aim);
+                    if (!found)
+                        break;
+                    std::memcpy(hits[n], rdram + (found & 0x1FFFFFFu), kHitBytes);
+                    std::memcpy(&share[n], hits[n] + 0x78, 4);
+                }
+                if (n < 2 || !(std::fabs(share[0] - share[1]) < 0.25f)) // (a wall seen at a slant: one side's hit is further)
+                    continue;
+                const int nearer = share[1] < share[0];
+                const float point[3] = {at[0] + way[0] * share[nearer], at[1] + way[1] * share[nearer], at[2] + way[2] * share[nearer]};
+                std::memcpy(hits[nearer], point, sizeof(point));
+                std::memcpy(rdram + (found & 0x1FFFFFFu), hits[nearer], kHitBytes);
+                if (static const bool trace = std::getenv("SHINO_TRACE_CAMERA") != nullptr; trace)
+                    std::printf("[camera] %llu a crack in a wall at %.2f %.2f %.2f\n",
+                                static_cast<unsigned long long>(bozo::port::vblankCount(rt)), point[0], point[1], point[2]);
+                return found;
+            }
+            return 0;
+        }
+
         bool nativeInstruction(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t pc)
         {
             switch (pc)
             {
+            case 0x001389a8u: // native site: move s0,v0: what the ray from the ninja to the camera hit (0x1388e0)
+                if (ctx->r[2].uw[0] == 0u)
+                    if (const uint32_t hit = crackInWall(rdram, ctx, rt))
+                        ctx->r[2].ud[0] = hit;
+                return false;
             // 0x110140's gravity steps (gravityStep): the stores of the new vertical velocity
             case 0x0011032cu: // native site: swc1 f0,0x314(s1): the jump's gravity
             case 0x0011095cu: // native site: swc1 f0,0x314(s1): the jump's gravity
