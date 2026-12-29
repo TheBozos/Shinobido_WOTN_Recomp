@@ -1233,7 +1233,29 @@ namespace shino
                 ctx->f[0] = on ? wide : base;
                 uint32_t view = 0;
                 std::memcpy(&view, rdram + ((camera + 0xf4u) & 0x1FFFFFFu), 4);
-                if (!main && view) // the projection's horizontal shift (view +0x78, read by 0x4377a0)
+                constexpr float kShapes[] = {4.0f / 3.0f, 1.6f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f};
+                if (main && view) // the main camera's view holding the radar's shift (issue #50): the picture off centre
+                {
+                    float shift;
+                    std::memcpy(&shift, rdram + ((view + 0x78u) & 0x1FFFFFFu), 4);
+                    bool radars = false;
+                    if (shift > 0.0f)
+                        for (const float a : kShapes)
+                            for (const float hud : kShapes) // (the radar's tangent in 4:3 is 2/3, whatever the field of view)
+                                radars = radars || (a > 1.5f && hud <= a &&
+                                                    std::fabs(shift - (a * 0.5f) * (gs::spanOf(hud, a) - (4.0f / 3.0f) / a) / 4.0f) < 1e-5f);
+                    if (radars)
+                    {
+                        std::memset(rdram + ((view + 0x78u) & 0x1FFFFFFu), 0, 4);
+                        if (std::getenv("SHINO_TRACE_FOV"))
+                            std::printf("[shino:fov] frame %llu the main view %08x held the radar's shift %g\n",
+                                        static_cast<unsigned long long>(bozo::port::vblankCount(rt)), view, shift);
+                    }
+                }
+                // The projection's horizontal shift (view +0x78, read by 0x4377a0). Not while there is no main camera yet: a
+                // stage's first one is set up here (0x10ab70) before it is noted as the main one (0x10ab80), and took the
+                // radar's shift for good when the frame was a widened one (issue #50).
+                if (!main && view && mainCamera(rdram))
                 {
                     static std::unordered_map<uint32_t, float> written; // left alone once the game sets its own
                     float shift;
@@ -1242,7 +1264,6 @@ namespace shino
                     // the port's own: the one it wrote, or (after a save state's load) the widened view's
                     // (or one the port wrote for another shape, of the picture or the HUD: a save state's)
                     bool ours = shift == (mine == written.end() ? 0.0f : mine->second);
-                    constexpr float kShapes[] = {4.0f / 3.0f, 1.6f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f, 48.0f / 9.0f};
                     for (const float a : kShapes)
                         for (const float hud : kShapes)
                             ours = ours || (a > 1.5f && hud <= a && shift == shiftFor(a, gs::spanOf(hud, a)));
