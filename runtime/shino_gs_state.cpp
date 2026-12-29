@@ -609,11 +609,21 @@ namespace shino::gs
             float corners[between::kCorners][3] = {};
             uint32_t cornerCount = 0;
             std::vector<Vertex> behind; // its triangles cut or left out at the camera's near plane, whole (keepsBehind)
+            std::vector<uint32_t> numbers; // a posed object's: each triangle's in it (keepsPoses)
         };
         std::unordered_map<uint32_t, std::vector<Batch>> g_frameDraws; // FRAME.FBP -> draws in order
         // The object the native draws belong to (nativeObject): its number this frame (0: none) and its kind.
         uint32_t g_object = 0, g_objects = 0;
         uint64_t g_objectKind = 0;
+        bool g_objectPosed = false;
+        // The posed objects' triangles not drawn this frame (hiddenTriangles), by object: their ids are its body's.
+        struct Hidden
+        {
+            uint32_t object = 0, count = 0; // triangles
+        };
+        std::vector<Hidden> g_hidden;
+        std::vector<Vertex> g_hiddenVertices;
+        std::vector<uint32_t> g_hiddenNumbers;
         // The frame's vertices are made straight into the renderer's frame being built (Renderer::appendVertices): a
         // batch is a range of them, drawn at the flip (drawRange) without a copy; a two-pass draw's batches share one.
         bozo::render::Renderer &g_renderer = bozo::render::Renderer::instance();
@@ -1723,15 +1733,29 @@ namespace shino::gs
         }
     }
 
-    void nativeObject(uint64_t kind)
+    void nativeObject(uint64_t kind, bool posed)
     {
+        static const bool poses = [] {
+            const char *v = std::getenv("SHINO_BETWEEN_POSES");
+            return !v || std::strcmp(v, "0") != 0;
+        }();
         // (at the game's rate: no frames between, the batches merged whatever they are)
         const bool between = kind != 0u && g_renderer.frameRate() != 0;
         g_object = between ? ++g_objects : 0u;
         g_objectKind = between ? kind : 0u;
+        g_objectPosed = between && posed && poses;
     }
 
     bool keepsBehind() { return g_object != 0u; }
+    bool keepsPoses() { return g_objectPosed; }
+    void hiddenTriangles(const Vertex *vertices, uint32_t count, const uint32_t *numbers)
+    {
+        if (!g_objectPosed || count == 0u)
+            return;
+        g_hiddenVertices.insert(g_hiddenVertices.end(), vertices, vertices + count);
+        g_hiddenNumbers.insert(g_hiddenNumbers.end(), numbers, numbers + count / 3u);
+        g_hidden.push_back({g_object, count / 3u});
+    }
 
     namespace
     {
@@ -1792,7 +1816,7 @@ namespace shino::gs
     }
 
     void nativeTriangles(uint64_t prim, const float matrix[16], const Vertex *vertices, uint32_t count, bool nearCut,
-                         const Vertex *behind, uint32_t behindCount)
+                         const Vertex *behind, uint32_t behindCount, const uint32_t *numbers)
     {
         if (prim != ~0ull)
             writeRegister(0x00, prim);
@@ -1890,6 +1914,10 @@ namespace shino::gs
         const uint32_t first = g_renderer.builtVertices();
         Vertex *p = place(into, alsoInto, count);
         std::copy(vertices, vertices + count, p);
+        if (numbers && g_objectPosed)
+            for (Batch *b : {into, alsoInto})
+                if (b)
+                    b->numbers.insert(b->numbers.end(), numbers, numbers + count / 3u);
         if (flat) // (regrouped at the flip)
         {
             text.first = first;
@@ -2412,11 +2440,38 @@ namespace shino::gs
             }
             else
                 between::forget();
+            // Of a body's alike objects (the same kind), which one: its triangles' ids with the body's key.
+            static std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> alike; // body and kind -> the last object, its number
+            static std::unordered_map<uint32_t, uint64_t> objects; // the posed ones drawn: their triangles' ids start from this
+            static std::vector<uint64_t> ids;
+            alike.clear();
+            objects.clear();
+            const auto mix = [](uint64_t h, uint64_t x) {
+                h = (h ^ x) * 0x9E3779B97F4A7C15ull;
+                return h ^ (h >> 29);
+            };
             for (const Batch &b : it->second)
             {
                 const between::Part *of = interpolating && b.object != 0u ? &parts[part++] : nullptr;
                 renderer.setKey(of ? of->key : 0u);
-                if (b.count != 0u && b.first + b.count <= renderer.builtVertices()) // (the vertices since the last flip only)
+                const bool built = b.count != 0u && b.first + b.count <= renderer.builtVertices(); // (since the last flip only)
+                if (built && of && !b.numbers.empty() && b.numbers.size() * 3u == b.count)
+                {
+                    const uint64_t object = mix(mix(0xCBF29CE484222325ull, of->key), b.kind);
+                    auto &[last, number] = alike[object];
+                    if (last != b.object)
+                        last = b.object, ++number;
+                    const uint64_t from = objects[b.object] = mix(object, number);
+                    ids.clear();
+                    for (const uint32_t t : b.numbers)
+                        ids.push_back(t ? mix(from, t) | 1u : 0u);
+                    // (drawTracked copies them to the frame's end: not from the frame itself, which may move as it grows)
+                    static std::vector<Vertex> posed;
+                    const Vertex *made = renderer.appendVertices(0) - renderer.builtVertices();
+                    posed.assign(made + b.first, made + b.first + b.count);
+                    renderer.drawTracked(b.material, b.matrix.data(), posed.data(), b.count, b.texture, ids.data());
+                }
+                else if (built)
                     renderer.drawRange(b.material, b.native ? b.matrix.data() : kIdentity, b.first, b.count, b.texture);
                 if (of && of->hasBefore && !b.behind.empty())
                 {
@@ -2432,7 +2487,37 @@ namespace shino::gs
                 }
                 shown += b.count / 3;
             }
+            // The posed objects' triangles not drawn, drawn to nothing: one that turns into view by the next frame then has a
+            // place to come from. Drawn where the newer frame has it, it stood out beside a limb that moves fast.
+            if (!g_hidden.empty())
+            {
+                static std::vector<Vertex> hidden;
+                hidden.clear();
+                ids.clear();
+                size_t at = 0;
+                for (const Hidden &h : g_hidden)
+                {
+                    if (const auto from = objects.find(h.object); from != objects.end())
+                    {
+                        hidden.insert(hidden.end(), g_hiddenVertices.begin() + 3 * at, g_hiddenVertices.begin() + 3 * (at + h.count));
+                        for (size_t t = at; t < at + h.count; ++t)
+                            ids.push_back(mix(from->second, g_hiddenNumbers[t]) | 1u);
+                    }
+                    at += h.count;
+                }
+                if (!hidden.empty())
+                {
+                    Material nothing;
+                    nothing.colourMask = 0;
+                    nothing.depthTest = nothing.depthWrite = false;
+                    renderer.setKey(0u);
+                    renderer.drawTracked(nothing, hidden.data(), static_cast<uint32_t>(hidden.size()), nullptr, ids.data());
+                }
+            }
         }
+        g_hidden.clear();
+        g_hiddenVertices.clear();
+        g_hiddenNumbers.clear();
         renderer.setKey(0u);
         g_object = g_objects = 0;
         g_objectKind = 0;

@@ -18,16 +18,23 @@ namespace shino::gs
     // A native draw (runtime/shino_native3d.cpp): triangles in the object's space with their object-to-GS-screen matrix
     // (column c is matrix[4c..4c+3]: GS pixels times w, GS Z times w, w), drawn with PRIM `prim`'s attributes (~0: the
     // PRIM set) and its context's registers and texture, in the frame's order with the GS packets' draws. `nearCut`: the caller cut them at the
-    // camera's near plane; `behind`: those it cut or left out there, whole (keepsBehind).
+    // camera's near plane; `behind`: those it cut or left out there, whole (keepsBehind). `numbers`: with keepsPoses, each
+    // triangle's in its object (the same from one frame to the next; 0: none, a cut one).
     void nativeTriangles(uint64_t prim, const float matrix[16], const bozo::render::Vertex *vertices, uint32_t count, bool nearCut = false,
-                         const bozo::render::Vertex *behind = nullptr, uint32_t behindCount = 0);
+                         const bozo::render::Vertex *behind = nullptr, uint32_t behindCount = 0, const uint32_t *numbers = nullptr);
+    // The object's triangles that are not drawn (facing away, off the picture, cut), whole, with their numbers: where they are
+    // now, for the frames towards the next one if it draws them.
+    void hiddenTriangles(const bozo::render::Vertex *vertices, uint32_t count, const uint32_t *numbers);
     // Frames are drawn between the game's: the camera there is not the one the triangles are cut for, and may still see
     // what is behind the newer one.
     bool keepsBehind();
+    // The same, of an object whose vertices move in its own space from frame to frame (a character's pose, its bones applied):
+    // its triangles are drawn between the two frames' places (Renderer::drawTracked).
+    bool keepsPoses();
     // The object the next native draws belong to (frames between the game's: Renderer::setKey): `kind` what it is
     // (its mesh: the same from one frame to the next), 0 none (drawn as the newer frame has it). Its key is the kind and
     // how many of that kind the frame drew before it.
-    void nativeObject(uint64_t kind);
+    void nativeObject(uint64_t kind, bool posed = false);
     // A native 2D draw: primitives of PRIM `prim` whose vertices are already the GS's (XY 12.4 as XYZ2 takes it, Z, F,
     // RGBA, S T Q), drawn as the GS translator draws its own (the same vertices, sprites, Q), the last vertex of each
     // with ADC set not drawn; the GS's registers left as the packets would leave them (PRIM, RGBAQ, ST, Q).

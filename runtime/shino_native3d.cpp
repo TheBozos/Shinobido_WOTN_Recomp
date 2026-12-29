@@ -86,6 +86,7 @@ namespace shino::native3d
             uint64_t batches = 0, strips = 0, native = 0, other = 0, misaligned = 0;
         } g_replayStats;
         uint32_t g_packet = 0; // the renderer takeOverAt found last
+        uint32_t g_objectBatch = 0; // the batch of its object under way (objectStart)
 
         // ---- The main renderer's setup, natively (verify only, for now) -------------------------------------------
         // The program's VU1 data memory as it starts (the batch at TOP, ITOP vertices, its morph targets after it).
@@ -1248,6 +1249,23 @@ namespace shino::native3d
         behind.clear();
         behind2.clear();
         const bool keepBehind = kind.clipper && submit && gs::keepsBehind();
+        // Each triangle's number in its object, by the strip's vertex it ends on, for the frames between the game's too
+        // (gs::keepsPoses): those culled change from frame to frame, so the order drawn does not tell which is which.
+        static std::vector<uint32_t> numbers;
+        numbers.clear();
+        const bool keepPoses = skin && submit && gs::keepsPoses();
+        static std::vector<bozo::render::Vertex> hidden; // those not drawn whole (gs::hiddenTriangles)
+        static std::vector<uint32_t> hiddenNumbers;
+        hidden.clear();
+        hiddenNumbers.clear();
+        const auto hide = [&](uint32_t k) {
+            for (uint32_t j = k - 2; j <= k; ++j)
+                hidden.push_back(corner[j]);
+            hiddenNumbers.push_back((g_objectBatch << 12 | k) + 1u);
+        };
+        if (keepPoses && allOutside)
+            for (uint32_t k = 2; k < count; k += kind.list ? 3u : 1u)
+                hide(k);
         // Widescreen: the console's near plane (w 1) is made for a 4:3 view. Past its sides it cut walls that a wider one
         // sees beside the camera (seen through, issue #24): there, and there only, they are kept nearer. `side`: the 4:3
         // view's side on that plane, in x (clip[][0]).
@@ -1283,6 +1301,8 @@ namespace shino::native3d
             if (adc[k])
             {
                 ++g_stats.culled;
+                if (keepPoses && !allOutside)
+                    hide(k);
                 continue;
             }
             // As the clipper orders it: all three nearer than the near plane (or farther than the far one) rejected;
@@ -1299,6 +1319,8 @@ namespace shino::native3d
             if ((all & (wideSides ? 16u : 48u)) || ((all & 15u) && !(any & 32u)))
             {
                 ++g_stats.rejected;
+                if (keepPoses && !allOutside)
+                    hide(k);
                 continue;
             }
             // Across the near or the far plane (the depth flags): cut there as the variant's clipper does, the corners'
@@ -1309,12 +1331,16 @@ namespace shino::native3d
                 triangles.push_back(corner[k - 2]);
                 triangles.push_back(corner[k - 1]);
                 triangles.push_back(corner[k]);
+                if (keepPoses)
+                    numbers.push_back((g_objectBatch << 12 | k) + 1u); // (a batch: under 256 vertices)
                 if (twoStrips)
                     for (uint32_t j = k - 2; j <= k; ++j)
                         second.push_back(corner2[j]);
                 continue;
             }
             ++g_stats.clipped;
+            if (keepPoses && !allOutside)
+                hide(k);
             struct Corner
             {
                 bozo::render::Vertex v;
@@ -1387,6 +1413,8 @@ namespace shino::native3d
                     triangles.push_back(poly[0].v);
                     triangles.push_back(poly[i].v);
                     triangles.push_back(poly[i + 1].v);
+                    if (keepPoses)
+                        numbers.push_back(0u);
                     if (twoStrips)
                     {
                         second.push_back(poly[0].v2);
@@ -1492,6 +1520,8 @@ namespace shino::native3d
         }
         if (!submit)
             return;
+        if (keepPoses)
+            gs::hiddenTriangles(hidden.data(), static_cast<uint32_t>(hidden.size()), hiddenNumbers.data());
         // The vertex GIF tag (1018): PRIM in its word 1 (bits 15-25) when PRE is set (bit 14).
         auto primOf = [&](uint32_t tag) {
             const uint32_t tag1 = word(v, tag, 1);
@@ -1505,17 +1535,17 @@ namespace shino::native3d
             gs::path1(v.data, 959);
             if (!triangles.empty() || !behind.empty())
                 gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), kind.clipper, behind.data(),
-                                    static_cast<uint32_t>(behind.size()));
+                                    static_cast<uint32_t>(behind.size()), keepPoses ? numbers.data() : nullptr);
             gs::path1(v.data, 956);
             if (!second.empty() || !behind2.empty())
                 gs::nativeTriangles(primOf(962), matrix, second.data(), static_cast<uint32_t>(second.size()), kind.clipper, behind2.data(),
-                                    static_cast<uint32_t>(behind2.size()));
+                                    static_cast<uint32_t>(behind2.size()), keepPoses ? numbers.data() : nullptr);
             return;
         }
         if (triangles.empty() && behind.empty())
             return;
         gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), kind.clipper, behind.data(),
-                            static_cast<uint32_t>(behind.size()));
+                            static_cast<uint32_t>(behind.size()), keepPoses ? numbers.data() : nullptr);
     }
 
     void compare(const vu::Unit &v)
@@ -2129,7 +2159,11 @@ namespace shino::native3d
     void objectStart(const vu::Unit &v, uint32_t pc, uint32_t top, uint32_t itop)
     {
         if (pc != 0u) // (an MSCNT: the object's next batch)
+        {
+            ++g_objectBatch;
             return;
+        }
+        g_objectBatch = 0;
         const ObjectRenderer *r = objectRenderer(g_packet);
         if (!r || itop == 0u || bozo::render::Renderer::instance().frameRate() == 0) // (the game's rate: nothing keyed)
         {
@@ -2152,7 +2186,7 @@ namespace shino::native3d
         for (uint32_t q = 0; q < stride * vertices; ++q)
             if (r->characters ? (q % stride) != 2u : (q % stride) < 2u) // (not the colours: lit, or a fade)
                 mix(v.data + 16u * ((top + q) & v.qwMask), 16);
-        gs::nativeObject(h ? h : 1u);
+        gs::nativeObject(h ? h : 1u, r->characters);
     }
 
     void programStart(const vu::Unit &v, uint32_t top, uint32_t itop)
