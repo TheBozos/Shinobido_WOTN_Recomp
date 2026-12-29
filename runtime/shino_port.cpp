@@ -261,10 +261,38 @@ namespace shino
             return 0;
         }
 
+        // The camera kept off the wall its ray hit (the hit copied to the mode's +0x140, +0x124 pointing at it): the game
+        // sweeps a ball of 1.25 along the ray, which leaves the eye 1.24 from the wall; for a frame now and then, seen at a
+        // slant, the ball misses and the eye is left nearly on the stone (0.3 of a unit and less), and on a very wide picture
+        // the wall beside it was cut open (issue #24, by the castle's stairs). Drawn towards the point it looks at then.
+        void keepOffWall(uint8_t *rdram, uint32_t mode)
+        {
+            constexpr float kOff = 1.24f;
+            uint32_t view, wall;
+            std::memcpy(&view, rdram + ((mode + 0xcu) & 0x1FFFFFFu), 4);
+            std::memcpy(&wall, rdram + ((mode + 0x124u) & 0x1FFFFFFu), 4);
+            if (wall != mode + 0x140u)
+                return;
+            float row[8], hit[8]; // the eye, the point it looks at; the hit's point and the wall's normal
+            std::memcpy(row, rdram + ((view + 0x30u) & 0x1FFFFFFu), sizeof(row));
+            std::memcpy(hit, rdram + (wall & 0x1FFFFFFu), sizeof(hit));
+            const auto off = [&](const float *p) { return (p[0] - hit[0]) * hit[4] + (p[1] - hit[1]) * hit[5] + (p[2] - hit[2]) * hit[6]; };
+            const float eye = off(row), at = off(row + 4);
+            if (!(eye < kOff - 0.01f) || !(at > kOff))
+                return;
+            const float share = (kOff - eye) / (at - eye);
+            for (int i = 0; i < 3; ++i)
+                row[i] += (row[i + 4] - row[i]) * share;
+            std::memcpy(rdram + ((view + 0x30u) & 0x1FFFFFFu), row, 12);
+        }
+
         bool nativeInstruction(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t pc)
         {
             switch (pc)
             {
+            case 0x00138f88u: // native site: lwc1 f26,0x18(sp): the camera out of the walls (0x1388e0's end)
+                keepOffWall(rdram, ctx->r[20].uw[0]);
+                return false;
             case 0x001389a8u: // native site: move s0,v0: what the ray from the ninja to the camera hit (0x1388e0)
                 if (ctx->r[2].uw[0] == 0u)
                     if (const uint32_t hit = crackInWall(rdram, ctx, rt))
