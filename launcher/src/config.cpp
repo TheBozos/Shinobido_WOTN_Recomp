@@ -68,6 +68,9 @@ bool LauncherConfig::load(const std::string &file)
     pendingSeconds = std::atof(v["pending_build_seconds"].c_str());
     updateCheck = v.count("update_check") ? v["update_check"] != "0" : true;
     textureDump = v["texture_dump"] == "1";
+    oldFolders.clear();
+    for (int i = 1; v.count("old_folder_" + std::to_string(i)); ++i)
+        oldFolders.push_back(v["old_folder_" + std::to_string(i)]);
     return true;
 }
 
@@ -86,6 +89,8 @@ bool LauncherConfig::save(const std::string &file) const
     text += std::string("pending_build_seconds = ") + seconds + "\n";
     text += std::string("update_check = ") + (updateCheck ? "1" : "0") + "\n";
     text += std::string("texture_dump = ") + (textureDump ? "1" : "0") + "\n";
+    for (size_t i = 0; i < oldFolders.size(); ++i)
+        text += "old_folder_" + std::to_string(i + 1) + " = " + oldFolders[i] + "\n";
     return writeAtomically(file, text);
 }
 

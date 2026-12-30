@@ -18,13 +18,15 @@ namespace plat
     // A UTF-8 path as a filesystem path (a narrow std::filesystem::path is the ANSI code page on Windows).
     std::filesystem::path path(const std::string &utf8);
     std::string str(const std::filesystem::path &p);
+    // A link to somewhere else: a symbolic link, or a junction on Windows (std::filesystem takes it for a folder).
+    bool isLink(const std::filesystem::path &p);
 
     std::string exeDirectory();
     // The command line's arguments (without the program), UTF-8.
     std::vector<std::string> arguments();
     // The system's folder for the player's files: %APPDATA%\Shinobido_WOTN_Recomp on Windows and
-    // $XDG_DATA_HOME/shinobido-recomp (~/.local/share/...) on Linux, as the game resolves it (created). The one in use
-    // is data_folder::find's.
+    // $XDG_DATA_HOME/shinobido-recomp (~/.local/share/...) on Linux, as the game resolves it (not created here). The one
+    // in use is data_folder::find's.
     std::string standardUserDirectory();
     std::string getEnv(const char *name);
     void setEnv(const char *name, const std::string &value);

@@ -19,6 +19,7 @@ struct LauncherConfig
     double pendingSeconds = 0;    // the runs of the unfinished build so far (stopped, failed)
     bool updateCheck = true;      // ask GitHub for a newer release at start
     bool textureDump = false;     // Play starts the game with SHINO_TEXTURE_DUMP (texture_dump: a texture pack's start)
+    std::vector<std::string> oldFolders; // folders of the player's choice the files were kept in before this one
 
     bool load(const std::string &file);
     bool save(const std::string &file) const;

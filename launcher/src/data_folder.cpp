@@ -94,7 +94,10 @@ namespace data_folder
                 return plat::str(normal(plat::path(folder)));
             problem += folder + ": " + why + "\n";
         }
-        return plat::standardUserDirectory();
+        const std::string standard = plat::standardUserDirectory();
+        std::error_code ec;
+        fs::create_directories(plat::path(standard), ec);
+        return standard;
     }
 
     bool choose(const std::string &release, const std::string &folder)
@@ -227,5 +230,113 @@ namespace data_folder
             if (cancel || !copyOne(relative))
                 return false;
         return true;
+    }
+
+    namespace
+    {
+        // What the game and the launcher write in their folder, and what the player puts there for the game.
+        bool known(const std::string &name)
+        {
+            static const char *const kNames[] = {
+                "mc0", "mc1", "states", "logs", "crashes", "screenshots", "captures", "profiles", "replaced", "texture_dump",
+                "texture_pack", "launcher.ini", "video.ini", "input.ini", "imgui.ini", "settings_window.ini", "camera.ini",
+                "play_as.ini", "textures_without_hd.txt", "gamecontrollerdb.txt", "migrated.txt",
+            };
+            for (const char *const known : kNames)
+                if (name == known)
+                    return true;
+            return false;
+        }
+
+        // Every file of an old folder that is the game's or the launcher's, and the folders they are in (the deepest last).
+        void list(const fs::path &root, std::vector<fs::path> &files, std::vector<fs::path> &folders)
+        {
+            std::error_code ec;
+            if (plat::isLink(root))
+                return;
+            for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+            {
+                std::error_code kind;
+                const bool folder = it->is_directory(kind);
+                if (plat::isLink(it->path()) || (it.depth() == 0 && !known(plat::str(it->path().filename()))))
+                {
+                    if (folder)
+                        it.disable_recursion_pending();
+                }
+                else if (folder)
+                    folders.push_back(it->path());
+                else if (it->is_regular_file(kind))
+                    files.push_back(it->path());
+            }
+        }
+    }
+
+    std::string within(const std::string &picked)
+    {
+        const fs::path dir = plat::path(picked);
+        std::error_code ec;
+        bool empty = true;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        {
+            const std::string name = plat::str(it->path().filename());
+            if (name == "launcher.ini" || name == "input.ini" || name == "mc0")
+                return picked;
+            empty = false;
+        }
+        return empty ? picked : plat::str(dir / "Shinobido");
+    }
+
+    Old look(const std::string &folder, const std::string &inUse)
+    {
+        Old old;
+        old.folder = folder;
+        if (folder.empty() || overlaps(folder, inUse))
+            return old;
+        const fs::path root = plat::path(folder), now = plat::path(inUse);
+        std::vector<fs::path> files, folders;
+        list(root, files, folders);
+        for (const fs::path &file : files)
+        {
+            std::error_code ec;
+            const uint64_t size = fs::file_size(file, ec);
+            ++old.files;
+            old.bytes += ec ? 0 : size;
+            const fs::path relative = file.lexically_relative(root);
+            const std::string top = plat::str(*relative.begin());
+            // (the launcher's own settings are written at each move; the panel's layout is nothing to lose)
+            if (top == "logs" || top == "crashes" || top == "profiles" || top == "replaced" || top == "launcher.ini" ||
+                top == "imgui.ini" || top == "settings_window.ini" || top == "migrated.txt")
+                continue;
+            const fs::path same = now / relative;
+            if (!fs::exists(same, ec) || fs::last_write_time(file, ec) > fs::last_write_time(same, ec) + std::chrono::seconds(2))
+                ++old.only;
+        }
+        return old;
+    }
+
+    bool removeOld(const std::string &folder, const std::string &inUse, std::atomic<size_t> &deleted, std::string &error)
+    {
+        if (folder.empty() || overlaps(folder, inUse))
+        {
+            error = folder + ": in use";
+            return false;
+        }
+        const fs::path root = plat::path(folder);
+        std::vector<fs::path> files, folders;
+        list(root, files, folders);
+        for (const fs::path &file : files)
+        {
+            std::error_code ec;
+            if (fs::remove(file, ec))
+                ++deleted;
+            else if (ec && error.empty())
+                error = plat::str(file) + ": " + ec.message();
+        }
+        std::error_code ec; // (a folder with something else in it stays)
+        for (auto it = folders.rbegin(); it != folders.rend(); ++it)
+            fs::remove(*it, ec);
+        if (!plat::isLink(root))
+            fs::remove(root, ec);
+        return error.empty();
     }
 }
