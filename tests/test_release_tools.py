@@ -321,6 +321,10 @@ class ReleaseTests(unittest.TestCase):
             install = Path(folder) / 'install'
             (install / 'game').mkdir(parents=True)
             (install / 'game/keep.txt').write_bytes(b'player')
+            # The player's files kept beside the game (the launcher's portable mode)
+            (install / 'user/mc0').mkdir(parents=True)
+            (install / 'user/mc0/save').write_bytes(b'saved')
+            (install / 'portable.txt').write_bytes(b'user\n')
             out = subprocess.run([sys.executable, '-I', str(ROOT / 'tools/apply_update.py'), '--zip', str(path),
                                   '--sha256', str(path) + '.sha256', '--version', '0.1.1', '--install', str(install),
                                   '--keep-zip'], stdout=subprocess.PIPE, universal_newlines=True)
@@ -328,6 +332,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn('done 0.1.1', out.stdout)
             self.assertTrue(os.access(install / 'shinobido-launcher', os.X_OK) or sys.platform == 'win32')
             self.assertEqual((install / 'game/keep.txt').read_bytes(), b'player')
+            self.assertEqual((install / 'user/mc0/save').read_bytes(), b'saved')
+            self.assertEqual((install / 'portable.txt').read_bytes(), b'user\n')
 
     def test_update_refuses_a_link_in_a_linux_release(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -11,14 +11,16 @@
 //   build\    shino_build's work folder (made here)
 //   game\     the game folder the build stages (made here): shinobido.exe (shinobido on Linux), shino.elf (the prepared
 //             ELF), shino_symbols.txt, disc.iso
+//   portable.txt, user\  only when the player keeps their files here (data_folder.h)
 // The player's settings: launcher.ini in the runner's user folder (%APPDATA%\Shinobido_WOTN_Recomp,
-// ~/.local/share/shinobido-recomp on Linux, or PS2X_USER_DIR), next to the game's video.ini, which the Settings tab
-// writes in the runner's format.
+// ~/.local/share/shinobido-recomp on Linux, portable.txt's or PS2X_USER_DIR), next to the game's video.ini, which the
+// Settings tab writes in the runner's format.
 //
 // --selftest <iso> --shots <dir>: the whole flow without a hand on it, a screenshot of each screen (see selftest()).
 
 #include "build_model.h"
 #include "config.h"
+#include "data_folder.h"
 #include "platform.h"
 #include "ui.h"
 
@@ -425,7 +427,20 @@ struct App
         updateCancel = true; // a download stops at its next block
         if (downloader.joinable())
             downloader.join();
+        moveCancel = true;
+        if (mover.joinable())
+            mover.join();
     }
+
+    // The player's data folder changed (Maintenance, "Where files are kept"): what the old one holds copied to the new
+    // one (a thread), then portable.txt written and everything read again from there. The old one is left as it is.
+    bool dataPage = false;       // that page shown
+    std::string dataProblem;     // a folder asked for that could not be used, at start
+    std::string moveTo, moveNote, moveError;
+    bool moving = false, moveOk = false;
+    std::atomic<bool> moveFinished{false}, moveCancel{false};
+    std::atomic<size_t> moveCopied{0};
+    std::thread mover;
     std::string sourceCommit, sourceVersion, builtCommit;
     bool runCounted = false; // this build run's time is already in cfg.pendingSeconds
     // "What's new": CHANGELOG.md's section for the installed version (the release's top folder, else source\).
@@ -458,19 +473,7 @@ struct App
         p.iso = plat::str(r / L"game" / L"disc.iso");
         p.releaseIni = plat::str(r / L"source" / L"release.ini");
         p.builtFrom = plat::str(r / L"game" / L"built_from.ini");
-        p.user = plat::userDirectory();
-        const fs::path u = plat::path(p.user);
-        p.launcherIni = plat::str(u / L"launcher.ini");
-        p.videoIni = plat::str(u / L"video.ini");
-        p.logs = plat::str(u / L"logs");
-        p.crashes = plat::str(u / L"crashes");
-        p.textureDump = plat::str(u / L"texture_dump");
-        p.texturePack = plat::str(u / L"texture_pack");
-
-        cfg.load(p.launcherIni);
-        countTextures();
-        g_fr = (cfg.language.empty() ? plat::systemLanguage() : cfg.language) == "fr";
-        video.load(p.videoIni);
+        useDataFolder();
 
         if (!exists(p.script))
             missingPart = plat::str(fs::path(L"source") / L"tools" / L"shino_build.py");
@@ -488,6 +491,86 @@ struct App
         phase = !missingPart.empty() ? Phase::Incomplete : cfg.disc.empty() ? Phase::Welcome : Phase::Ready;
         readStamps();
         cleanUpdateLeftovers();
+    }
+
+    // The data folder in use and what is read from it.
+    void useDataFolder()
+    {
+        dataProblem.clear();
+        p.user = data_folder::find(p.release, dataProblem);
+        const fs::path u = plat::path(p.user);
+        p.launcherIni = plat::str(u / L"launcher.ini");
+        p.videoIni = plat::str(u / L"video.ini");
+        p.logs = plat::str(u / L"logs");
+        p.crashes = plat::str(u / L"crashes");
+        p.textureDump = plat::str(u / L"texture_dump");
+        p.texturePack = plat::str(u / L"texture_pack");
+
+        cfg = LauncherConfig{};
+        cfg.load(p.launcherIni);
+        countTextures();
+        g_fr = (cfg.language.empty() ? plat::systemLanguage() : cfg.language) == "fr";
+        video = VideoConfig{};
+        video.load(p.videoIni);
+    }
+
+    bool canMoveData() const { return !moving && !gameRunning && !building && !checking && !updating() && !data_folder::forced(); }
+
+    void startMove(const std::string &folder)
+    {
+        if (!canMoveData() || folder.empty())
+            return;
+        moveNote.clear();
+        moveError.clear();
+        std::string why;
+        if (plat::path(folder).lexically_normal() == plat::path(p.user).lexically_normal())
+            return;
+        bool ours = data_folder::overlaps(folder, p.user); // a copy into itself
+        for (const char *part : {"source", "kit", "build", "game", "update"})
+            ours = ours || data_folder::overlaps(folder, plat::str(plat::path(p.release) / part));
+        if (ours)
+            moveError = L("Choose another folder: this one holds the current files or the game's own.",
+                          "Choisissez un autre dossier : celui-ci contient les fichiers actuels ou ceux du jeu.");
+        else if (!data_folder::usable(folder, why))
+            moveError = folder + ": " + L("nothing can be written there.", "impossible d'y écrire.");
+        if (!moveError.empty())
+            return;
+        saveConfig();
+        moveTo = folder;
+        moving = true;
+        moveOk = false;
+        moveFinished = false;
+        moveCopied = 0;
+        if (mover.joinable())
+            mover.join();
+        mover = std::thread(
+            [this, from = p.user]
+            {
+                std::string error;
+                moveOk = data_folder::copyNewer(from, moveTo, moveCopied, moveCancel, error);
+                moveError = error;
+                moveFinished = true;
+            });
+    }
+
+    void pollMove()
+    {
+        if (!moving || !moveFinished)
+            return;
+        mover.join();
+        moving = false;
+        if (!moveOk)
+            return; // the old folder stays in use
+        if (!data_folder::choose(p.release, moveTo))
+        {
+            moveError = plat::str(plat::path(p.release) / "portable.txt") + ": " + L("could not be changed.", "n'a pas pu être modifié.");
+            return;
+        }
+        const std::string old = p.user;
+        useDataFolder();
+        phase = !missingPart.empty() ? Phase::Incomplete : cfg.disc.empty() ? Phase::Welcome : Phase::Ready;
+        moveNote = std::string(L("Files copied: ", "Fichiers copiés : ")) + std::to_string(moveCopied) +
+                   L(". The old folder is left as it was: ", ". L'ancien dossier reste tel quel : ") + old;
     }
 
     // -- updates
@@ -532,7 +615,7 @@ struct App
 
     void startUpdate(const std::string &tag, const std::string &version)
     {
-        if (updating() || building || gameRunning || checking || tag.empty() || version.empty())
+        if (updating() || building || gameRunning || checking || moving || tag.empty() || version.empty())
             return;
         std::error_code ec;
         fs::create_directories(plat::path(updateDir()), ec);
@@ -691,7 +774,7 @@ struct App
 
     void checkDisc(const std::string &file)
     {
-        if (checking)
+        if (checking || moving)
             return;
         std::vector<std::string> args = pythonArgs();
         args.insert(args.end(), {"--check", "--disc", file});
@@ -750,7 +833,7 @@ struct App
 
     void startBuild()
     {
-        if (building || cfg.disc.empty())
+        if (building || moving || cfg.disc.empty())
             return;
         std::vector<std::string> args = pythonArgs();
         args.insert(args.end(), {"--disc", cfg.disc, "--out", p.buildOut, "--game", p.game});
@@ -894,7 +977,7 @@ struct App
 
     void play()
     {
-        if (gameRunning || building || !built())
+        if (gameRunning || building || moving || !built())
             return;
         crashesBefore.clear();
         for (const auto &f : plat::listFiles(p.crashes, ".txt"))
@@ -909,7 +992,12 @@ struct App
         static const std::string s_dumpGiven = plat::getEnv("SHINO_TEXTURE_DUMP");
         plat::setEnv("SHINO_TEXTURE_DUMP", cfg.textureDump ? p.textureDump : s_dumpGiven);
         // The game on BozoEngine: its prepared ELF and disc image beside it.
-        if (!game.start(p.gameExe, {"--elf", p.elf, "--iso", p.iso}, p.game, false, error))
+        // Told the data folder in use (the variable as it was afterwards: a launcher started by an update reads it too).
+        static const std::string s_userGiven = plat::getEnv("PS2X_USER_DIR");
+        plat::setEnv("PS2X_USER_DIR", p.user);
+        const bool started = game.start(p.gameExe, {"--elf", p.elf, "--iso", p.iso}, p.game, false, error);
+        plat::setEnv("PS2X_USER_DIR", s_userGiven);
+        if (!started)
         {
             launchError = error;
             return;
@@ -1520,8 +1608,62 @@ static void drawTextures(App &app, float inner)
                     15, ui::color::inkFaint);
 }
 
+// "Where files are kept": beside the game, in a folder of the player's choice, or in the system's.
+static void drawDataFolder(App &app, float inner)
+{
+    heading(L("Where files are kept", "Où sont les fichiers"));
+    gap(2);
+    ui::textWrapped(L("Memory cards, save states, settings, logs and texture packs. When you change the folder, your files are copied "
+                      "to the new one. If it has older ones, they are set aside in \"replaced\"; nothing is deleted.",
+                      "Cartes mémoire, sauvegardes rapides, réglages, journaux et packs de textures. Si vous changez de dossier, vos "
+                      "fichiers sont copiés dans le nouveau. S'il en a de plus anciens, ils sont mis de côté dans « replaced » ; rien n'est "
+                      "supprimé."),
+                    18, ui::color::inkDim);
+    gap(6);
+    const std::string now = std::string(L("Now: ", "Actuellement : ")) + app.p.user;
+    ui::textWrapped(now.c_str(), 18, ui::color::ink);
+    gap(8);
+    const std::string portable = data_folder::portable(app.p.release), standard = plat::standardUserDirectory();
+    const bool can = app.canMoveData();
+    const auto row = [&](const char *label, const char *what, bool enabled) { return actionRow(inner, label, what, enabled, ui::Kind::Normal); };
+    std::string what = std::string(L("Portable: everything stays together, to move or back up in one go. ",
+                                     "Portable : tout reste ensemble, à déplacer ou sauvegarder d'un coup. ")) + portable;
+    if (row(L("Beside the game", "À côté du jeu"), what.c_str(), can && app.p.user != portable))
+        app.startMove(portable);
+    if (row(L("Another folder\xE2\x80\xA6", "Un autre dossier\xE2\x80\xA6"), L("Choose any folder you can write in.", "Choisissez un dossier où vous pouvez écrire."), can))
+    {
+        std::string error;
+        const std::string folder = win::pickFolder(app.p.user, error);
+        if (!error.empty())
+            app.moveError = error;
+        app.startMove(folder);
+    }
+    if (row(L("The system's folder", "Dossier du système"), standard.c_str(), can && app.p.user != standard))
+        app.startMove(standard);
+    gap(4);
+    if (data_folder::forced())
+        ui::textWrapped(L("Set by PS2X_USER_DIR: it cannot be changed here.", "Fixé par PS2X_USER_DIR : non modifiable ici."), 17, ui::color::inkDim);
+    else if (app.moving)
+    {
+        char text[96];
+        std::snprintf(text, sizeof(text), L("Copying\xE2\x80\xA6 %zu files", "Copie\xE2\x80\xA6 %zu fichiers"), app.moveCopied.load());
+        ui::text(text, 17, ui::color::ink);
+    }
+    else if (!app.moveError.empty())
+        noteBox(L("The folder was not changed.", "Le dossier n'a pas été changé."), app.moveError, ui::color::early, inner);
+    else if (!app.moveNote.empty())
+        ui::textWrapped(app.moveNote.c_str(), 17, ui::color::good);
+    else if (!app.dataProblem.empty())
+        noteBox(L("The folder asked for cannot be used.", "Le dossier demandé est inutilisable."), app.dataProblem, ui::color::early, inner);
+    gap(6);
+    if (ui::button(L("Back", "Retour"), ImVec2(S(150), S(44)), ui::Kind::Quiet, !app.moving, 18))
+        app.dataPage = false;
+}
+
 static void drawMaintenance(App &app, float inner)
 {
+    if (app.dataPage)
+        return drawDataFolder(app, inner);
     heading(L("Maintenance", "Maintenance"));
     gap(6);
     auto row = [&](const char *label, const char *what, bool enabled, ui::Kind kind = ui::Kind::Normal)
@@ -1537,6 +1679,13 @@ static void drawMaintenance(App &app, float inner)
     std::string saves = std::string(L("Memory cards and settings: ", "Cartes mémoire et réglages : ")) + app.p.user;
     if (row(L("Open saves folder", "Dossier des sauvegardes"), saves.c_str(), true))
         plat::open(app.p.user);
+    if (row(L("Where files are kept", "Où sont les fichiers"),
+            L("Keep them beside the game (portable) or in another folder.", "Les garder à côté du jeu (portable) ou dans un autre dossier."), true))
+    {
+        app.dataPage = true;
+        app.moveNote.clear();
+        app.moveError.clear();
+    }
     if (row(L("Open game logs", "Journaux du jeu"), L("What the game wrote, and crash reports.", "Ce que le jeu a écrit, et les rapports de plantage."),
             true))
         plat::open(exists(app.p.logs) ? app.p.logs : app.p.user);
@@ -1740,7 +1889,7 @@ static void drawFrame(App &app)
 struct Selftest
 {
     std::string iso, shots, wrong;
-    bool errorDemo = false, cancel = false, screensOnly = false, rebuildTest = false;
+    bool errorDemo = false, cancel = false, screensOnly = false, rebuildTest = false, moveTest = false;
     bool failed = false;
     double playSeconds = 40, crashSeconds = 0;
     std::FILE *log = nullptr;
@@ -1798,6 +1947,31 @@ struct Selftest
         steps.push_back(shot("s2b-textures"));
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("s3-maintenance"));
+        steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; return true; }});
+        steps.push_back(shot("s3b-data-folder"));
+        steps.push_back({"french data folder", [](App &, double) { g_fr = true; return true; }});
+        steps.push_back(shot("s3c-data-folder-fr"));
+        for (const bool beside : {true, false})
+            if (moveTest)
+            {
+                steps.push_back({beside ? "files beside the game" : "files back in the system's folder",
+                                 [this, beside](App &app, double t)
+                                 {
+                                     const std::string to = beside ? data_folder::portable(app.p.release) : plat::standardUserDirectory();
+                                     if (t == 0.0)
+                                     {
+                                         app.startMove(to);
+                                         return false;
+                                     }
+                                     if (app.moving)
+                                         return false;
+                                     say("%s: %s", app.p.user, app.moveError.empty() ? app.moveNote : app.moveError);
+                                     failed = failed || app.p.user != to || !app.moveError.empty();
+                                     return true;
+                                 }});
+                steps.push_back(shot(beside ? "s3d-beside-the-game" : "s3e-back"));
+            }
+        steps.push_back({"maintenance again", [](App &app, double) { g_fr = false; app.dataPage = false; return true; }});
         steps.push_back({"french", [](App &app, double) { g_fr = true; app.tab = Tab::Play; return true; }});
         steps.push_back(shot("s4-play-fr"));
         steps.push_back({"french textures", [](App &app, double) { app.tab = Tab::Textures; return true; }});
@@ -2028,6 +2202,11 @@ struct Selftest
         steps.push_back(shot("11-settings-saved"));
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("12-maintenance"));
+        steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; return true; }});
+        steps.push_back(shot("12b-data-folder"));
+        steps.push_back({"french data folder", [](App &, double) { g_fr = true; return true; }});
+        steps.push_back(shot("12c-data-folder-fr"));
+        steps.push_back({"maintenance again", [](App &app, double) { g_fr = false; app.dataPage = false; return true; }});
         steps.push_back({"french", [](App &app, double) { g_fr = true; app.tab = Tab::Play; return true; }});
         steps.push_back(shot("13-play-fr"));
         steps.push_back({"french settings", [](App &app, double) { app.tab = Tab::Settings; return true; }});
@@ -2219,7 +2398,7 @@ static int selfCheck(const std::string &release, const std::string &file, const 
 int main(int argc, char **argv)
 {
     std::string release, selftestIso, shots, wrong;
-    bool errorDemo = false, cancel = false, screensOnly = false, rebuildTest = false;
+    bool errorDemo = false, cancel = false, screensOnly = false, rebuildTest = false, moveTest = false;
     double playSeconds = 40, crashSeconds = 0;
     float uiScale = 0;
     std::string updateUrl, selfCheckFile, reportPath, downloadPrefix;
@@ -2251,6 +2430,8 @@ int main(int argc, char **argv)
             screensOnly = true;
         else if (a == "--rebuild-test") // a built game whose built_from.ini is an older release's: Play rebuilds, then plays
             rebuildTest = true;
+        else if (a == "--move-test") // with --screens: the player's files moved beside the game and back to the system's folder
+            moveTest = true;
         else if (a == "--ui-scale") // a test: the layout at another DPI scale (1.5 = Windows' 150 %)
             uiScale = static_cast<float>(std::atof(next().c_str()));
         else if (a == "--update-url") // a test: another address answering as GitHub's latest-release API
@@ -2307,6 +2488,7 @@ int main(int argc, char **argv)
         test.crashSeconds = crashSeconds;
         test.screensOnly = screensOnly;
         test.rebuildTest = rebuildTest;
+        test.moveTest = moveTest;
 #ifdef _WIN32
         test.log = _wfopen((plat::path(test.shots) / L"selftest.log").c_str(), L"w");
 #else
@@ -2331,6 +2513,7 @@ int main(int argc, char **argv)
         app.pollCheck();
         app.pollBuild();
         app.pollUpdate();
+        app.pollMove();
         if (updateNow && app.updateStep == App::UpdateStep::Idle)
         {
             std::string version, tag;

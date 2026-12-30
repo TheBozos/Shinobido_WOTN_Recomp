@@ -27,6 +27,8 @@ namespace win
     int monitorWidth(); // the desktop mode of the display the window is on
     int monitorHeight();
     void *nativeHandle(); // the HWND (the Open dialog's owner)
+    // The system's dialog to choose a folder (UTF-8; "" when cancelled, error set when it could not open).
+    std::string pickFolder(const std::string &start, std::string &error);
     void hide();
     void show(); // shown again, raised and focused
 }

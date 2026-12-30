@@ -91,12 +91,10 @@ namespace plat
         SetEnvironmentVariableW(widen(name).c_str(), value.empty() ? nullptr : widen(value).c_str());
     }
 
-    std::string userDirectory()
+    std::string standardUserDirectory()
     {
         std::filesystem::path dir;
-        if (const std::string forced = getEnv("PS2X_USER_DIR"); !forced.empty())
-            dir = path(forced);
-        else if (const std::string appData = getEnv("APPDATA"); !appData.empty())
+        if (const std::string appData = getEnv("APPDATA"); !appData.empty())
             dir = path(appData) / L"Shinobido_WOTN_Recomp";
         else
             dir = path(exeDirectory()) / L"user";

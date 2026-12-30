@@ -156,12 +156,10 @@ namespace plat
             ::setenv(name, value.c_str(), 1);
     }
 
-    std::string userDirectory()
+    std::string standardUserDirectory()
     {
         std::filesystem::path dir;
-        if (const std::string forced = getEnv("PS2X_USER_DIR"); !forced.empty())
-            dir = forced;
-        else if (const std::string data = getEnv("XDG_DATA_HOME"); !data.empty())
+        if (const std::string data = getEnv("XDG_DATA_HOME"); !data.empty())
             dir = std::filesystem::path(data) / "shinobido-recomp";
         else if (const std::string home = getEnv("HOME"); !home.empty())
             dir = std::filesystem::path(home) / ".local" / "share" / "shinobido-recomp";

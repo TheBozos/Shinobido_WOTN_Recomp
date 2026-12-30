@@ -27,7 +27,8 @@ import zipfile
 
 TOP = 'Shinobido_WOTN_Recomp_Bozo/'  # the BozoEngine build's zip (tools/make_release.py's TOP)
 LAUNCHERS = {'zip': 'Shinobido Launcher.exe', 'tar': 'shinobido-launcher'}
-PROTECTED = ('build/', 'game/', 'update/')  # the player's build and game, and this update's own folder
+# The player's build and game, this update's own folder, and their files when they keep them here (portable.txt, user/)
+PROTECTED = ('build/', 'game/', 'update/', 'user/', 'portable.txt')
 
 
 class UpdateError(Exception):
@@ -99,7 +100,7 @@ def checked_names(archive, version):
         rel = name[len(TOP):]
         if any(part in ('..', '.') for part in rel.split('/')):
             raise UpdateError('unexpected name in the zip: %r' % name)
-        if rel.startswith(PROTECTED) or rel.rstrip('/') in ('build', 'game', 'update'):
+        if rel.startswith(PROTECTED) or rel.rstrip('/') in ('build', 'game', 'update', 'user'):
             raise UpdateError('the zip holds %r, a folder of the player\'s own' % name)
         if not is_dir:
             files.append((name, size, mode, rel))

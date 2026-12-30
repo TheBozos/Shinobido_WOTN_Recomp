@@ -15,7 +15,9 @@
 #include "imgui_impl_sdl3.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #ifdef _WIN32
@@ -257,6 +259,33 @@ namespace win
         if (!g_window)
             return nullptr;
         return SDL_GetPointerProperty(SDL_GetWindowProperties(g_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    }
+
+    std::string pickFolder(const std::string &start, std::string &error)
+    {
+        struct Result
+        {
+            std::atomic<bool> done{false};
+            std::string folder, error;
+        } result;
+        SDL_ShowOpenFolderDialog(
+            [](void *user, const char *const *folders, int)
+            {
+                auto *r = static_cast<Result *>(user);
+                if (!folders)
+                    r->error = SDL_GetError();
+                else if (folders[0])
+                    r->folder = folders[0];
+                r->done = true;
+            },
+            &result, g_window, start.empty() ? nullptr : start.c_str(), false);
+        while (!result.done)
+        {
+            SDL_PumpEvents();
+            SDL_Delay(20);
+        }
+        error = result.error;
+        return result.folder;
     }
 
     void hide()

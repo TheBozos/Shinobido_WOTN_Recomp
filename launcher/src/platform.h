@@ -22,9 +22,10 @@ namespace plat
     std::string exeDirectory();
     // The command line's arguments (without the program), UTF-8.
     std::vector<std::string> arguments();
-    // The runner's user folder: PS2X_USER_DIR, else %APPDATA%\Shinobido_WOTN_Recomp on Windows and
-    // $XDG_DATA_HOME/shinobido-recomp (~/.local/share/...) on Linux, as the game resolves it (created).
-    std::string userDirectory();
+    // The system's folder for the player's files: %APPDATA%\Shinobido_WOTN_Recomp on Windows and
+    // $XDG_DATA_HOME/shinobido-recomp (~/.local/share/...) on Linux, as the game resolves it (created). The one in use
+    // is data_folder::find's.
+    std::string standardUserDirectory();
     std::string getEnv(const char *name);
     void setEnv(const char *name, const std::string &value);
     // "fr" when the system's display language is French, else "en".

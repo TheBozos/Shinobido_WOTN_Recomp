@@ -162,8 +162,10 @@ disc (your ISO) ──► scripts/extract_iso.sh ──► game/ (SCES_539.31, I
 3. Select your disc image of the European release (`SCES-53931`: a .iso, or a .bin with its .cue), **Prepare the
    game** (once: the game is built on your PC from your disc with the bundled tools, offline), then **Play**.
 
-Nothing of the game is in the download. Saves and settings stay in `%APPDATA%\Shinobido_WOTN_Recomp`. The launcher
-offers updates.
+Nothing of the game is in the download. Saves and settings stay in `%APPDATA%\Shinobido_WOTN_Recomp`, unless you choose
+another place: the launcher's Maintenance tab, "Where files are kept", keeps them beside the game (portable) or in any
+folder, and copies there what you have. By hand: a `portable.txt` beside the launcher does the same, its files in `user`
+next to it or in the folder you write in it. The launcher offers updates.
 
 **Linux.** Download `Shinobido_WOTN_Recomp-<version>-linux.tar.gz` and check it (`sha256sum`). It holds the same
 launcher (`shinobido-launcher`), our code and the SDL3 and Dear ImGui sources, but no compiler: the game is built with
