@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-30
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - The launcher's "Where files are kept" (Maintenance) has a button that deletes the old copies left in the folders no longer
   in use. It shows which ones, how many files, and whether any is newer than yours, and asks first. Only the game's and the
