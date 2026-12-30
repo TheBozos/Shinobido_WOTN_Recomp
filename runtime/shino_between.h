@@ -25,6 +25,17 @@ namespace shino::between
     // The game's thread, once a frame: the parts' keys. A body with none before it (new, teleported, a camera cut) gets
     // a key of its own, and the renderer draws it where it is.
     void pair(std::vector<Part> &parts, float width, float height);
+
+    // The particles (the flames, the smoke, the sparks): sprites in the world, listed oldest first by the game each frame,
+    // the new ones last, those gone left out. Which of the frame before's each one is, by its place, its speed and its size,
+    // in the order of the list.
+    struct Sprite
+    {
+        float at[3], size[2];
+    };
+    void newSprites(uint64_t kind, const Sprite *first, uint32_t count); // a list starts (`first`: its first ones)
+    void moreSprites(const Sprite *sprites, uint32_t count, uint32_t *numbers); // out: each one's number, kept while it lives
+    void endSprites(); // the frame's end
     // No frame before the next one (the frame rate back to the game's).
     void forget();
 }

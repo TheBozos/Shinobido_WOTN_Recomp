@@ -1763,6 +1763,84 @@ namespace shino::gs
         g_objectPosed = between && posed && poses;
     }
 
+    namespace
+    {
+        uint32_t g_spriteObject = 0; // the frame's particles are one object (0: none yet)
+    }
+    bool drawsBetween()
+    {
+        static const bool off = [] { const char *v = std::getenv("SHINO_BETWEEN_SPRITES"); return v && *v == '0'; }();
+        return !off && g_renderer.frameRate() != 0;
+    }
+    void worldSprites(uint64_t prim, const float matrix[16], const WorldSprite *sprites, const ScreenVertex *corners, uint32_t count, bool first)
+    {
+        writeRegister(0x00, prim);
+        const uint64_t attrs = (g_s.prmodecont & 1u) ? g_s.prim : (g_s.prmode & ~7ull) | (g_s.prim & 7u);
+        const Maker make = makerFor(attrs);
+        static std::vector<between::Sprite> places;
+        static std::vector<uint32_t> kept, numbers;
+        static std::vector<Vertex> triangles;
+        places.clear();
+        numbers.clear();
+        triangles.clear();
+        kept.resize(count);
+        for (uint32_t i = 0; i < count; ++i)
+            places.push_back({{sprites[i].at[0], sprites[i].at[1], sprites[i].at[2]}, {sprites[i].size[0], sprites[i].size[1]}});
+        if (first)
+            between::newSprites(make.c->tex0, places.data(), count);
+        between::moreSprites(places.data(), count, kept.data());
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const ScreenVertex *w = corners + 2u * i;
+            if (w[1].adc)
+                continue;
+            Vertex v[2]; // (as emit makes a sprite's: the second corner's colour)
+            for (int k = 0; k < 2; ++k)
+            {
+                GsVertex g{};
+                g.z = w[k].z, g.fog = w[k].fog, g.rgba = w[k].rgba, g.q = w[k].q, g.u = w[k].s, g.v = w[k].t;
+                v[k] = make(g, w[1].rgba);
+            }
+            const auto corner = [&](int x, int y) {
+                Vertex r = v[0];
+                r.u = v[x].u, r.v = v[y].v;
+                const float sx = x ? 1.0f : -1.0f, sy = y ? 1.0f : -1.0f;
+                float *to[3] = {&r.x, &r.y, &r.z};
+                for (int k = 0; k < 3; ++k)
+                    *to[k] = sprites[i].at[k] + sx * sprites[i].across[k] + sy * sprites[i].down[k];
+                return r;
+            };
+            const Vertex a = corner(0, 0), tr = corner(1, 0), b = corner(1, 1), bl = corner(0, 1);
+            triangles.insert(triangles.end(), {a, tr, b, a, b, bl});
+            numbers.push_back(2u * kept[i]);
+            numbers.push_back(2u * kept[i] + 1u);
+        }
+        if (!triangles.empty())
+        {
+            const uint32_t object = g_object;
+            const uint64_t kind = g_objectKind;
+            const bool posed = g_objectPosed;
+            if (g_spriteObject == 0u)
+                g_spriteObject = ++g_objects;
+            g_object = g_spriteObject;
+            g_objectKind = 0x53505249544553ull;
+            g_objectPosed = true;
+            nativeTriangles(~0ull, matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), false, nullptr, 0, numbers.data());
+            g_object = object;
+            g_objectKind = kind;
+            g_objectPosed = posed;
+        }
+        if (count) // the registers as the packets leave them
+        {
+            const ScreenVertex &l = corners[2u * count - 1u];
+            g_s.rgbaq = l.rgba | (uint64_t(std::bit_cast<uint32_t>(l.q)) << 32);
+            g_s.s = l.s;
+            g_s.t = l.t;
+            g_s.q = l.q;
+            g_s.fog = l.fog;
+        }
+    }
+
     bool keepsBehind() { return g_object != 0u; }
     bool keepsPoses() { return g_objectPosed; }
     void hiddenTriangles(const Vertex *vertices, uint32_t count, const uint32_t *numbers)
@@ -2549,8 +2627,9 @@ namespace shino::gs
         g_hiddenVertices.clear();
         g_hiddenNumbers.clear();
         renderer.setKey(0u);
-        g_object = g_objects = 0;
+        g_object = g_objects = g_spriteObject = 0;
         g_objectKind = 0;
+        between::endSprites();
         if (static const bool onShinoTestQuad = std::getenv("SHINO_TEST_QUAD") != nullptr; onShinoTestQuad) // presentation check: a red quad over the frame
         {
             Material m;
