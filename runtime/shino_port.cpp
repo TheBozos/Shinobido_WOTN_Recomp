@@ -8,12 +8,15 @@
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
+#include "shino_play_as.h"
 #include "shino_port.h"
 #include "bozo/ee/dispatcher.h"
 #include "bozo/ee/kernel.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <thread>
 #include <unordered_map>
 #include <cstdio>
 #include <cstdlib>
@@ -1579,6 +1582,78 @@ namespace shino
                 g_missionFlowState.store(ctx->r[5].uw[0]);
                 return true;
             }
+            // The player's character (shino_play_as.h). A mission's characters are asked for (0x14e110), waited for
+            // (0x14d6b0, 0x14d830), given their sounds (0x14e260) and made (0x14e360) one entry at a time; the player's
+            // reads whose looks he has (0x62a006: the game's own "Goh Model Change" and its hidden clothes, chosen in the
+            // Hideout and saved), then asks 0x2f80a0 for a character to be instead (the game's own: the bear and 337).
+            case 0x001be978u: // native site: slti at,s0,0x28: a place in the queue of files to read (40)?
+                // The main thread looks again and again while the queue is full (a character's 300 motions). The file
+                // thread sleeps between its looks at the drive, on the real clock in a window, while the game's ran
+                // ahead at the speed of the loop: 600 fields without a frame, a frozen game's sign, in two seconds, and
+                // its alarm could be lost (BozoEngine up to 0.7.119). Here the loop rests, and its time is the real one.
+                ctx->r[1].ud[0] = ctx->r[16].sd[0] < 0x28;
+                if (!ctx->r[1].ud[0] && rt->port && rt->port->realTime())
+                {
+                    const auto from = std::chrono::steady_clock::now();
+                    std::this_thread::sleep_for(std::chrono::microseconds(500));
+                    const auto rested = std::chrono::steady_clock::now() - from;
+                    bozo::port::accountCycles(rt, ctx, uint64_t(double(std::chrono::nanoseconds(rested).count()) * 0.294912));
+                }
+                return true;
+            case 0x001bea9cu: // native site: addiu v0,v0,1: the queue's length, a file added to it
+                // The game wakes the file thread when the length was 0 at its look before the file was copied in
+                // (0x1be974). The thread could end its last file since then and sleep (the engine lets it run even with
+                // the game's interrupts off): nothing woke it again, and the load never ended. The length now decides.
+                if (ctx->r[2].sd[0] == 0)
+                    ctx->r[16].ud[0] = 0;
+                ctx->r[2].sd[0] = static_cast<int32_t>(ctx->r[2].uw[0] + 1u);
+                return true;
+            case 0x0014dcb4u: // native site: lw v0,0x88(a0): a mission asks for its characters
+                play_as::missionLoads(rdram);
+                std::memcpy(&ctx->r[2].uw[0], rdram + ((ctx->r[4].uw[0] + 0x88u) & 0x1FFFFFFu), 4);
+                ctx->r[2].sd[0] = static_cast<int32_t>(ctx->r[2].uw[0]);
+                return true;
+            // A mission whose author fixed its character (flag 0x10: the editor's own) goes straight to Goh: not when the
+            // player chose another.
+            case 0x0014d750u: // native site: andi v0,v0,0x10: the mission's character fixed
+            case 0x0014d8bcu: // native site: andi v0,v0,0x10: the mission's character fixed
+            case 0x0014e1f0u: // native site: andi v0,v0,0x10: the mission's character fixed
+            case 0x0014e2e4u: // native site: andi v0,v0,0x10: the mission's character fixed
+                ctx->r[2].ud[0] = play_as::chosen() ? 0u : ctx->r[2].uw[0] & 0x10u;
+                return true;
+            case 0x0014ebacu: // native site: andi v1,v1,0x10: the mission's character fixed
+                ctx->r[3].ud[0] = play_as::chosen() ? 0u : ctx->r[3].uw[0] & 0x10u;
+                return true;
+            // The player's strength when he is another: by default the table's own (row -1); the port keeps the row of the
+            // one he stands for (0 Goh, 1 Kinu), whose health and force grow with the story.
+            case 0x0014ec04u: // native site: addiu s0,zero,-1: the player's row in the strength table
+            {
+                int16_t kinu;
+                std::memcpy(&kinu, rdram + 0x629ffcu, 2);
+                ctx->r[16].sd[0] = play_as::chosen() ? (kinu ? 1 : 0) : -1;
+                return true;
+            }
+            case 0x0014d770u: // native site: lh s1,-0x5ffa(v0): the player's looks
+            case 0x0014e210u: // native site: lh s1,-0x5ffa(v0): the player's looks
+            case 0x0014e304u: // native site: lh s1,-0x5ffa(v0): the player's looks
+            case 0x0014ebdcu: // native site: lh s1,-0x5ffa(v0): the player's looks
+            case 0x0031ae64u: // native site: lh s1,-0x5ffa(v0): the player's looks (a guard who sees him: another's hide Goh)
+            {
+                int16_t own;
+                std::memcpy(&own, rdram + 0x62a006u, 2);
+                ctx->r[17].sd[0] = play_as::looks(own);
+                return true;
+            }
+            case 0x003698e8u: // native site: lh v0,-0x5ffa(v0): the player's looks (what the characters' minds need)
+            {
+                int16_t own;
+                std::memcpy(&own, rdram + 0x62a006u, 2);
+                ctx->r[2].sd[0] = play_as::looks(own);
+                return true;
+            }
+            case 0x002f8110u: // native site: move v0,s0: the character to be instead (0: none)
+                ctx->r[2].ud[0] = ctx->r[16].uw[0] ? ctx->r[16].uw[0] : play_as::character();
+                return true;
             // 0x326860, the movie player's vblank handler: CSR.FIELD (bit 13) picks the field's half offset.
             case 0x00326880u: // native site: ld v0,0x1000(v0): CSR
                 ctx->r[2].ud[0] = (bozo::port::vblankCount(rt) & 1u) << 13;
