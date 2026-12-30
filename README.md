@@ -86,6 +86,10 @@ Next:
 
 ## Screenshots
 
+![The ring of characters](docs/screenshots/2026-12-30-character-ring.png)
+
+*The Character page, one of the port's additions: choose who you play as from a circle of 33 characters, in 3D and idling (here in 16:9).*
+
 | | |
 |---|---|
 | ![Sony Computer Entertainment Europe presents](docs/screenshots/2026-11-23-scee-presents.png) | ![The title's logo](docs/screenshots/2026-11-23-title-logo.png) |
