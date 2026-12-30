@@ -1507,11 +1507,27 @@ namespace shino::gs
                         within[i] = within[i] || boxed[k];
                     }
             }
+            // The enemies' eyes along the top, one each: a row filled from its middle outwards, 46 pixels apart. The fourth's
+            // and the fifth's middles are in the screen's side thirds by a few pixels, and the fifth is over the life bar's
+            // end: on a very wide picture they went by the compass and the life bar, far from the others (issue #47). All
+            // of them to the middle, joined to nothing else: `eye`, their panels and what is drawn in them.
+            std::vector<bool> eye(n, false);
+            const auto isPanel = [](const HudPiece &p) {
+                return !p.text && std::fabs(p.x1 - p.x0 - 44.0f) <= 0.5f && std::fabs(p.y0 - 23.4f) <= 1.0f && std::fabs(p.y1 - 58.8f) <= 1.0f;
+            };
+            for (const HudPiece &panel : g_hudPieces)
+                if (isPanel(panel))
+                    for (uint32_t i = 0; i < n; ++i)
+                    {
+                        const HudPiece &p = g_hudPieces[i];
+                        const float x = (p.x0 + p.x1) * 0.5f, y = (p.y0 + p.y1) * 0.5f;
+                        eye[i] = eye[i] || (!p.text && p.x1 - p.x0 <= 60.0f && x > panel.x0 && x < panel.x1 && y > panel.y0 && y < panel.y1);
+                    }
             for (uint32_t i = 0; i < n; ++i)
                 for (uint32_t j = i + 1; j < n; ++j)
                 {
                     const HudPiece &a = g_hudPieces[i], &b = g_hudPieces[j];
-                    if (a.width != b.width || cap[i] || cap[j])
+                    if (a.width != b.width || cap[i] || cap[j] || eye[i] || eye[j])
                         continue;
                     bool joined = a.x0 <= b.x1 + kTouch && b.x0 <= a.x1 + kTouch && a.y0 <= b.y1 + kTouch && b.y0 <= a.y1 + kTouch;
                     // A line's words, and the button pictures beside them ("SELECT button" Help, the circle and Next):
@@ -1564,7 +1580,7 @@ namespace shino::gs
                 // (an element whose letters start in a column of letters with no picture goes with them, to the middle:
                 // the Settings page's selected row, its label on the row marker, the other rows' labels at its left edge;
                 // towards the left edge, it left them (issue #21))
-                const float anchor = column[r] ? p.width * 0.5f : anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
+                const float anchor = column[r] || eye[r] ? p.width * 0.5f : anchorFor((lo[r] + hi[r]) * 0.5f, p.width);
                 // (text with no picture of the HUD's: as the widened camera drew it, towards the middle, with the rest
                 // of the camera's 2D; with one, it goes where that goes: a button's label with its button)
                 const float span = within[r] ? inPage : g_hudSpan;
@@ -1665,9 +1681,10 @@ namespace shino::gs
                 // height, is a page, narrowed whole with its title, rules and text)
                 // (the game's 4:3 drawing judged, whatever the shape shown: 3/4 of its width in 16:9 and 16:10 alike)
                 // (a taller one drawn between bands of its width, against one's top or bottom, is their box's middle: the
-                // hints' of four lines and more, 141 of 512 tall (issue #47))
+                // hints' of four lines and more, 141 of 512 tall; or a narrower one: a short hint's box is exactly 3/4 wide at
+                // its top and bottom, and 2 pixels less between them (issue #47))
                 bool band = !picture && !layer && x1 - x0 >= width * 0.75f && y1 - y0 <= width * 0.25f;
-                if (!band && !picture && !layer && x1 - x0 >= width * 0.75f)
+                if (!band && !picture && !layer)
                     for (const HudBand &b : g_hudBands)
                         band = band || besides(b, {x0, x1, y0, y1, width});
                 if (band) // its ends where pieces drawn against them go (narrowed towards the nearer edge), between them stretched
