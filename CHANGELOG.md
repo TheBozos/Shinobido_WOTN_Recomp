@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-30
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - Play as another character (issue #29): in F2's Cheats tab, or the Cheats page of the game's pause menu, choose one of 32,
   Kinu, Zaji, Ageha, the lords, their warriors, a barbarian, the princess, the bear... from the next mission loaded on. He
