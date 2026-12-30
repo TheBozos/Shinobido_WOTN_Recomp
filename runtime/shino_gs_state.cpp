@@ -2541,7 +2541,7 @@ namespace shino::gs
         // The lists emptied, kept in the map (emit keeps a pointer to the last one); their vertices went with the frame.
         for (auto &[f, list] : g_frameDraws)
             list.clear();
-        menu::draw(screen.width, screen.height, g_lastWide ? kWide : 1.0f); // the port's pages in the pause menu, over the frame
+        menu::draw(screen.width, screen.height, g_lastWide ? kWide : 1.0f, screen.depthMax); // the port's pages in the pause menu, over the frame
         g_drawn.clear();
         renderer.publishOverlay(screen);
         renderer.endFrame();

@@ -68,7 +68,7 @@ What the PC adds:
   in a backup folder.
 - **The same in the game's menus**: R1 / L1 from the pause menu's list or the title's main menu open the port's pages,
   drawn with the game's font and brush and steered with the pad: Video (window, resolution, render scale,
-  anti-aliasing, texture smoothing, widescreen; applied and saved), Camera, Cheats (in the pause menu: the toggles, the
+  anti-aliasing, texture smoothing, widescreen; applied and saved), Camera, Character (who the ninja is, in a circle that turns), Cheats (in the pause menu: the toggles, the
   teleports, completing the mission) and Close Game.
 
 The movies play at their own 25 pictures a second with their sound, and a listen through the boot, the intro, the

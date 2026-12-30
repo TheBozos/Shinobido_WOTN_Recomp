@@ -13,6 +13,8 @@
 #include "shino_gs.h"
 #include "shino_menu.h"
 #include "shino_play_as.h"
+#include "shino_models.h"
+#include "shino_ring.h"
 #include "shino_native3d.h"
 #include "shino_functions.h"
 #include "shino_port.h"
@@ -609,6 +611,7 @@ int main(int argc, char **argv)
             audio.push(pcm, count);
 #endif
     };
+    shino::models::useDisc(options.iso); // (the ring of characters reads its own)
     auto run = [&]()
     {
 #ifdef SHINO_WITH_WINDOW
@@ -694,6 +697,7 @@ int main(int argc, char **argv)
     else
 #endif
         result = run();
+    shino::ring::end();
     recording.close();
     return result;
 }

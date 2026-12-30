@@ -7,6 +7,7 @@
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_play_as.h"
+#include "shino_ring.h"
 
 #include "bozo/render/renderer.h"
 #include "bozo/runtime_api.h"
@@ -47,9 +48,13 @@ namespace shino::menu
             Video,
             Camera,
             Cheats,
+            Character,
             Close,
         };
-        const char *pageName(Page p) { return p == Page::Video ? "Video" : p == Page::Camera ? "Camera" : p == Page::Cheats ? "Cheats" : "Close Game"; }
+        const char *pageName(Page p)
+        {
+            return p == Page::Video ? "Video" : p == Page::Camera ? "Camera" : p == Page::Cheats ? "Cheats" : p == Page::Character ? "Character" : "Close Game";
+        }
         // Where the pages are reached from: the pause menu (all of them) or the title's main menu (no Cheats: nothing in
         // play).
         enum class Where
@@ -108,6 +113,8 @@ namespace shino::menu
             bool listSeen = false; // the game's list read its buttons since the last flip (its menu is on screen)
             Where where = Where::Pause;
             video::Settings edited;
+            bool theirMoves = false; // on the ring of characters, before one is chosen
+            bool fromCheats = false; // the ring opened from the Cheats page: back to it
             std::string status;
         } g;
 
@@ -125,8 +132,8 @@ namespace shino::menu
         std::vector<Page> pages()
         {
             if (g.where == Where::Title)
-                return {Page::Video, Page::Camera, Page::Close};
-            return {Page::Video, Page::Camera, Page::Cheats, Page::Close};
+                return {Page::Video, Page::Camera, Page::Character, Page::Close};
+            return {Page::Video, Page::Camera, Page::Cheats, Page::Character, Page::Close};
         }
 
         void open(Page p)
@@ -134,8 +141,14 @@ namespace shino::menu
             g.page = p;
             g.row = p == Page::Close ? 1 : 0; // Close Game: on "No"
             g.status.clear();
+            g.fromCheats = false;
             if (p == Page::Video)
                 g.edited = windowSettings().applied;
+            if (p == Page::Character)
+            {
+                g.theirMoves = play_as::choice().theirMoves;
+                ring::open();
+            }
         }
 
         // ---- Video ---------------------------------------------------------------------------------------------------
@@ -272,7 +285,7 @@ namespace shino::menu
         // `repeated`: the presses with a held direction's repeats (the pad's +0x1c), for the field of view's long way.
         void pageInput(uint32_t pressed, uint32_t repeated)
         {
-            if (g.page == Page::Camera && g.row <= FovCutscene)
+            if ((g.page == Page::Camera && g.row <= FovCutscene) || g.page == Page::Character)
                 pressed |= repeated & (kLeft | kRight);
             const int rows = rowCount(g.page);
             if (pressed & (kR1 | kL1))
@@ -292,7 +305,25 @@ namespace shino::menu
             }
             if (pressed & (kTriangle | kCircle))
             {
-                g.page = Page::None;
+                const bool back = g.page == Page::Character && g.fromCheats;
+                g.page = back ? Page::Cheats : Page::None;
+                g.row = back ? int(PlayAs) : 0;
+                g.status.clear();
+                return;
+            }
+            if (g.page == Page::Character)
+            {
+                ring::turn((pressed & kRight) ? 1 : (pressed & kLeft) ? -1 : 0);
+                const play_as::Character &front = play_as::characters()[size_t(ring::front())];
+                if ((pressed & (kUp | kDown)) && front.number > 0)
+                    g.theirMoves = !g.theirMoves;
+                if (pressed & (kUp | kDown | kLeft | kRight))
+                    g.status.clear();
+                if (pressed & kCross)
+                {
+                    play_as::choose({front.number, g.theirMoves});
+                    g.status = "Chosen: from the next mission loaded on";
+                }
                 return;
             }
             if (pressed & kUp)
@@ -328,6 +359,12 @@ namespace shino::menu
                     cheats::setEnabled(toggles[g.row], !cheats::enabled(toggles[g.row]));
                 else if (g.row == PlayAs || g.row == Moves)
                 {
+                    if (g.row == PlayAs && !way && (pressed & kCross)) // the ring of characters
+                    {
+                        open(Page::Character);
+                        g.fromCheats = true;
+                        break;
+                    }
                     if (!way && !(pressed & kCross))
                         break;
                     play_as::Choice c = play_as::choice();
@@ -335,7 +372,7 @@ namespace shino::menu
                     {
                         const auto list = play_as::characters();
                         const int n = int(list.size());
-                        c.character = list[size_t((play_as::indexOf(c.character) + (way ? way : 1) + n) % n)].number;
+                        c.character = list[size_t((play_as::indexOf(c.character) + way + n) % n)].number;
                     }
                     else if (c.character > 0)
                         c.theirMoves = !c.theirMoves;
@@ -437,7 +474,7 @@ namespace shino::menu
             if (!t || t == g_brush || t->width != 256 || t->height != 16 || t->rgba.size() < 256u * 16u)
                 return;
             const uint32_t inside = t->rgba[8 * 256 + 40], outside = t->rgba[8 * 256 + 252];
-            if ((inside >> 24) > 100u && (outside >> 24) < 20u && (inside & 0xFFu) > 100u)
+            if ((inside >> 24) > 60u && (outside >> 24) < 20u && (inside & 0xFFu) > 100u) // (0x58 at its strongest)
                 g_brush = t;
         }
 
@@ -506,29 +543,36 @@ namespace shino::menu
 
         // Colours, as the game modulates its textures (0x80 the texel as it is).
         const uint32_t kText = rgba(0xB0, 0xB0, 0xB0, 0x80), kChosen = rgba(0xE8, 0xE8, 0xE8, 0x80), kDim = rgba(0x68, 0x68, 0x68, 0x80);
-        const uint32_t kValue = rgba(0xD8, 0xC0, 0x90, 0x80), kBrush = rgba(0x88, 0x14, 0x20, 0x80);
+        const uint32_t kValue = rgba(0xD8, 0xC0, 0x90, 0x80), kBrush = rgba(0x88, 0x14, 0x20, 0xB8);
 
-        void drawPage(const Mapper &m, const std::shared_ptr<const Texture> &brush)
+        void drawPage(const Mapper &m, const std::shared_ptr<const Texture> &brush) // (the ring of characters under its page)
         {
             Batch panel, strokes, glyphs;
+            // The brush's stroke lies in the left 5/8 of its texture, thinning out to the right.
+            const auto stroke = [&](float x0, float y0, float x1, float y1) { strokes.quad(m, x0, y0, x1, y1, kBrush, 0, 0, 0.62f, 1); };
+            const bool ringShown = g.page == Page::Character;
+            const float up = ringShown ? 34.0f : 0.0f; // the pages' names out of the characters' way
             // The panel: the paused picture dimmed further, the game's list under it hidden.
-            panel.quad(m, 60, 56, 580, 424, rgba(0, 0, 0, 0xF0));
-            panel.quad(m, 60, 56, 580, 57, rgba(0x70, 0x18, 0x20, 0x60));
-            panel.quad(m, 60, 423, 580, 424, rgba(0x70, 0x18, 0x20, 0x60));
+            if (!ringShown)
+            {
+                panel.quad(m, 60, 56, 580, 424, rgba(0, 0, 0, 0xF0));
+                panel.quad(m, 60, 56, 580, 57, rgba(0x70, 0x18, 0x20, 0x60));
+                panel.quad(m, 60, 423, 580, 424, rgba(0x70, 0x18, 0x20, 0x60));
+            }
             // The pages' names across the top, L1 / R1 at the ends.
             const float title = 22;
             const std::vector<Page> list = pages();
             float x = 320 + 20;
             for (Page p : list)
                 x -= (textWidth(pageName(p), title) + 40) / 2;
-            text(glyphs, m, "L1", 76, 72, 16, kDim);
-            text(glyphs, m, "R1", 564 - textWidth("R1", 16), 72, 16, kDim);
+            text(glyphs, m, "L1", 76, 72 - up, 16, kDim);
+            text(glyphs, m, "R1", 564 - textWidth("R1", 16), 72 - up, 16, kDim);
             for (Page p : list)
             {
                 const float w = textWidth(pageName(p), title);
                 if (p == g.page)
-                    strokes.quad(m, x - 18, 68, x + w + 18, 68 + title + 2, kBrush);
-                text(glyphs, m, pageName(p), x, 69, title, p == g.page ? kChosen : kDim);
+                    stroke(x - 18, 68 - up, x + w + 18, 68 - up + title + 2);
+                text(glyphs, m, pageName(p), x, 69 - up, title, p == g.page ? kChosen : kDim);
                 x += w + 40;
             }
             // The rows.
@@ -540,7 +584,7 @@ namespace shino::menu
             auto row = [&](int i, std::string_view label, const std::string &value, bool available = true) {
                 const float y = top + float(i) * step;
                 if (i == g.row)
-                    strokes.quad(m, left - 30, y - 3, right + 30, y + size + 3, kBrush);
+                    stroke(left - 30, y - 3, right + 30, y + size + 3);
                 text(glyphs, m, label, left, y, size, !available ? kDim : i == g.row ? kChosen : kText);
                 if (!value.empty())
                     text(glyphs, m, value, right - textWidth(value, size), y, size, !available ? kDim : i == g.row ? kChosen : kValue);
@@ -598,6 +642,26 @@ namespace shino::menu
                 row(Complete, "Complete the mission", "");
                 break;
             }
+            case Page::Character: // the ring itself: shino_ring.cpp, under this
+            {
+                const play_as::Character &front = play_as::characters()[size_t(ring::front())];
+                const play_as::Choice who = play_as::choice();
+                const float big = 26, w = textWidth(front.name, big);
+                stroke(320 - w / 2 - 50, 366, 320 + w / 2 + 50, 366 + big + 8);
+                text(glyphs, m, front.name, 320 - w / 2, 370, big, kChosen);
+                text(glyphs, m, "<", 320 - w / 2 - 74, 370, big, kText);
+                text(glyphs, m, ">", 320 + w / 2 + 74 - textWidth(">", big), 370, big, kText);
+                const bool chosen = who.character == front.number && (front.number <= 0 || who.theirMoves == g.theirMoves);
+                std::string line = front.number <= 0 ? std::string("As the game has it") : g.theirMoves ? std::string("With their own moves") : std::string("With the ninja's moves");
+                if (!g.status.empty())
+                    line = g.status;
+                else if (chosen)
+                    line += "   (chosen now)";
+                text(glyphs, m, line, 320 - textWidth(line, 16) / 2, 408, 16, kValue);
+                const std::string_view help = "Left / Right: turn   Up / Down: moves   Cross: play as   Triangle: back";
+                text(glyphs, m, help, 320 - textWidth(help, 14) / 2, 440, 14, kDim);
+                break;
+            }
             case Page::Close:
                 text(glyphs, m, "Close the game? What is not saved is lost.", left, top, size, kText);
                 row(2, "Yes, close the game", "");
@@ -605,10 +669,11 @@ namespace shino::menu
                 break;
             default: break;
             }
-            if (!g.status.empty())
+            if (!g.status.empty() && !ringShown)
                 text(glyphs, m, g.status, 320 - textWidth(g.status, 16) / 2, 352, 16, kValue);
             const std::string_view help = "Up / Down: choose   Left / Right: change   Cross: confirm   Triangle: back";
-            text(glyphs, m, help, 320 - textWidth(help, 14) / 2, 396, 14, kDim);
+            if (!ringShown)
+                text(glyphs, m, help, 320 - textWidth(help, 14) / 2, 396, 14, kDim);
             submit(panel.vertices, nullptr, 0);
             if (brush)
                 submit(strokes.vertices, brush, kBrushKey);
@@ -625,7 +690,7 @@ namespace shino::menu
             Batch glyphs;
             // Under the pause menu's list; on the title between its menu and the copyright lines.
             const bool title = g.where == Where::Title;
-            const std::string_view hint = title ? "R1: Video, Camera, Close Game" : "R1: Video, Camera, Cheats, Close Game";
+            const std::string_view hint = title ? "R1: Video, Camera, Character, Close Game" : "R1: Video, Camera, Cheats, Character, Close Game";
             text(glyphs, m, hint, 320 - textWidth(hint, 15) / 2, title ? 404 : 440, 15, kDim);
             submit(glyphs.vertices, g_font.texture, kFontKey);
         }
@@ -698,7 +763,7 @@ namespace shino::menu
         return true;
     }
 
-    void draw(float width, float height, float narrow)
+    void draw(float width, float height, float narrow, float depthMax)
     {
         // Every frame, whatever is on screen: the game draws text with its font in many places (the boot's screens, the
         // menus, the pause menu), not always where the pages open (the title's own items are pictures). Each texture
@@ -725,6 +790,8 @@ namespace shino::menu
         if (!open)
         {
             g.page = Page::None; // the menu closed (or another of its screens): the port's pages too
+            ring::close();
+            ring::idle();
             return;
         }
         if (!g_font.ok)
@@ -733,6 +800,13 @@ namespace shino::menu
         m.width = width;
         m.height = height;
         m.xs = narrow; // a 4:3 picture's width in the one shown (1: not widescreen)
+        if (g.page == Page::Character)
+            ring::draw(width, height, narrow, depthMax);
+        else
+        {
+            ring::close();
+            ring::idle();
+        }
         if (g.page == Page::None)
             drawHint(m);
         else

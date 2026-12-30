@@ -4,6 +4,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- A screen to choose who you play as: all the characters stand in a circle, in 3D and moving as they do when they wait, and
+  Left and Right turn it. It is the Character page of the pause menu's pages (R1), and of the title's; Cross on the Cheats
+  page's "Play as" opens it too. Up and Down give them the ninja's moves or their own, Cross chooses.
+
+### Fixed
+- The port's pages in the pause menu show the game's brush stroke behind the chosen row again, instead of a plain red bar.
+
 ## [0.1.17] - 2026-12-30
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
