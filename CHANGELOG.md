@@ -4,6 +4,25 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- The launcher's "Where files are kept" (Maintenance) has a button that deletes the old copies left in the folders no longer
+  in use. It shows which ones, how many files, and whether any is newer than yours, and asks first. Only the game's and the
+  launcher's own files go (issue #52).
+
+### Changed
+- "Where files are kept" offers System, Recomp (beside the game) and Other (another folder), in that order. In a folder that
+  already holds other files, yours go in a folder named Shinobido.
+- With a frame rate above 60, flames, smoke, sparks and blood move between the game's frames too, with the rest of the
+  picture: a brazier's flame no longer shakes over its basket when the camera turns (issue #51).
+
+### Fixed
+- When the PC cannot hold 60 frames a second (very wide pictures, big fights), the game no longer runs slow: it keeps its
+  speed and draws fewer frames, and the sound no longer breaks up (issue #62).
+- With the camera's tilting off, the view stays where it is when you let go of the lock-on, instead of tilting down to the
+  ground (issue #24).
+- In very wide pictures, a short hint (the well's) has its whole box, 16:9 wide at most, and the eyes that tell what the
+  enemies saw stay together at the top, in the middle (issue #47).
+
 ## [0.1.18] - 2026-12-30
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
