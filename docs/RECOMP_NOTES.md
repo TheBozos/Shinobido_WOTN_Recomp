@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.115 since 2026-12-29, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.121 since 2026-12-30, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -2152,6 +2152,49 @@ bright (means within 0.4) and sharper, and the RAM the same.
 picture's. In a 4:3 one the pieces keep their places in the middle, and the radar's shift is 0. For tests:
 `SHINO_WIDESCREEN_HUD=4:3` ... `32:9`, `SHINO_FOV`, `SHINO_FOV_HIDEOUT`, `SHINO_FOV_CUTSCENES` (percent),
 `SHINO_CAMERA_FOLLOW=0`, `SHINO_CAMERA_TILT=0`, `SHINO_CAMERA_LOCK=0`, `SHINO_BLUR=0`, `SHINO_BLUR_CUTSCENES=0`.
+
+## Playing as another character (2026-12-30)
+Issue #29. The game has it, hidden: "Goh Model Change" (text next to its list of 33 names; the list at `0x532ba0`: 33 rows
+of 3 shorts, the character's number, its bit in the save's unlocked ones at `0x64fee3`, its name's), opened in the Hideout by
+`0x24e940` with L2 + R2 once the save's byte `0x64fed7` is set, for Goh only. It stores the number at `0x62a006`, the
+player's **looks** (-1: his own; 355, 356 his other clothes and 357 Kinu's come from buttons held as well, `0x2524e0`), and
+the save keeps it. "Play as" (`runtime/shino_play_as.cpp`) offers the same list, everything unlocked, for Goh and Kinu, in
+the window's Cheats tab and the pause menu's page; it is kept in `play_as.ini` and never written to the game's save.
+
+**The way in.** A mission's characters are a list (mission object +0x88: count +8, entries +0xc; an entry: kind +0, type +4,
+flags +0xc, 0x10 "the author fixed the character", which the Mission Editor sets). For the player's (kind 0, type 0) the
+models and motions (`0x14e110`), the wait for them (`0x14d6b0`, `0x14d830`), the sounds (`0x14e260`) and the object
+(`0x14e360`) each work out who he is: type 2 when the save's `0x629ffc` says Kinu, looks from `0x62a006`, then both
+replaced by what `0x2f80a0` answers (two missions: 1 the bear, 337). The port's native sites give the choice's looks there,
+and to the guards (`0x31adb0`: with another's looks he is not known for Goh, the game's own disguise) and their minds'
+data (`0x369850`); the choice is taken when a mission asks for its characters (`0x14dca0`) and held until the next.
+
+**Their own moves.** A character's motions are two rows of `chara/act2mtn.bin` (518 shorts: 518, then one motion an action, -1
+none; the pointer at the character manager +0x830, the row in his record of `chara/chdata.bin`, 252 bytes each). Goh and
+Kinu have 287 of the 517 actions, the ninja bosses 130 to 170, the lords and the guards 70 to 110, the princess 71, the cat 29.
+For Kinu (and the bear, 1) `0x2f80a0` is answered: the game plays them altogether. For the others the motions they have are
+laid over the player's two rows in memory, so what they lack is still his; the rows are put back at the next mission. A
+save state holds the choice in play and both rows ("playas" at the end of the port's section; older states have none).
+
+**The hang it met.** Goh's motions are in memory since the Hideout; Kinu's 300 fill the 40 places of the file queue, and the
+main thread spins for one (`0x1be940`) while the file thread sleeps 5 ms at a time between its looks at the drive
+(`0x162e80`, a timer alarm on the host's clock). Two things went wrong: the spin's own clock ran ahead, 600 fields without a
+frame in two seconds; and the engine read the host's clock twice for an alarm not yet due, so one that came due in between
+was set centuries ahead (BozoEngine PR #446: 3 loads of 8 never ended). In the port that wait now rests half a millisecond a
+pass, its clock the real one.
+A third thing: the game wakes the file thread when the queue's length was 0 at its look before the file is copied in
+(`0x1be974`). The thread ending its last file in between slept over a queue that then filled (3 loads of 35 of Kinu's at 60:
+length 40, the thread on its semaphore). On the PS2 the interrupts are off for the copy, and only a few instructions are
+open to it; the engine switched threads with them off too. The site at
+`0x1bea9c`, where the length grows, decides by the length it finds.
+
+With that, 3 loads of 120 still crashed: the file thread closed its archive (`0x245260`) through an object that held a
+motion's data by then. The engine's option `holdInterruptsOff` (BozoEngine 0.7.121, PR #449; `shino_main.cpp` sets
+it) keeps the other threads out of the game's di ... ei, as the PS2 does: 0 of 180. Which list was
+corrupted was not traced. **With an engine before those two fixes "their own moves" can still stop a load**, about 1 in 4.
+
+All 42 models were played in the editor's test mission (`SHINO_PLAY_AS=<number>[:moves]` for runs): 340, one of Kinu's, stops the
+game, 323 is an oxcart; neither is in the game's list.
 
 ## Next
 

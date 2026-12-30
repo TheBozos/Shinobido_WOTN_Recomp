@@ -6,6 +6,7 @@
 #include "shino_camera.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
+#include "shino_play_as.h"
 
 #include "bozo/render/renderer.h"
 #include "bozo/runtime_api.h"
@@ -89,6 +90,8 @@ namespace shino::menu
             Health,
             Kills,
             Unseen,
+            PlayAs,
+            Moves,
             ToGoal,
             ToItem,
             ToEnemy,
@@ -323,6 +326,22 @@ namespace shino::menu
                 const Cheat toggles[] = {Cheat::InfiniteHealth, Cheat::OneHitKills, Cheat::Unseen};
                 if (g.row <= Unseen && ((pressed & kCross) || way))
                     cheats::setEnabled(toggles[g.row], !cheats::enabled(toggles[g.row]));
+                else if (g.row == PlayAs || g.row == Moves)
+                {
+                    if (!way && !(pressed & kCross))
+                        break;
+                    play_as::Choice c = play_as::choice();
+                    if (g.row == PlayAs)
+                    {
+                        const auto list = play_as::characters();
+                        const int n = int(list.size());
+                        c.character = list[size_t((play_as::indexOf(c.character) + (way ? way : 1) + n) % n)].number;
+                    }
+                    else if (c.character > 0)
+                        c.theirMoves = !c.theirMoves;
+                    play_as::choose(c);
+                    g.status = "From the next mission loaded on";
+                }
                 else if (pressed & kCross)
                 {
                     if (!cheats::player().valid)
@@ -515,7 +534,9 @@ namespace shino::menu
             // The rows.
             // (A long page's closer together, the last one still above the line of help.)
             const float size = 18, top = 118, left = 110, right = 530;
-            const float step = std::min(30.0f, std::floor((370.0f - top) / float(std::max(rowCount(g.page) - 1, 1))));
+            // (The Cheats' above its line of what was done.)
+            const float bottom = g.page == Page::Cheats ? 328.0f : 370.0f;
+            const float step = std::min(30.0f, std::floor((bottom - top) / float(std::max(rowCount(g.page) - 1, 1))));
             auto row = [&](int i, std::string_view label, const std::string &value, bool available = true) {
                 const float y = top + float(i) * step;
                 if (i == g.row)
@@ -568,6 +589,9 @@ namespace shino::menu
                 row(Health, "Infinite health", onOff(Cheat::InfiniteHealth));
                 row(Kills, "One-hit kills", onOff(Cheat::OneHitKills));
                 row(Unseen, "Guards never spot the ninja", onOff(Cheat::Unseen));
+                const play_as::Choice who = play_as::choice();
+                row(PlayAs, "Play as", play_as::characters()[size_t(play_as::indexOf(who.character))].name);
+                row(Moves, "Moves", who.character > 0 && who.theirMoves ? "Theirs" : "The ninja's", who.character > 0);
                 row(ToGoal, "Teleport to the mission's goal", "");
                 row(ToItem, "Teleport to the item", "");
                 row(ToEnemy, "Teleport behind an enemy", "");

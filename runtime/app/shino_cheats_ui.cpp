@@ -1,5 +1,6 @@
 // The window's Cheats tab (F2, beside Controls and Video): ImGui widgets for shino_cheats.h. Only in the window build.
 #include "shino_cheats.h"
+#include "shino_play_as.h"
 
 #include "bozo/app/settings_tabs.h"
 #include "imgui.h"
@@ -23,6 +24,28 @@ namespace shino::cheats
             if (ImGui::Checkbox("Guards never spot the ninja", &unseen))
                 setEnabled(Cheat::Unseen, unseen);
             ImGui::TextDisabled("Nothing of his reaches a guard as a target. They still hear his noises and go to look.");
+
+            ImGui::SeparatorText("Play as");
+            play_as::Choice who = play_as::choice();
+            const auto list = play_as::characters();
+            const int at = play_as::indexOf(who.character);
+            ImGui::SetNextItemWidth(300);
+            if (ImGui::BeginCombo("##character", list[size_t(at)].name, ImGuiComboFlags_HeightLarge))
+            {
+                for (int i = 0; i < int(list.size()); ++i)
+                    if (ImGui::Selectable(list[size_t(i)].name, i == at))
+                    {
+                        who.character = list[size_t(i)].number;
+                        play_as::choose(who);
+                    }
+                ImGui::EndCombo();
+            }
+            ImGui::TextDisabled("In every mission, from the next one loaded on. The guards take a disguised Goh for someone else.");
+            ImGui::BeginDisabled(who.character <= 0);
+            if (ImGui::Checkbox("With their own moves (experimental)", &who.theirMoves))
+                play_as::choose(who);
+            ImGui::EndDisabled();
+            ImGui::TextDisabled("Without it, only the looks change. With it, some have no moves for a wall, a ledge or a finish.");
 
             ImGui::SeparatorText("Teleport");
             const Player p = player();

@@ -4,6 +4,7 @@
 // modelled. From Onimusha_Recomp's runtime/oni_audio.cpp.
 #include "shino_audio_modules.h"
 #include "shino_gs.h"
+#include "shino_play_as.h"
 #include "shino_port.h"
 #include "bozo/audio/mixer.h"
 #include "bozo/libs/guest.h"
@@ -151,6 +152,11 @@ namespace shino
                           // VU1 and the VIFs: states saved before them end here.
                           if (!a.loading() || a.sectionLeft() > 0)
                               vif::serialize(a);
+                          // Who the player is: states saved before end here (Goh).
+                          if (!a.loading() || a.sectionLeft() > 0)
+                              play_as::serialize(a);
+                          else
+                              play_as::forget();
                       },
                       [] { return sound ? sound->unsaveable() : std::string(); }});
     }

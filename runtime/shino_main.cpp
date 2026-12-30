@@ -12,6 +12,7 @@
 #include "shino_cheats.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
+#include "shino_play_as.h"
 #include "shino_native3d.h"
 #include "shino_functions.h"
 #include "shino_port.h"
@@ -212,6 +213,9 @@ int main(int argc, char **argv)
     useStagedFolder(options); // (a release's game folder: shino.elf, disc.iso and shino_symbols.txt beside it)
     // The boot waits for the IOP sound modules' RPC servers before any frame ends: they advance while it waits.
     options.advanceLibrariesWhileStalled = true;
+    // The game's threads share lists behind di ... ei (the heap, the files to load): no other thread comes in between, as
+    // on the PS2 (a load of 300 motions crashed about 1 time in 40).
+    options.holdInterruptsOff = true;
     options.frames = window ? 0 : 600;
     options.printGameOutput = true;
     std::string wav, dumpRam;
@@ -661,7 +665,10 @@ int main(int argc, char **argv)
         shino::cheats::registerMenu(); // the Cheats tab (F2)
         // The Camera tab (F2) and page; a hidden run leaves the player's options alone, as his video.ini
         if (!windowOptions.hidden && !bozo::app::userDirectory().empty())
+        {
             shino::camera::useFile(bozo::app::userDirectory() / "camera.ini");
+            shino::play_as::useFile(bozo::app::userDirectory() / "play_as.ini"); // the Cheats tab's "Play as"
+        }
         shino::camera::registerMenu();
         // The pause menu's Video page edits the same settings as the Video tab (posted to the window's thread, saved).
         shino::menu::setVideoAccess(&bozo::app::video::shared, &bozo::app::video::post);

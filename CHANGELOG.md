@@ -5,6 +5,9 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ## [Unreleased]
 
 ### Added
+- Play as another character (issue #29): in F2's Cheats tab, or the Cheats page of the game's pause menu, choose one of 32,
+  Kinu, Zaji, Ageha, the lords, their warriors, a barbarian, the princess, the bear... from the next mission loaded on. He
+  keeps the ninja's moves; "their own moves" gives him his (experimental: many have none for a wall, a ledge or a finish).
 - Three more switches for the camera, in F2's Camera tab and in the game's pause menu (issue #28): "Moves off when close to
   him", "Tilts when he hangs" (from an edge) and "Stays tilted after a kill" (from above, locked on). On, the camera is the
   game's own.
