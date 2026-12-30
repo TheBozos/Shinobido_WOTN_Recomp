@@ -103,6 +103,10 @@ namespace shino::ring
             float clock = 0;
             uint32_t closed = 0; // frames since the page went
             bool open = false;
+            // They come in from the front one outwards, a few a frame: all at once, their textures' way to the GPU held the
+            // picture for a tenth of a second.
+            int opened = 0;               // the front one then
+            int shown = 0;                // how far from him they are drawn
         } g;
 
         void place()
@@ -374,6 +378,8 @@ namespace shino::ring
         g.turned = g.target = g.angle[size_t(g.front)];
         g.size = sizeOf(play_as::characters()[size_t(g.front)].number);
         g.open = true;
+        g.opened = g.front;
+        g.shown = 0;
         g.closed = 0;
         std::lock_guard guard(g_loading.lock);
         g_loading.from = g.front;
@@ -437,7 +443,8 @@ namespace shino::ring
         const float edge = 320.0f / narrow / v.focal; // the picture's side, a unit away
         for (size_t i = 0; i < characters.size(); ++i)
         {
-            if (!characters[i])
+            const int n = int(characters.size()), away = std::abs(int(i) - g.opened);
+            if (!characters[i] || std::min(away, n - away) > g.shown)
                 continue;
             const float angle = std::remainder(g.angle[i] - g.turned, 2 * kPi);
             // The one coming to the front takes a step out of the ring.
@@ -447,6 +454,7 @@ namespace shino::ring
                 continue;
             shown.push_back(one);
         }
+        ++g.shown;
         std::sort(shown.begin(), shown.end(), [](const One &a, const One &b) { return a.distance > b.distance; }); // the farthest first: hair
         for (const One &one : shown)
         {
