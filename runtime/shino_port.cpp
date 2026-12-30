@@ -867,7 +867,15 @@ namespace shino
             case 0x00137d58u: // native site: lwc1 f1,0x14(s0): the ground's normal's y (0x137a40)
             case 0x0013b5ccu: // native site: lwc1 f1,0x104(sp): the same, locked on
             {
-                if (pc == 0x00137d58u ? camera::tilts() : camera::locks())
+                const bool ground = pc == 0x00137d58u;
+                if (!camera::tilts()) // (the lock-on's tilt becomes the player's own as he lets go: issue #24)
+                {
+                    if (ground)
+                        camera::lockLetGo(bozo::port::vblankCount(rt), rdram, ctx->r[17].uw[0] & 0x1FFFFFFu);
+                    else if (camera::locks())
+                        camera::lockTilts(bozo::port::vblankCount(rt), rdram, ctx->r[17].uw[0] & 0x1FFFFFFu);
+                }
+                if (ground ? camera::tilts() : camera::locks())
                     return false;
                 uint8_t *slope = rdram + ((ctx->r[17].uw[0] + 0x54u) & 0x1FFFFFFu);
                 float pitch;

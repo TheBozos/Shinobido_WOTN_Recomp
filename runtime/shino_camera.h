@@ -65,6 +65,10 @@ namespace shino::camera
     // A scene's camera (a finishing move's: modes 6 and 7) ends: the slope's pitch (the mode object's +0x54) as it was before
     // the lock-on tilted it, when it was not the ground's camera that filmed the move.
     void sceneEnds(uint64_t vblank, uint8_t *rdram, uint32_t mode);
+    // With the tilting off, the tilt a lock-on gave the view (the mode object's +0x54) as he lets go: it goes into the
+    // player's own pitch (+0x4c), so the view stays as it was, and is the lock-on's again when he locks on next.
+    void lockTilts(uint64_t vblank, uint8_t *rdram, uint32_t mode); // each frame locked on
+    void lockLetGo(uint64_t vblank, uint8_t *rdram, uint32_t mode); // each frame on the ground, not locked on
     // The camera's matrix (`view`: the eye at +0x30, the point it looks at at +0x40), before its mode moves it this frame.
     void before(uint64_t vblank, const uint8_t *rdram, uint32_t view);
     // How the game eases the eye: towards `rest` from the point it looks at, by `least` units and `share` of what is left.

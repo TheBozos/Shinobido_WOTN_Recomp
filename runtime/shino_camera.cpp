@@ -260,6 +260,47 @@ namespace shino::camera
             return;
         std::memcpy(rdram + mode + 0x54u, &g_groundPitch, 4);
     }
+    namespace
+    {
+        struct LockTilt
+        {
+            uint64_t vblank = ~0ull;        // the last frame locked on
+            float pitch = 0.0f, given = 0.0f; // the player's pitch as he let go, and the lock-on's tilt added to it
+        } g_lockTilt;
+    }
+    void lockTilts(uint64_t vblank, uint8_t *rdram, uint32_t mode)
+    {
+        LockTilt &l = g_lockTilt;
+        if (l.given != 0.0f)
+        {
+            float pitch, slope;
+            std::memcpy(&pitch, rdram + mode + 0x4cu, 4);
+            std::memcpy(&slope, rdram + mode + 0x54u, 4);
+            // (what is left of it: he may have moved the view since, and the game keeps it within its limits)
+            const float side = l.given > 0.0f ? 1.0f : -1.0f;
+            const float back = side * std::clamp((pitch - l.pitch) * side, 0.0f, std::fabs(l.given));
+            pitch -= back, slope += back;
+            std::memcpy(rdram + mode + 0x4cu, &pitch, 4);
+            std::memcpy(rdram + mode + 0x54u, &slope, 4);
+            l.given = 0.0f;
+        }
+        l.vblank = vblank;
+    }
+    void lockLetGo(uint64_t vblank, uint8_t *rdram, uint32_t mode)
+    {
+        LockTilt &l = g_lockTilt;
+        const bool justNow = vblank >= l.vblank && vblank - l.vblank <= kLastFrame;
+        l.vblank = ~0ull;
+        if (!justNow)
+            return;
+        float pitch, slope;
+        std::memcpy(&pitch, rdram + mode + 0x4cu, 4);
+        std::memcpy(&slope, rdram + mode + 0x54u, 4);
+        l.pitch = pitch, l.given = slope;
+        pitch += slope, slope = 0.0f; // (the game keeps the sum within the player's limits itself, right after)
+        std::memcpy(rdram + mode + 0x4cu, &pitch, 4);
+        std::memcpy(rdram + mode + 0x54u, &slope, 4);
+    }
     void before(uint64_t vblank, const uint8_t *rdram, uint32_t view)
     {
         g_before.vblank = vblank;
