@@ -19,6 +19,8 @@
 #include "shino_functions.h"
 #include "shino_port.h"
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -26,6 +28,7 @@
 #include <exception>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -316,6 +319,13 @@ int main(int argc, char **argv)
     // SHINO_REAL_TIME=0: a window run on the EE clock alone (nothing host-timed: the same frames as headless), for
     // captures to compare between builds or modes.
     options.realTime = window && !(std::getenv("SHINO_REAL_TIME") && *std::getenv("SHINO_REAL_TIME") == '0');
+    // A frame that takes the PC longer than the console's fields: the game's clock keeps the PC's time all the same, so
+    // the next frames span more fields and step the game further, as the console's slow frames do (its frame timer
+    // counts them), and the sound, made on that clock, does not run dry. Without it the game went on in slow motion and
+    // the sound broke up (issue #62: 40 frames a second at 48:9). The engine charges the time at a frame's end outside
+    // the interrupt handlers; this game's frames all end in one, so the port does (onFrame below, shino::owe), and the
+    // engine only lets the sound catch up as far. SHINO_KEEP_TIME=0: as before.
+    options.hostTimeClock = options.realTime && !(std::getenv("SHINO_KEEP_TIME") && *std::getenv("SHINO_KEEP_TIME") == '0');
     options.gameTag = "SCES-53931"; // a save state loads only into Shinobido
     bozo::host::FreeHost host(options);
     // The pause menu's Close Game (shino_menu.cpp): the run ends at the frame's end, as the window's close does.
@@ -357,7 +367,11 @@ int main(int argc, char **argv)
     const bool capFromEnvironment = std::getenv("PS2X_FRAME_CAP") != nullptr;
     if (!capFromEnvironment)
         pacer.setCap(fps60 ? 60 : 25);
-    uint64_t lastFrameCycles = 0;
+    uint64_t lastFrameCycles = 0, lastCharged = 0;
+    bozo::host::HostClock hostClock; // the game's clock behind the PC's (options.hostTimeClock)
+    std::chrono::steady_clock::time_point lastFrameEnd{};
+    constexpr double kField = 294912000.0 / 60.0;  // the EE's cycles in a 60th of a second
+    double livedByPc = 0.0, livedByGame = 0.0; // 60ths of a second since hostClock was told
     host.onFrame = [&](uint64_t f, const R5900Context *ctx)
     {
         if (static bool rateSet = false; !rateSet) // a save state keeps the field rate it was made with: this run's
@@ -374,9 +388,29 @@ int main(int argc, char **argv)
             // the fields at the kernel's own rate: 60 a second in play at 60, but PAL's 50 while a movie plays (a
             // fixed 60 ran the movies a fifth fast in the window, and a fifth of their sound was cut to keep up)
             const uint64_t field = d.kernel().field() ? d.kernel().field() : options.framePeriodCycles;
-            const double fields = double(now - lastFrameCycles) / double(field);
-            const uint32_t spanned = static_cast<uint32_t>(std::clamp(fields + 0.5, 1.0, 10.0));
-            pacer.setCap(static_cast<uint32_t>(294912000.0 / double(spanned * field) + 0.5));
+            const double spanned = std::floor(std::clamp(double(now - lastFrameCycles) / double(field) + 0.5, 1.0, 10.0));
+            // Fields charged for time the PC has already spent are not waited for again.
+            const uint64_t charged = shino::chargedCycles();
+            const double held = std::max(0.05, spanned - double(charged - std::exchange(lastCharged, charged)) / double(field));
+            pacer.setCap(static_cast<uint32_t>(294912000.0 / (held * double(field)) + 0.5));
+            if (options.hostTimeClock)
+            {
+                // This frame's time on the PC (with the wait for the one before) against its fields'. A quarter of a
+                // second and more (a pause, a load) is not made up.
+                const auto ended = std::chrono::steady_clock::now();
+                const double seconds = std::chrono::duration<double>(ended - lastFrameEnd).count();
+                if (lastFrameEnd != std::chrono::steady_clock::time_point{} && seconds < 0.25 && !shino::moviePlaying())
+                {
+                    livedByPc += seconds * 60.0;
+                    livedByGame += held * double(field) / kField;
+                    if (!shino::owing()) // (else with the next frame's)
+                        shino::owe(static_cast<uint64_t>(hostClock.frame(std::exchange(livedByPc, 0.0), std::exchange(livedByGame, 0.0)) * kField));
+                }
+                if (static const bool trace = std::getenv("SHINO_TRACE_PACE") != nullptr; trace)
+                    std::printf("[shino:pace] %.2f ms, %.0f fields, held %.2f, behind %.2f, owed %d\n", seconds * 1000.0, spanned, held,
+                                hostClock.lag(), int(shino::owing()));
+                lastFrameEnd = ended;
+            }
         }
         lastFrameCycles = now;
         // The memory card's dates (the date a file made or written gets: the Mission Editor's "Save Date"): the engine's

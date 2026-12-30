@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace shino
 {
@@ -39,6 +40,7 @@ namespace shino
         {
             uint64_t passes = 0, skips = 0, cycles = 0, withCallback = 0;
         } g_wait;
+        uint64_t g_owed = 0, g_charged = 0; // owe, chargedCycles (the game's thread)
 
         // The mission flow's last state (the native site 0x180484), read by the runner's pad assist.
         std::atomic<uint32_t> g_missionFlowState{0};
@@ -1513,7 +1515,14 @@ namespace shino
                 const bool waiting = shown != queued || rdram[(gp - 0x6800u) & 0x1FFFFFFu] != 0;
                 static const bool skip = std::getenv("SHINO_NO_WAIT_SKIP") == nullptr;
                 const bool callback = w(gp - 0x6854u) != 0;
-                if (waiting && callback)
+                if (g_owed != 0)
+                {
+                    // The PC's time the frames before took too long: the fields it is worth pass here, and the game's
+                    // frame timer counts them (issue #62).
+                    bozo::port::accountCycles(rt, ctx, g_owed);
+                    g_charged += std::exchange(g_owed, 0);
+                }
+                else if (waiting && callback)
                     ++g_wait.withCallback;
                 else if (waiting && skip)
                 {
@@ -1683,6 +1692,10 @@ namespace shino
         static const bool on = !(std::getenv("SHINO_60FPS") && *std::getenv("SHINO_60FPS") == '0');
         return on;
     }
+
+    void owe(uint64_t cycles) { g_owed += cycles; }
+    bool owing() { return g_owed != 0; }
+    uint64_t chargedCycles() { return g_charged; }
 
     void reportWait()
     {

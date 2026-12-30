@@ -1768,8 +1768,20 @@ namespace shino::gs
             const auto w = [](const float *m, const Vertex &v) { return m[3] * v.x + m[7] * v.y + m[11] * v.z + m[15]; };
             const auto x = [&](const float *m, const Vertex &v) { return m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12] - half * w(m, v); };
             for (size_t t = 0; t + 2 < triangles.size(); t += 3)
+            {
+                // Most have nothing to show, all of them behind the camera in both frames: seen by their corners alone, not
+                // cut plane by plane (9 % of the game thread's time in the castle at 48:9; issue #62).
+                const float n0 = w(newer, triangles[t]), n1 = w(newer, triangles[t + 1]), n2 = w(newer, triangles[t + 2]);
+                if (n0 > 1.01f && n1 > 1.01f && n2 > 1.01f)
+                    continue;
+                const float o0 = w(older, triangles[t]), o1 = w(older, triangles[t + 1]), o2 = w(older, triangles[t + 2]);
+                const float furthest = std::max({o0, o1, o2}), closest = std::min({o0, o1, o2});
+                if (furthest < std::min(nearest, 1.001f))
+                    continue;
                 for (int part = 0; part < (share < 1.0f ? 3 : 1); ++part) // past the plane; nearer, to the left and to the right
                 {
+                    if (part == 0 ? furthest < 1.001f : furthest < nearest || closest > 1.001f)
+                        continue;
                     // (the newer's plane a hundredth over the cut's: no seam between the two)
                     const auto inside = [&](int plane, const Vertex &v) {
                         switch (plane)
@@ -1812,6 +1824,7 @@ namespace shino::gs
                         for (const uint32_t k : {0u, i, i + 1u})
                             out.push_back(poly[k]);
                 }
+            }
         }
     }
 
