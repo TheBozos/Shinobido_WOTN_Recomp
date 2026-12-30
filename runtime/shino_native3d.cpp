@@ -2014,6 +2014,45 @@ namespace shino::native3d
                 sizeAt += strides[2];
             }
         }
+        // The chunk's particles where they are in the world, and the camera's matrix, to GS pixels times w: for the frames
+        // drawn between the game's. False when the view cannot be turned back (then drawn as they are on the screen).
+        bool spriteWorld(const vu::Unit &v, const SpriteSetup &s, uint32_t top, uint32_t count, float matrix[16],
+                         std::vector<gs::WorldSprite> &out)
+        {
+            const F4 *rows[4] = {&s.r28, &s.r29, &s.r30, &s.r31};
+            for (int c = 0; c < 4; ++c)
+            {
+                const F4 &r = *rows[c];
+                for (int i = 0; i < 3; ++i)
+                    matrix[4 * c + i] = r[i] * s.v23[i] + s.v25[i] * r[3];
+                matrix[4 * c + 3] = r[3];
+            }
+            // a step along the picture's x (y), at the same depth: d with x(d) = 1 (0), y(d) = 0 (1), w(d) = 0
+            const double x[3] = {s.r28[0], s.r29[0], s.r30[0]}, y[3] = {s.r28[1], s.r29[1], s.r30[1]}, w[3] = {s.r28[3], s.r29[3], s.r30[3]};
+            const auto cross = [](const double *a, const double *b, double *r) {
+                r[0] = a[1] * b[2] - a[2] * b[1], r[1] = a[2] * b[0] - a[0] * b[2], r[2] = a[0] * b[1] - a[1] * b[0];
+            };
+            double across[3], down[3];
+            cross(y, w, across);
+            cross(w, x, down);
+            const double whole = x[0] * across[0] + x[1] * across[1] + x[2] * across[2];
+            if (!(std::fabs(whole) > 1e-9))
+                return false;
+            const uint32_t stride = word(v, 1003, 2) & 0xFFFFu;
+            out.resize(count);
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                gs::WorldSprite &o = out[k];
+                o.size[0] = lane(v, top + 156u + k * stride, 0), o.size[1] = lane(v, top + 156u + k * stride, 1);
+                for (int i = 0; i < 3; ++i)
+                {
+                    o.at[i] = lane(v, top + k, i);
+                    o.across[i] = static_cast<float>(across[i] / whole * s.v26[0] * o.size[0]);
+                    o.down[i] = static_cast<float>(down[i] / whole * s.v26[1] * o.size[1]);
+                }
+            }
+            return true;
+        }
         // The vertices from the packets as they stand in VU1 memory (the second corner's Q the word there)
         void spriteVertices(const vu::Unit &v, uint32_t at, uint32_t count, std::vector<gs::ScreenVertex> &vertices)
         {
@@ -2088,6 +2127,9 @@ namespace shino::native3d
         spriteChunk(v, st.s, top, count, packets, masks, vertices);
         g_spriteStats.particles += count;
         g_spriteLast = {true, st.b14, top, count};
+        static std::vector<gs::WorldSprite> world;
+        float camera[16];
+        const bool inWorld = submit && count != 0u && gs::drawsBetween() && spriteWorld(v, st.s, top, count, camera, world);
         if (!verifying) // the packets in VU1 memory as the program leaves them (the masks of its stores)
             for (size_t k = 0; k < packets.size(); ++k)
                 for (int i = 0; i < 4; ++i)
@@ -2096,7 +2138,11 @@ namespace shino::native3d
         if (submit)
         {
             spriteVertices(v, st.b14, count, vertices);
-            gs::screenPrimitives(word(v, 1018, 1) >> 15 & 0x7FFu, vertices.data(), static_cast<uint32_t>(vertices.size()));
+            const uint64_t prim = word(v, 1018, 1) >> 15 & 0x7FFu;
+            if (inWorld && (prim & 7u) == 6u)
+                gs::worldSprites(prim, camera, world.data(), vertices.data(), count, pc == 0u);
+            else
+                gs::screenPrimitives(prim, vertices.data(), static_cast<uint32_t>(vertices.size()));
         }
         st.b12 = st.b13;
         --st.chunks;

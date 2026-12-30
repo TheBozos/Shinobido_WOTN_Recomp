@@ -441,6 +441,11 @@ struct App
     std::atomic<bool> moveFinished{false}, moveCancel{false};
     std::atomic<size_t> moveCopied{0};
     std::thread mover;
+    // The folders no longer in use that still hold files (read when the page opens), and their deletion (a thread too).
+    std::vector<data_folder::Old> oldCopies;
+    bool askDelete = false, deleting = false;
+    bool moveDeleted = false; // moveError is of a deletion
+    std::atomic<size_t> deletedFiles{0};
     std::string sourceCommit, sourceVersion, builtCommit;
     bool runCounted = false; // this build run's time is already in cfg.pendingSeconds
     // "What's new": CHANGELOG.md's section for the installed version (the release's top folder, else source\).
@@ -536,6 +541,8 @@ struct App
         if (!moveError.empty())
             return;
         saveConfig();
+        oldCopies.clear();
+        moveDeleted = false;
         moveTo = folder;
         moving = true;
         moveOk = false;
@@ -559,6 +566,21 @@ struct App
             return;
         mover.join();
         moving = false;
+        if (deleting)
+        {
+            deleting = false;
+            if (moveOk)
+                moveNote = std::string(L("Files deleted: ", "Fichiers supprimés : ")) + std::to_string(deletedFiles);
+            std::vector<std::string> left; // (one unplugged or not emptied is kept in mind)
+            for (const std::string &folder : cfg.oldFolders)
+                if (std::error_code ec; fs::exists(plat::path(folder), ec) || !fs::exists(plat::path(folder).root_path(), ec))
+                    left.push_back(folder);
+            cfg.oldFolders = left;
+            saveConfig();
+            lookForOldCopies();
+            return;
+        }
+        lookForOldCopies();
         if (!moveOk)
             return; // the old folder stays in use
         if (!data_folder::choose(p.release, moveTo))
@@ -567,10 +589,58 @@ struct App
             return;
         }
         const std::string old = p.user;
+        std::vector<std::string> before = cfg.oldFolders;
+        before.push_back(old);
         useDataFolder();
+        // Folders of the player's choice are kept in mind; the system's and the one beside the game need no note.
+        cfg.oldFolders.clear();
+        for (const std::string &folder : before)
+            if (folder != p.user && folder != plat::standardUserDirectory() && folder != data_folder::portable(p.release) &&
+                std::find(cfg.oldFolders.begin(), cfg.oldFolders.end(), folder) == cfg.oldFolders.end())
+                cfg.oldFolders.push_back(folder);
+        saveConfig();
+        lookForOldCopies();
         phase = !missingPart.empty() ? Phase::Incomplete : cfg.disc.empty() ? Phase::Welcome : Phase::Ready;
         moveNote = std::string(L("Files copied: ", "Fichiers copiés : ")) + std::to_string(moveCopied) +
-                   L(". The old folder is left as it was: ", ". L'ancien dossier reste tel quel : ") + old;
+                   L(". The old folder still has its own.", ". L'ancien dossier garde les siens.");
+    }
+
+    void lookForOldCopies()
+    {
+        oldCopies.clear();
+        if (data_folder::forced())
+            return;
+        std::vector<std::string> folders{plat::standardUserDirectory(), data_folder::portable(p.release)};
+        folders.insert(folders.end(), cfg.oldFolders.begin(), cfg.oldFolders.end());
+        for (const std::string &folder : folders)
+            if (const data_folder::Old old = data_folder::look(folder, p.user); old.files)
+                oldCopies.push_back(old);
+    }
+
+    // The old copies deleted: what the page lists, no more.
+    void deleteOldCopies()
+    {
+        if (!canMoveData() || oldCopies.empty())
+            return;
+        moveNote.clear();
+        moveError.clear();
+        moving = deleting = moveDeleted = true;
+        moveOk = false;
+        moveFinished = false;
+        deletedFiles = 0;
+        if (mover.joinable())
+            mover.join();
+        mover = std::thread(
+            [this, copies = oldCopies, now = p.user]
+            {
+                std::string error;
+                bool ok = true;
+                for (const data_folder::Old &old : copies)
+                    ok = data_folder::removeOld(old.folder, now, deletedFiles, error) && ok;
+                moveError = error;
+                moveOk = ok;
+                moveFinished = true;
+            });
     }
 
     // -- updates
@@ -1611,8 +1681,13 @@ static void drawTextures(App &app, float inner)
 // "Where files are kept": beside the game, in a folder of the player's choice, or in the system's.
 static void drawDataFolder(App &app, float inner)
 {
+    // Back on the heading's line: with old copies listed the page fills the window.
+    const ImVec2 top = ImGui::GetCursorPos();
+    ImGui::SetCursorPos(ImVec2(top.x + inner - S(110), top.y));
+    if (ui::button(L("Back", "Retour"), ImVec2(S(110), S(36)), ui::Kind::Normal, !app.moving, 17))
+        app.dataPage = false;
+    ImGui::SetCursorPos(top);
     heading(L("Where files are kept", "Où sont les fichiers"));
-    gap(2);
     ui::textWrapped(L("Memory cards, save states, settings, logs and texture packs. When you change the folder, your files are copied "
                       "to the new one. If it has older ones, they are set aside in \"replaced\"; nothing is deleted.",
                       "Cartes mémoire, sauvegardes rapides, réglages, journaux et packs de textures. Si vous changez de dossier, vos "
@@ -1628,21 +1703,49 @@ static void drawDataFolder(App &app, float inner)
     const auto row = [&](const char *label, const char *what, bool enabled) { return actionRow(inner, label, what, enabled, ui::Kind::Normal); };
     std::string what = std::string(L("Portable: everything stays together, to move or back up in one go. ",
                                      "Portable : tout reste ensemble, à déplacer ou sauvegarder d'un coup. ")) + portable;
-    if (row(L("Beside the game", "À côté du jeu"), what.c_str(), can && app.p.user != portable))
+    if (row(L("System", "Système"), (std::string(L("The system's folder for programs' files. ", "Le dossier du système pour les fichiers des programmes. ")) + standard).c_str(),
+            can && app.p.user != standard))
+        app.startMove(standard);
+    if (row(L("Recomp (beside the game)", "Recomp (à côté du jeu)"), what.c_str(), can && app.p.user != portable))
         app.startMove(portable);
-    if (row(L("Another folder\xE2\x80\xA6", "Un autre dossier\xE2\x80\xA6"), L("Choose any folder you can write in.", "Choisissez un dossier où vous pouvez écrire."), can))
+    if (row(L("Other (another folder\xE2\x80\xA6)", "Autre (un autre dossier\xE2\x80\xA6)"),
+            L("Any folder you can write in. If it holds other files, a folder named Shinobido is made in it.",
+              "N'importe quel dossier où vous pouvez écrire. S'il contient d'autres fichiers, un dossier Shinobido y est créé."),
+            can))
     {
         std::string error;
         const std::string folder = win::pickFolder(app.p.user, error);
         if (!error.empty())
             app.moveError = error;
-        app.startMove(folder);
+        else if (!folder.empty())
+            app.startMove(data_folder::within(folder));
     }
-    if (row(L("The system's folder", "Dossier du système"), standard.c_str(), can && app.p.user != standard))
-        app.startMove(standard);
+    if (!app.oldCopies.empty())
+    {
+        size_t files = 0;
+        uint64_t bytes = 0;
+        std::string where;
+        for (const data_folder::Old &old : app.oldCopies)
+        {
+            files += old.files;
+            bytes += old.bytes;
+            where += (where.empty() ? "" : "\n") + old.folder;
+        }
+        char size[96];
+        std::snprintf(size, sizeof(size), L("%zu files, %.1f MB, in folders no longer in use:\n", "%zu fichiers, %.1f Mo, dans des dossiers qui ne servent plus :\n"),
+                      files, double(bytes) / 1e6);
+        if (actionRow(inner, L("Delete old copies\xE2\x80\xA6", "Supprimer les copies\xE2\x80\xA6"), (size + where).c_str(), can, ui::Kind::Danger))
+            app.askDelete = true;
+    }
     gap(4);
     if (data_folder::forced())
         ui::textWrapped(L("Set by PS2X_USER_DIR: it cannot be changed here.", "Fixé par PS2X_USER_DIR : non modifiable ici."), 17, ui::color::inkDim);
+    else if (app.deleting)
+    {
+        char text[96];
+        std::snprintf(text, sizeof(text), L("Deleting\xE2\x80\xA6 %zu files", "Suppression\xE2\x80\xA6 %zu fichiers"), app.deletedFiles.load());
+        ui::text(text, 17, ui::color::ink);
+    }
     else if (app.moving)
     {
         char text[96];
@@ -1650,14 +1753,13 @@ static void drawDataFolder(App &app, float inner)
         ui::text(text, 17, ui::color::ink);
     }
     else if (!app.moveError.empty())
-        noteBox(L("The folder was not changed.", "Le dossier n'a pas été changé."), app.moveError, ui::color::early, inner);
+        noteBox(app.moveDeleted ? L("Some files could not be deleted.", "Des fichiers n'ont pas pu être supprimés.")
+                                : L("The folder was not changed.", "Le dossier n'a pas été changé."),
+                app.moveError, ui::color::early, inner);
     else if (!app.moveNote.empty())
         ui::textWrapped(app.moveNote.c_str(), 17, ui::color::good);
     else if (!app.dataProblem.empty())
         noteBox(L("The folder asked for cannot be used.", "Le dossier demandé est inutilisable."), app.dataProblem, ui::color::early, inner);
-    gap(6);
-    if (ui::button(L("Back", "Retour"), ImVec2(S(150), S(44)), ui::Kind::Quiet, !app.moving, 18))
-        app.dataPage = false;
 }
 
 static void drawMaintenance(App &app, float inner)
@@ -1685,6 +1787,7 @@ static void drawMaintenance(App &app, float inner)
         app.dataPage = true;
         app.moveNote.clear();
         app.moveError.clear();
+        app.lookForOldCopies();
     }
     if (row(L("Open game logs", "Journaux du jeu"), L("What the game wrote, and crash reports.", "Ce que le jeu a écrit, et les rapports de plantage."),
             true))
@@ -1823,6 +1926,61 @@ static void drawFrame(App &app)
         ImGui::EndPopup();
     }
 
+    // The old copies of the player's files (Maintenance, "Where files are kept"): deleted once the player says so.
+    if (app.askDelete)
+    {
+        ImGui::OpenPopup("##deleteold");
+        app.askDelete = false;
+    }
+    ImGui::SetNextWindowPos(ImVec2(W / 2, H / 2), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    const float askW = std::min(W - 2 * S(40), S(760));
+    ImGui::SetNextWindowSize(ImVec2(askW, 0));
+    if (ImGui::BeginPopupModal("##deleteold", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        heading(L("Delete the old copies?", "Supprimer les anciennes copies ?"));
+        size_t only = 0;
+        for (const data_folder::Old &old : app.oldCopies)
+        {
+            only += old.only;
+            char size[64];
+            std::snprintf(size, sizeof(size), L(" (%zu files, %.1f MB)", " (%zu fichiers, %.1f Mo)"), old.files, double(old.bytes) / 1e6);
+            ui::textWrapped((old.folder + size).c_str(), 17, ui::color::ink);
+        }
+        gap(4);
+        ui::textWrapped((std::string(L("The memory cards, save states, settings, logs and textures in there are deleted for good. The folder in "
+                                       "use is not touched: ",
+                                       "Les cartes mémoire, sauvegardes rapides, réglages, journaux et textures qui s'y trouvent sont supprimés "
+                                       "définitivement. Le dossier utilisé n'est pas touché : ")) +
+                         app.p.user)
+                            .c_str(),
+                        17, ui::color::inkDim);
+        if (only)
+        {
+            char text[256];
+            std::snprintf(text, sizeof(text),
+                          L("Careful: %zu of these files are newer than the ones in use, or are not there.",
+                            "Attention : %zu de ces fichiers sont plus récents que ceux utilisés, ou n'y sont pas."),
+                          only);
+            ui::textWrapped(text, 18, ui::color::early);
+        }
+        ui::textWrapped(L("If another copy of this port is installed on this PC, it may still use the system's folder.",
+                          "Si une autre copie de ce portage est installée sur ce PC, elle utilise peut-être encore le dossier du système."),
+                        16, ui::color::inkFaint);
+        gap(8);
+        if (ui::button(L("Keep them", "Les garder"), ImVec2(S(200), S(48)), ui::Kind::Primary) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+            ImGui::CloseCurrentPopup();
+        ImGui::SetItemDefaultFocus();
+        ImGui::SameLine(0, S(12));
+        if (ui::button(L("Delete", "Supprimer"), ImVec2(S(200), S(48)), ui::Kind::Danger))
+        {
+            app.deleteOldCopies();
+            ImGui::CloseCurrentPopup();
+        }
+        if (app.deleting || app.oldCopies.empty()) // (the self test)
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
     // "What's new": the changelog's section for the installed version (shipped CHANGELOG.md), as plain text.
     if (app.openWhatsNew)
     {
@@ -1947,7 +2105,7 @@ struct Selftest
         steps.push_back(shot("s2b-textures"));
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("s3-maintenance"));
-        steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; return true; }});
+        steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; app.lookForOldCopies(); return true; }});
         steps.push_back(shot("s3b-data-folder"));
         steps.push_back({"french data folder", [](App &, double) { g_fr = true; return true; }});
         steps.push_back(shot("s3c-data-folder-fr"));
@@ -1971,6 +2129,26 @@ struct Selftest
                                  }});
                 steps.push_back(shot(beside ? "s3d-beside-the-game" : "s3e-back"));
             }
+        if (moveTest) // the copies left beside the game deleted, and nothing in the folder in use
+        {
+            steps.push_back({"old copies", [](App &app, double) { app.askDelete = !app.oldCopies.empty(); return true; }});
+            steps.push_back(shot("s3f-delete-question"));
+            steps.push_back({"old copies deleted", [this](App &app, double t)
+                             {
+                                 if (t == 0.0)
+                                 {
+                                     app.deleteOldCopies();
+                                     return false;
+                                 }
+                                 if (app.moving)
+                                     return false;
+                                 say("%s: %s", app.p.user, app.moveError.empty() ? app.moveNote : app.moveError);
+                                 failed = failed || !app.oldCopies.empty() || !app.moveError.empty() || exists(data_folder::portable(app.p.release)) ||
+                                          !exists(app.p.launcherIni);
+                                 return true;
+                             }});
+            steps.push_back(shot("s3g-deleted"));
+        }
         steps.push_back({"maintenance again", [](App &app, double) { g_fr = false; app.dataPage = false; return true; }});
         steps.push_back({"french", [](App &app, double) { g_fr = true; app.tab = Tab::Play; return true; }});
         steps.push_back(shot("s4-play-fr"));
@@ -2202,7 +2380,7 @@ struct Selftest
         steps.push_back(shot("11-settings-saved"));
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("12-maintenance"));
-        steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; return true; }});
+        steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; app.lookForOldCopies(); return true; }});
         steps.push_back(shot("12b-data-folder"));
         steps.push_back({"french data folder", [](App &, double) { g_fr = true; return true; }});
         steps.push_back(shot("12c-data-folder-fr"));

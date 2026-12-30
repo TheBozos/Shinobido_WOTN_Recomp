@@ -52,6 +52,17 @@ namespace shino::gs
         Scene,
         Hud,
     };
+    // The particles (PRIM a sprite), when frames are drawn between the game's (drawsBetween): the same, each a square facing the
+    // camera at a place in the world, with the camera's matrix (as nativeTriangles takes it), so that those frames turn with
+    // the camera and it goes on moving in them. `corners`: each one's GS vertices, two. `first`: a list of them starts.
+    struct WorldSprite
+    {
+        float at[3];              // its middle
+        float across[3], down[3]; // from there to its sides
+        float size[2];
+    };
+    bool drawsBetween();
+    void worldSprites(uint64_t prim, const float matrix[16], const WorldSprite *sprites, const ScreenVertex *corners, uint32_t count, bool first);
     void screenPrimitives(uint64_t prim, const ScreenVertex *vertices, uint32_t count, Place place = Place::Scene);
     // The window's hooks (window builds): the widescreen shape wanted (the Video tab's setting: 16/9, 16/10, 21:9's
     // 64/27, 32/9, 48/9, or 0 off), the shape the HUD keeps within (the Video tab's HUD row; 0 the picture's), and the

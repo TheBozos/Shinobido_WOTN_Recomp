@@ -91,6 +91,18 @@ namespace plat
         SetEnvironmentVariableW(widen(name).c_str(), value.empty() ? nullptr : widen(value).c_str());
     }
 
+    bool isLink(const std::filesystem::path &p)
+    {
+        WIN32_FIND_DATAW data{};
+        const HANDLE found = FindFirstFileW(p.c_str(), &data);
+        if (found == INVALID_HANDLE_VALUE)
+            return false;
+        FindClose(found);
+        // (OneDrive's files carry other tags: they are what they look like)
+        return (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+               (data.dwReserved0 == IO_REPARSE_TAG_SYMLINK || data.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
+    }
+
     std::string standardUserDirectory()
     {
         std::filesystem::path dir;
@@ -99,7 +111,6 @@ namespace plat
         else
             dir = path(exeDirectory()) / L"user";
         std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
         return str(std::filesystem::absolute(dir, ec).lexically_normal());
     }
 

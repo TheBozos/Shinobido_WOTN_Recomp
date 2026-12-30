@@ -115,9 +115,140 @@ namespace shino::between
         }
     }
 
+    namespace
+    {
+        struct Known
+        {
+            Sprite sprite{};
+            float speed[3] = {}; // what it moved by to come here, when known
+            bool moving = false;
+            uint32_t number = 0;
+        };
+        struct SpriteList
+        {
+            uint64_t kind = 0;
+            std::vector<Known> sprites;
+            bool taken = false;
+        };
+        std::vector<SpriteList> g_lists, g_listsBefore;
+        int32_t g_listFrom = -1;  // the current list's in the frame before
+        uint32_t g_listNext = 0;  // its first sprite not passed yet
+        uint32_t g_sprites = 0;   // numbers given
+
+        // How unlike the frame before's `a` and `b` are as one particle a frame apart: they rise 0.2 to 0.3 of a unit, a
+        // unit or so apart, and grow by a few hundredths of their size. Its speed known, it tells them apart by itself.
+        float unlike(const Known &a, const Sprite &b)
+        {
+            float off[3];
+            for (int i = 0; i < 3; ++i)
+                off[i] = b.at[i] - a.sprite.at[i] - (a.moving ? a.speed[i] : 0.0f);
+            return (a.moving ? 3.0f : 1.0f) * std::sqrt(off[0] * off[0] + off[1] * off[1] + off[2] * off[2]) +
+                   0.5f * (std::fabs(b.size[0] - a.sprite.size[0]) + std::fabs(b.size[1] - a.sprite.size[1]));
+        }
+        constexpr float kAlone = 1.5f; // what one with no other half costs: two unlike by over twice that are two
+    }
+
+    void newSprites(uint64_t kind, const Sprite *first, uint32_t count)
+    {
+        g_lists.push_back({kind, {}, false});
+        g_listFrom = -1;
+        g_listNext = 0;
+        // The frame before's list of that kind with a sprite nearest one of the first of these (each brazier has its own).
+        float least = 8.0f;
+        for (size_t l = 0; l < g_listsBefore.size(); ++l)
+        {
+            const SpriteList &list = g_listsBefore[l];
+            if (list.taken || list.kind != kind)
+                continue;
+            for (size_t i = 0; i < std::min<size_t>(list.sprites.size(), 6); ++i)
+                for (uint32_t k = 0; k < std::min(count, 3u); ++k)
+                    if (const float d = unlike(list.sprites[i], first[k]); d < least)
+                        least = d, g_listFrom = static_cast<int32_t>(l);
+        }
+        if (g_listFrom >= 0)
+            g_listsBefore[static_cast<size_t>(g_listFrom)].taken = true;
+    }
+
+    void moreSprites(const Sprite *sprites, uint32_t count, uint32_t *numbers)
+    {
+        if (g_lists.empty() || count == 0u)
+            return;
+        std::vector<Known> &now = g_lists.back().sprites;
+        static const std::vector<Known> none;
+        const std::vector<Known> &before = g_listFrom >= 0 ? g_listsBefore[static_cast<size_t>(g_listFrom)].sprites : none;
+        // The cheapest way to go through both lists together: paired, gone, or new. (Not over kReach out of step.)
+        constexpr uint32_t kReach = 12u;
+        const uint32_t from = g_listNext, left = static_cast<uint32_t>(before.size()) - from;
+        const uint32_t rows = std::min(left, count + kReach), columns = count + 1u;
+        static std::vector<float> cost;
+        static std::vector<uint8_t> step; // 1 paired, 2 gone, 3 new
+        cost.assign(size_t(rows + 1u) * columns, 1e30f);
+        step.assign(cost.size(), 0u);
+        cost[0] = 0.0f;
+        for (uint32_t i = 0; i <= rows; ++i)
+            for (uint32_t j = i > kReach ? i - kReach : 0u; j <= std::min(count, i + kReach); ++j)
+            {
+                const size_t c = size_t(i) * columns + j;
+                const auto take = [&](float value, uint8_t how) {
+                    if (value < cost[c])
+                        cost[c] = value, step[c] = how;
+                };
+                if (i && j)
+                    take(cost[c - columns - 1u] + unlike(before[from + i - 1u], sprites[j - 1u]), 1);
+                if (i)
+                    take(cost[c - columns] + kAlone, 2);
+                if (j)
+                    take(cost[c - 1u] + kAlone, 3);
+            }
+        // (what is left of the frame before's costs nothing: gone, or the next part of the list's)
+        uint32_t end = rows;
+        for (uint32_t i = 0; i <= rows; ++i)
+            if (cost[size_t(i) * columns + count] < cost[size_t(end) * columns + count])
+                end = i;
+        const size_t base = now.size();
+        now.resize(base + count);
+        std::vector<int32_t> pairOf(count, -1);
+        for (uint32_t i = end, j = count; (i || j) && step[size_t(i) * columns + j] != 0u;)
+        {
+            const uint8_t how = step[size_t(i) * columns + j];
+            if (how == 1u)
+                pairOf[j - 1u] = static_cast<int32_t>(from + i - 1u);
+            i -= how != 3u ? 1u : 0u;
+            j -= how != 2u ? 1u : 0u;
+        }
+        for (uint32_t j = 0; j < count; ++j)
+        {
+            Known &k = now[base + j];
+            k.sprite = sprites[j];
+            if (pairOf[j] >= 0)
+            {
+                const Known &was = before[static_cast<size_t>(pairOf[j])];
+                k.number = was.number;
+                k.moving = true;
+                for (int i = 0; i < 3; ++i)
+                    k.speed[i] = sprites[j].at[i] - was.sprite.at[i];
+            }
+            else
+                k.number = ++g_sprites;
+            numbers[j] = k.number;
+        }
+        g_listNext = from + end;
+    }
+
+    void endSprites()
+    {
+        std::swap(g_lists, g_listsBefore);
+        g_lists.clear();
+        g_listFrom = -1;
+        for (SpriteList &l : g_listsBefore)
+            l.taken = false;
+    }
+
     void forget()
     {
         g_before.clear();
+        g_lists.clear();
+        g_listsBefore.clear();
     }
 
     void pair(std::vector<Part> &parts, float width, float height)

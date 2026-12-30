@@ -21,6 +21,11 @@ namespace shino
     void reportRender();
     // The frame-end wait's passes and skips (runtime/shino_port.cpp).
     void reportWait();
+    // A frame that took the PC longer than its fields: the EE cycles owed, charged at the frame-end wait (the frames end
+    // in the vblank handler, where time cannot be charged). 
+    void owe(uint64_t cycles);
+    bool owing(); // some not charged yet
+    uint64_t chargedCycles(); // charged, in all
     // The mission flow's state (0x180470's +0xc, runtime/shino_port.cpp): 1 in play, 12 over, 13 "I sense danger...
     // Continue anyway?" (a rival ninja after the mission: the Mosu hold a soul fragment), 0 before any mission.
     uint32_t missionFlowState();

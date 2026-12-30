@@ -156,6 +156,12 @@ namespace plat
             ::setenv(name, value.c_str(), 1);
     }
 
+    bool isLink(const std::filesystem::path &p)
+    {
+        std::error_code ec;
+        return std::filesystem::is_symlink(p, ec);
+    }
+
     std::string standardUserDirectory()
     {
         std::filesystem::path dir;
@@ -166,7 +172,6 @@ namespace plat
         else
             dir = std::filesystem::path(exeDirectory()) / "user";
         std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
         return std::filesystem::absolute(dir, ec).lexically_normal().string();
     }
 

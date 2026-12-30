@@ -1940,8 +1940,8 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   bone weights; not the colours: lit or fading). A character's come in in the bind pose, so the kind holds frame to
   frame. `gs::nativeObject(kind)`: the key is the kind and how many of it the frame drew before; the GS layer keeps it
   with each native batch (batches of two objects no longer merge) and sets it before `drawRange` at the flip. Other
-  renderers (the menus' text, the radar's needle, set `0x59d290`) key nothing: drawn as the newer frame has them, as are
-  the 2D and the particles (screen-space sprites).
+  renderers (the menus' text, the radar's needle, set `0x59d290`) key nothing: drawn as the newer frame has them, as is
+  the 2D (the particles too until 2026-12-30, below).
 - **The matrices.** The main renderer's scenery comes in world space with the camera's matrix alone (1008-1011, the same
   for all of it); a character's matrix is the camera's times its own place (its facing and pose in the bones). Whole
   matrices are lerped (no camera / object parts). The renderer tells a teleport and a camera cut by how far each matrix's
@@ -1966,7 +1966,7 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   last mission's opening cutscene (it plays at 25 game frames a second: 4.8 presents a frame), its cuts drawn as the new
   shot (0 of 91, 0 of 390 between across them) and smooth again the next frame; the Hideout's menus (the 3D and the
   signboards between, the 2D as is). What stays at the game's rate: the characters' poses (their bones; their place and
-  facing move between; drawn between too since 2026-12-29, below), the particles, and the HUD. F3's large number counts the game's frames (60 in play), its
+  facing move between; drawn between too since 2026-12-29, below), the particles (until 2026-12-30, below), and the HUD. F3's large number counts the game's frames (60 in play), its
   second line the presents. A frame between adds a game frame (17 ms) of input lag.
 - **Fixed 2026-12-07: twitching.** A player (0.1.6, 120 a second, an RTX 3050 laptop) saw the trees, the buildings and
   the ground twitch, and the ninja's arm: each object's centre was taken anew each frame from its first batch. A
@@ -2003,6 +2003,35 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   for 18 s played, 20 to 22 before), and nothing at the game's rate. `SHINO_BETWEEN_POSES=0`: as before. Not found: a
   sword thrown by the ninja turns about 25 times a second in the reporter's clip (a crate or a body thrown moves at every
   frame), and none of the states here has one to throw.
+
+- **Particles between** (2026-12-30, issue #51). A brazier's flame, drawn at the newer frame's place while its basket
+  moved between two, jumped aside of it at each game frame when the camera turned. A sprite program's particles
+  (`spriteProgram`) in the world are now given to `gs::worldSprites` as centres and half sides in world space, under the
+  camera's matrix: one object a frame, each corner with a number its particle keeps. `between::moreSprites` pairs a
+  frame's particles with the last one's: they come oldest first, so the pairing keeps the order (the fewest left alone,
+  then the least distance from where each one's last move takes it; 12 units at most). One without a pair is drawn at
+  the newer frame's place. Colours and textures are the newer frame's. Only when frames are drawn between
+  (`gs::drawsBetween`): at the game's rate the particles are drawn as before. `SHINO_BETWEEN_SPRITES=0` turns it off.
+
+## Time kept when frames are slow (2026-12-30)
+
+Issue #62: at 48:9 the port drew 43-54 frames a second, and the game ran as slow as it drew: its clock counts the fields
+of the EE's clock, a frame ended in one, and the frame was held for that field whatever the PC had needed. The sound,
+made on the same clock, ran dry (313 underruns a minute).
+
+- **The PC's time against the game's** (`shino_main.cpp`, `onFrame`). Each frame's time on the PC against the EE cycles it
+  spanned goes through the engine's `HostClock`; what the game is behind is charged to the EE's clock in the game's own
+  wait for its frame timer (site `0x443728`, any pass of the wait), so the next frame spans two fields and steps the game
+  further, as the console's slow frames do. A quarter of a second and more (a load, a pause) is not made up. Time lived
+  while a charge is still owed is kept for the next one: dropped, the clock came to 54-57 of 60.
+- **A frame ended with the next one.** In a fight the game sometimes ends two frames at the same EE time (one that was
+  late, then the one ready behind it). The second spans no field; counted as one, the game's clock stayed at 52-54 of 60
+  with nothing seen as behind. The exact cycles are counted now, not whole fields.
+- **Measured** (window, 3440x1440, unlimited): 48:9, 48-51 frames a second and the game's clock at 59.8-59.9 fields a
+  second (0.1.18: the same as its frames); a fight, 52-59 and 59.7-60.3 (0.1.18: 52-54 and 52-54). 60 frames held: as
+  before. A minute's sound at 48:9: 10 underruns against 313. `SHINO_KEEP_TIME=0` turns it off; `SHINO_TRACE_PACE=1`
+  logs each frame.
+- Also `leftBehind` (the HUD's regrouping), 7 % of the game thread in very wide pictures, tests boxes before pieces: 0.7 %.
 
 ## Linux (2026-12-03)
 
@@ -2152,6 +2181,11 @@ bright (means within 0.4) and sharper, and the RAM the same.
 picture's. In a 4:3 one the pieces keep their places in the middle, and the radar's shift is 0. For tests:
 `SHINO_WIDESCREEN_HUD=4:3` ... `32:9`, `SHINO_FOV`, `SHINO_FOV_HIDEOUT`, `SHINO_FOV_CUTSCENES` (percent),
 `SHINO_CAMERA_FOLLOW=0`, `SHINO_CAMERA_TILT=0`, `SHINO_CAMERA_LOCK=0`, `SHINO_BLUR=0`, `SHINO_BLUR_CUTSCENES=0`.
+
+- **The lock-on let go** (2026-12-30, issue #24). Locked on, the game tilts the view by a slope (+0x54) beside the player's
+  own pitch (+0x4c); with the tilting off, letting go dropped the slope and left a pitch turned to the ground. The slope
+  now goes into the player's pitch at the release (`camera::lockLetGo`) and comes back out at the next lock-on
+  (`lockTilts`), so the view stays and nothing builds up over several locks. With the tilting on nothing of it runs.
 
 ## Playing as another character (2026-12-30)
 Issue #29. The game has it, hidden: "Goh Model Change" (text next to its list of 33 names; the list at `0x532ba0`: 33 rows
