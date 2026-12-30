@@ -383,15 +383,18 @@ int main(int argc, char **argv)
             rateSet = true;
         }
         const uint64_t now = d.now();
-        if (!capFromEnvironment && lastFrameCycles && now > lastFrameCycles)
+        if (!capFromEnvironment && lastFrameCycles && now >= lastFrameCycles)
         {
             // the fields at the kernel's own rate: 60 a second in play at 60, but PAL's 50 while a movie plays (a
             // fixed 60 ran the movies a fifth fast in the window, and a fifth of their sound was cut to keep up)
             const uint64_t field = d.kernel().field() ? d.kernel().field() : options.framePeriodCycles;
-            const double spanned = std::floor(std::clamp(double(now - lastFrameCycles) / double(field) + 0.5, 1.0, 10.0));
+            // (none for a frame that was ready late, ended with the one after it: in fights it was held a field all the
+            // same, and the game ran slow by as much, issue #62)
+            const double cycles = std::min(double(now - lastFrameCycles) / double(field), 10.0), spanned = std::floor(cycles + 0.5);
             // Fields charged for time the PC has already spent are not waited for again.
             const uint64_t charged = shino::chargedCycles();
-            const double held = std::max(0.05, spanned - double(charged - std::exchange(lastCharged, charged)) / double(field));
+            const double paid = double(charged - std::exchange(lastCharged, charged)) / double(field);
+            const double held = std::max(0.05, spanned - paid);
             pacer.setCap(static_cast<uint32_t>(294912000.0 / (held * double(field)) + 0.5));
             if (options.hostTimeClock)
             {
@@ -402,7 +405,7 @@ int main(int argc, char **argv)
                 if (lastFrameEnd != std::chrono::steady_clock::time_point{} && seconds < 0.25 && !shino::moviePlaying())
                 {
                     livedByPc += seconds * 60.0;
-                    livedByGame += held * double(field) / kField;
+                    livedByGame += (cycles - paid) * double(field) / kField;
                     if (!shino::owing()) // (else with the next frame's)
                         shino::owe(static_cast<uint64_t>(hostClock.frame(std::exchange(livedByPc, 0.0), std::exchange(livedByGame, 0.0)) * kField));
                 }
