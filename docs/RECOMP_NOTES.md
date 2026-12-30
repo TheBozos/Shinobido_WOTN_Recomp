@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.115 since 2026-12-29, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.121 since 2026-12-30, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -2189,8 +2189,8 @@ open to it; the engine switched threads with them off too. The site at
 `0x1bea9c`, where the length grows, decides by the length it finds.
 
 With that, 3 loads of 120 still crashed: the file thread closed its archive (`0x245260`) through an object that held a
-motion's data by then. The engine's option `holdInterruptsOff` (BozoEngine PR #449, after 0.7.120; `shino_main.cpp` sets it
-when the engine has it) keeps the other threads out of the game's di ... ei, as the PS2 does: 0 of 180. Which list was
+motion's data by then. The engine's option `holdInterruptsOff` (BozoEngine 0.7.121, PR #449; `shino_main.cpp` sets
+it) keeps the other threads out of the game's di ... ei, as the PS2 does: 0 of 180. Which list was
 corrupted was not traced. **With an engine before those two fixes "their own moves" can still stop a load**, about 1 in 4.
 
 All 42 models were played in the editor's test mission (`SHINO_PLAY_AS=<number>[:moves]` for runs): 340, one of Kinu's, stops the

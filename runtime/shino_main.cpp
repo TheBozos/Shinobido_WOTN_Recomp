@@ -214,8 +214,8 @@ int main(int argc, char **argv)
     // The boot waits for the IOP sound modules' RPC servers before any frame ends: they advance while it waits.
     options.advanceLibrariesWhileStalled = true;
     // The game's threads share lists behind di ... ei (the heap, the files to load): no other thread comes in between, as
-    // on the PS2 (a load of 300 motions crashed about 1 time in 40). An option of BozoEngine after 0.7.120.
-    [](auto &o) { if constexpr (requires { o.holdInterruptsOff; }) o.holdInterruptsOff = true; }(options);
+    // on the PS2 (a load of 300 motions crashed about 1 time in 40).
+    options.holdInterruptsOff = true;
     options.frames = window ? 0 : 600;
     options.printGameOutput = true;
     std::string wav, dumpRam;
