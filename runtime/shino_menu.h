@@ -1,4 +1,5 @@
-// The port's pages in the game's pause menu: Video (the window's settings), Camera, Cheats and Close Game, reached from the
+// The port's pages in the game's pause menu: Video (the window's settings), Camera, Cheats, Character
+// (shino_ring.h) and Close Game, reached from the
 // game's own list with R1 / L1 (all but Cheats from the title's main menu too), drawn in the game's look (its font
 // and its brush, from its GS memory) over the paused
 // picture. docs/RECOMP_NOTES.md, "The port's pages in the pause menu".
@@ -21,8 +22,9 @@ namespace shino::menu
     // values unless a page is open (then none); the first steers the pages (Video, Camera and Close Game there).
     bool titleInput(uint8_t *rdram, R5900Context *ctx, uint32_t pc);
     // At the flip, before the overlay is published (the game's thread): the hint on the game's list, or the page open.
-    // `width` x `height`: the frame's screen (GS pixels); `wide`: the picture shown 16:9.
-    void draw(float width, float height, float narrow);
+    // `width` x `height`: the frame's screen (GS pixels); `narrow`: a 4:3
+    // picture's width in the one shown (1: not widescreen); `depthMax`: the depth buffer's range.
+    void draw(float width, float height, float narrow, float depthMax);
 
     // The window's settings (window builds; unset: the Video page says they are not available) and the game's end.
     void setVideoAccess(bozo::app::video::Shared (*shared)(), void (*post)(const bozo::app::video::Settings &, bool));

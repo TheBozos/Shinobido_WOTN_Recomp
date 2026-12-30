@@ -41,6 +41,7 @@ namespace shino::cheats
                 ImGui::EndCombo();
             }
             ImGui::TextDisabled("In every mission, from the next one loaded on. The guards take a disguised Goh for someone else.");
+            ImGui::TextDisabled("To see them all: the Character page of the pause menu and of the title (R1).");
             ImGui::BeginDisabled(who.character <= 0);
             if (ImGui::Checkbox("With their own moves (experimental)", &who.theirMoves))
                 play_as::choose(who);

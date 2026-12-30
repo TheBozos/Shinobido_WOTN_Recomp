@@ -2196,6 +2196,38 @@ corrupted was not traced. **With an engine before those two fixes "their own mov
 All 42 models were played in the editor's test mission (`SHINO_PLAY_AS=<number>[:moves]` for runs): 340, one of Kinu's, stops the
 game, 323 is an oxcart; neither is in the game's list.
 
+## The ring of characters (2026-12-30)
+
+The Character page of the port's pages (`runtime/shino_menu.cpp`; the pause menu and the title, or Cross on the Cheats page's
+"Play as"): the 32 characters of "Play as" and Goh on a ring that turns, in 3D, each in his idle motion. Nothing of it goes
+through the PS2's memory, which could not hold them: `runtime/shino_models.cpp` reads their models, textures and motions from
+the player's own disc image (a thread; all 33 in about 25 ms from a warm disk), `runtime/shino_ring.cpp` poses them on the CPU
+and draws them into the game's frame after its own draws, over a picture that covers them and their depth. They are let go ten
+seconds after the page closes. `SHINO_TRACE_RING=1` prints the loading's time.
+
+- **VOLUME.DAT.** Big-endian: 0xFADEBABE, the files' number (6089) twice, their data's start (0x24000), the size; then 24
+  bytes a file in the order of their names' hashes: the hash, the place and the size (from 0x24000), a flag, the name's place
+  and length. The hash: `h = h * 19 + c` over the path in capitals with backslashes, from 0.
+- **Who.** `chara/chdata.bin`, 252 bytes a character: short 0 the body's model, 1 his row of motions, 2 and 3 his head (the
+  second the finer one, Taraba has only the first); numbers in the name lists `model/mdlfile.bin` and `motion/mtnfile.bin` (a
+  count, the names' places, the names). A row of `chara/act2mtn.bin` is 518 shorts: action 1 is the idle motion.
+- **Models (.rws).** RenderWare 3.7 for the PS2: a texture dictionary, then a clump. A skinned mesh is native data (0x510):
+  per material a DMA chain whose REF tags give the weights, then batches of VIF arrays, a strip each: 0 positions, 1 texture
+  coordinates, 2 colours (black: they are lit), 3 normals, 4 four weights, floats whose ten low bits are the bone's number + 1
+  by 4. A 4- or 8-bit texture is uploaded as a 16- or 32-bit one a quarter of its size: read back as the GS would (its
+  swizzle). The head is a clump of its own, modelled where the body's neck (node 10) is: it takes that bone's matrix.
+- **Motions (.nmt).** The length in seconds at +4, the table's place at +0x24 (0x30). The table: the bones' number (21) at +6,
+  then from +12 the tracks' places from the table: the way he goes, a turn, the hips' place, then one a bone for the skeleton's
+  nodes 0 to 20 (the others, skirts and hair, stay as modelled: the game moves them by physics). A track: its keys' number at
+  +2, then 16 bytes a key from +8: four shorts, a quaternion by 4096, and the frame it is at (60 a second) at +8; a place's
+  three shorts have it at +6, 4096 being the height of the model's hips standing.
+- **The brush.** The pages' red stroke had become a plain bar: the texture was recognised by an alpha over 100, and it is 0x58
+  at its strongest. Its stroke lies in the left 5/8 of the 256 texels.
+
+Checked hidden: all 33 at the front; Kinu, Akame and the merchant against the same in play (not mirrored, their heads as the
+game holds them); 4:3 to 48:9, 25 and 60, the picture at 240; the title from a fresh boot; the game's RAM identical with the
+ring turned, with the Video page open instead and with 0.1.17's build.
+
 ## Next
 
 - Speed: the castle's load takes about 15.5 ms of CPU a frame (40 ms at 25 frames a second). The compiled VU1 code is
