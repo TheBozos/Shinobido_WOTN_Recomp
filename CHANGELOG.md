@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-30
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - A screen to choose who you play as: all the characters stand in a circle, in 3D and moving as they do when they wait, and
   Left and Right turn it. It is the Character page of the pause menu's pages (R1), and of the title's; Cross on the Cheats
