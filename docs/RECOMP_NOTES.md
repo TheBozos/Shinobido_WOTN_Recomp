@@ -1887,6 +1887,10 @@ Checked in the window from `build/play5200.state` by pad (25 and 60): the hint o
 render scale and widescreen applied and saved (the picture 16:9, the panel kept its shape), Infinite health switched,
 Close Game ending the run at the frame its Yes was pressed; the 25 paired run (its pause included) identical in RAM
 and the ninja's trace.
+- **Pages that closed by themselves** (2026-12-31; seen on Linux without a graphics card). A page closed at the first flip
+  without the list's button read since the last. When a picture is late, one or two flips come so (16 times in 1000 frames
+  with the PC busy, all the time with 30 to 90 ms added to each picture). An open page now closes after more than 5 such
+  flips in a row, the hint after more than one.
 
 ## Bodies in pieces: bone 0's leftovers (2026-12-02)
 

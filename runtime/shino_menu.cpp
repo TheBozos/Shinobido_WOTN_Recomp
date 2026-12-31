@@ -111,6 +111,7 @@ namespace shino::menu
             Page page = Page::None;
             int row = 0;
             bool listSeen = false; // the game's list read its buttons since the last flip (its menu is on screen)
+            int missed = 2;        // flips in a row without
             Where where = Where::Pause;
             video::Settings edited;
             bool theirMoves = false; // on the ring of characters, before one is chosen
@@ -785,8 +786,12 @@ namespace shino::menu
                     takeBrush(t);
             }
         }
-        const bool open = g.listSeen;
+        // A late picture can be followed by another before the game reads its buttons again (one or two at a time measured,
+        // on a busy PC or with 30 to 90 ms added to each): an open page closes after a few such pictures, not at the
+        // first, and the hint stays for one.
+        g.missed = g.listSeen ? 0 : g.missed + 1;
         g.listSeen = false;
+        const bool open = g.missed <= (g.page == Page::None ? 1 : 5);
         if (!open)
         {
             g.page = Page::None; // the menu closed (or another of its screens): the port's pages too

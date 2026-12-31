@@ -17,6 +17,10 @@ settings are kept).
 - The question asked before a save state is deleted (F2) is centred, its text and its buttons.
 - After a break in the sound, it is back in time with the game at once.
 
+### Fixed
+- The pages opened with R1 (pause menu and title), the circle of characters among them, no longer close by themselves when
+  the PC is busy or slow.
+
 ## [0.1.19] - 2026-12-30
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
