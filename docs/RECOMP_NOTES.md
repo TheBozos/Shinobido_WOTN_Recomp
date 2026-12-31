@@ -1534,6 +1534,14 @@ chieftain's, the final fight, the castle grounds, the reconnaissance):
     move: the position by its velocity (`0x1d8bfc`, after the `sceVu0AddVector`: + velocity x (k - 1)), +0x10 / +0x14 by
     their rates (`0x1d8c20`, `0x1d8c30`), gravity -0.01 (`0x1d8c3c`), its age + 1.0 (`0x1d8c48`), the alpha from a table
     by the age.
+  - **The marks blood leaves** (2026-12-31, issue #71; missed by the sweeps until then). The pool made by `0x154cb0` holds
+    two sets of four, taken in turn: marks (pointer at `0x625abc`, 0x60 each: alpha +0x58, life +0x5c; added by `0x1d9760`,
+    stepped by `0x1d9dd0`, drawn by `0x1d9ac0`) with a life of 96 by 1.0 a frame, then the alpha, 96, by 3; and marks
+    running down a wall (`0x625ac0`, 0x70 each: alpha +0x68, run +0x6c, life +0x70; `0x1dbce0`, `0x1dc9e0`): 64 by 1.0, then
+    116 by 4, the run + 0.03 a frame. A mark asked for while its slot is still in use is not made. A mark planted with
+    `SHINO_POKE_AT` was gone after 128 frames at both rates: 5.1 s at 25, 2.1 s at 60. By console frames now
+    (`0x1d9e24`, `0x1d9e3c`, `0x1dca44`, `0x1dca50`, `0x1dca68`). A torch has no such timer: its flame (above) is told to
+    go out (state +0x254 = 3).
   - **A 2D sprite's part** (`0x3e4170`, from the sprites' update `0x1510a0`; not seen running): a delay by -5 a frame
     (`0x3e41d8`, console frames) and a fade by 0.2 a frame (`0x3e41b8`).
 - `incscan3.py`: the +-1 updates through a second register (`addiu rB, rA, 1`, which `incscan.py` missed; the particle's
