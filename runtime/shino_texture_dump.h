@@ -7,6 +7,7 @@
 #include "bozo/render/texture.h"
 
 #include <cstdint>
+#include <string>
 
 namespace shino::texdump
 {
@@ -16,7 +17,7 @@ namespace shino::texdump
 
     // Writes the texture (once per identity and run; an existing file is kept) and its index line: TEX0 and TEXA as the
     // game set them.
-    void note(const bozo::render::Texture &texture, uint64_t tex0, uint64_t texa);
+    void note(const bozo::render::Texture &texture, uint64_t tex0, uint64_t texa, const std::string &pcsx2);
 
     // Files written this run.
     uint64_t files();

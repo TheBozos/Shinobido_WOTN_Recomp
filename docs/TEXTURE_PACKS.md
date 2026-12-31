@@ -6,12 +6,25 @@ Two ways to sharpen the game's textures, both from BozoEngine (its `docs/texture
 - **Texture upscaling** (F2, Video tab, *Texture upscaling*: 2x or 4x): each texture enlarged on the PC as it is first
   drawn, on background threads (about 40 ms a texture, the game kept at 60 frames a second). It adds detail where a
   texture is drawn large: up close, and at a render scale over 1. Far textures look as they did.
-- **A texture pack**: your own PNG files drawn instead of the game's textures, for example the textures run through an
-  AI upscaler (Real-ESRGAN, chaiNNer, Upscayl...) or edited by hand. A file in the pack takes precedence over upscaling.
+- **A texture pack**: PNG or DDS files drawn instead of the game's textures: a pack made for PCSX2 as it is, or your own,
+  for example the textures run through an AI upscaler (Real-ESRGAN, chaiNNer, Upscayl...) or edited by hand. A file in the
+  pack takes precedence over upscaling.
 
 Both apply to the game's own art: the textures it uploads (the 3D, the HUD, the menus, the fonts). The movies and the
 pictures the game draws itself (its frame buffers) are left alone. Nothing of the game ships with this project: a pack
 is made on your PC from your own disc, and it is yours.
+
+## A pack made for PCSX2
+
+Copy it into `texture_pack` in your user folder (the launcher's Textures tab, *3. Open texture_pack*), then **Play**. The
+pack's folder (`SCES-53931`, with `replacements` in it) or its files alone: the subfolders are read too, except PCSX2's own
+`dumps`. Unzip it first. Keep the files' names (`1a1bf721bf6d4059-7350a7596555d702-00005dd4.dds`) and formats: there is
+nothing to rename or to convert. F2, Video tab, *Texture pack* switches it on and off to compare.
+
+- It must be made for the European game (SCES-53931). PCSX2 names a texture by its data, so most of a pack for another
+  version may work too, but not where that version's textures differ.
+- Read: PNG, and DDS in BC7, BC1 to BC3 (DXT1 to DXT5) or 32-bit colours, the texture's size or 2, 4 or 8 times it.
+  Others are refused, with a line in the log.
 
 ## Making a pack
 
@@ -41,10 +54,18 @@ running; `PS2X_TEXTURE_STATS=1` logs the replacements loaded, refused and kept e
 
 ## How a texture is named
 
+A pack's file can have either of two names. The port's own:
+
 The name is BozoEngine's texture identity: the XXH64 of the decoded texture's RGBA texels, seeded with the XXH64 of its
 width and height (`bozo::render::textureIdentity`). It depends only on the picture, not on where the game put it in the
 GS's memory, so the same texture has the same name whenever and wherever the game loads it. A texture drawn with two
 palettes is two textures, with two names.
+
+PCSX2's (`<texture>-<palette>-<format>`): the XXH3-64 of the texture's data as it lies in the GS's memory, the XXH3-64 of the
+palette's 16 or 256 colours, and TEX0's format and size. The port computes the same as it decodes a texture (`pcsx2Name` in
+`runtime/shino_gs_state.cpp`, BozoEngine's `bozo/render/pcsx2_names.h`), and the dump's `index.tsv` lists it for each file
+(the `pcsx2` column), so a pack can also be converted from one name to the other. For a texture with both, the file with the
+port's name is taken.
 
 ## Checked (2026-12-03)
 

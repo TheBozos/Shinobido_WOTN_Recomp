@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.121 since 2026-12-30, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.126 since 2026-12-31, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -2261,6 +2261,26 @@ seconds after the page closes. `SHINO_TRACE_RING=1` prints the loading's time.
 Checked hidden: all 33 at the front; Kinu, Akame and the merchant against the same in play (not mirrored, their heads as the
 game holds them); 4:3 to 48:9, 25 and 60, the picture at 240; the title from a fresh boot; the game's RAM identical with the
 ring turned, with the Video page open instead and with 0.1.17's build.
+
+## Texture packs made for PCSX2 (2026-12-31)
+
+Issue #18. PCSX2 names a texture by hashes of what the GS holds, not of the
+picture: the XXH3-64 of its blocks (or of its texels, when it is smaller than a block or its format leaves bits of the memory
+to others), the XXH3-64 of the palette's colours, TEX0's PSM, TW, TH and TEXA for 16 and 24 bits. BozoEngine's
+`bozo/render/pcsx2_names.h` has the names, `pcsx2Name` (`shino_gs_state.cpp`) fills one at each decode and sets
+`Texture::pcsx2`, and the engine finds a pack's file by it. The dump's `index.tsv` has it too.
+- **Against PCSX2 2.8.2's own dump** (a portable copy of its own on a hidden desktop, `DumpReplaceableTextures`, the title,
+  the menus and the Hideout from a card): 216 textures, all PSMT4 and PSMT8, none a region's or with mip levels. The port
+  drew 102 of them in its runs: the same 102 names and the same 102 pictures, alpha included; no picture was there under
+  another name.
+- **Drawn from a pack**: that dump made 4 times larger with red and blue swapped, in PCSX2's folders, as PNG, BC7 with and
+  without mip levels, DXT5 and 32-bit DDS, a third with older versions' names (bit 14 set): the Hideout's 97 all loaded, all
+  drawn. At first the decoded ones showed only up close: the engine drew the game's own picture at the texture's own size.
+  A PCSX2 pack's levels are now all its own.
+- **Without a pack**, on BozoEngine 0.7.126: seven players' states played for 800 frames (a hint box closed first: a state
+  opened on one stands still and proves nothing), 56 pictures, each the same pixel for pixel as one of 0.1.19's, at most a
+  frame away (0.1.19 against itself does as much); the same speed within the runs' spread.
+- A hidden run takes `PS2X_TEXTURE_PACK=<folder>`.
 
 ## Next
 

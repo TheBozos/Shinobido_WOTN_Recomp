@@ -387,12 +387,27 @@ struct App
     long gameExit = 0;
     bool gameProblem = false;
     std::string launchError;
-    // The PNG files in texture_dump and texture_pack (counted at start, after a game and when the option changes).
+    // The PNG files in texture_dump, the PNG and DDS files in texture_pack and its folders (counted at start, after a game and when the option changes).
     size_t dumpedTextures = 0, packTextures = 0;
     void countTextures()
     {
         dumpedTextures = plat::listFiles(p.textureDump, ".png").size();
-        packTextures = plat::listFiles(p.texturePack, ".png").size();
+        packTextures = 0;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(plat::path(p.texturePack), fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec))
+        {
+            std::error_code one;
+            const auto name = it->path().filename().u8string();
+            if (it->is_directory(one))
+            {
+                if (name == u8"dumps") // PCSX2's own dump beside its "replacements": the game leaves it out
+                    it.disable_recursion_pending();
+                continue;
+            }
+            const auto kind = it->path().extension().u8string();
+            packTextures += kind == u8".png" || kind == u8".PNG" || kind == u8".dds" || kind == u8".DDS";
+        }
     }
 
     // The update check, and the code the game was built from (an update unzipped over the release: Rebuild).
@@ -1629,10 +1644,10 @@ static void drawTextures(App &app, float inner)
 {
     heading(L("Textures", "Textures"));
     gap(2);
-    ui::textWrapped(L("Sharper textures from a texture pack: your own PNG files, drawn instead of the game's. You make it on your "
-                      "PC from your own disc, in three steps.",
-                      "Des textures plus nettes avec un pack de textures : vos propres fichiers PNG, affichés à la place de "
-                      "ceux du jeu. Vous le faites sur votre PC à partir de votre disque, en trois étapes."),
+    ui::textWrapped(L("Sharper textures from a texture pack: PNG or DDS files drawn instead of the game's. A pack made for PCSX2 "
+                      "works as it is: step 3 alone. To make your own, take the three steps.",
+                      "Des textures plus nettes avec un pack de textures : des fichiers PNG ou DDS affichés à la place de ceux "
+                      "du jeu. Un pack fait pour PCSX2 marche tel quel : l'étape 3 suffit. Pour faire le vôtre, suivez les trois."),
                     18, ui::color::inkDim);
     gap(8);
     char label[96], what[512];
@@ -1660,9 +1675,9 @@ static void drawTextures(App &app, float inner)
         plat::open(app.p.textureDump);
     std::snprintf(label, sizeof(label), "%s##openpack", L("3. Open texture_pack", "3. Ouvrir texture_pack"));
     std::snprintf(what, sizeof(what),
-                  L("Put the results here (%zu files now): the game draws them the next time it starts. In the game, F2, "
+                  L("Put the files or the whole pack here (%zu files now): the game draws them the next time it starts. In the game, F2, "
                     "Video tab, switches the pack on or off.",
-                    "Placez-y le résultat (%zu fichiers) : le jeu les affiche à son prochain démarrage. Dans le jeu, F2, "
+                    "Placez-y les fichiers ou le pack entier (%zu fichiers) : le jeu les affiche à son prochain démarrage. Dans le jeu, F2, "
                     "onglet Vidéo, active ou désactive le pack."),
                   app.packTextures);
     if (actionRow(inner, label, what, true))
@@ -2103,6 +2118,9 @@ struct Selftest
         steps.push_back(shot("s2-settings"));
         steps.push_back({"textures", [](App &app, double) { app.tab = Tab::Textures; return true; }});
         steps.push_back(shot("s2b-textures"));
+        steps.push_back({"french textures", [](App &, double) { g_fr = true; return true; }});
+        steps.push_back(shot("s2c-textures-fr"));
+        steps.push_back({"english again", [](App &, double) { g_fr = false; return true; }});
         steps.push_back({"maintenance", [](App &app, double) { app.tab = Tab::Maintenance; return true; }});
         steps.push_back(shot("s3-maintenance"));
         steps.push_back({"where files are kept", [](App &app, double) { app.dataPage = true; app.lookForOldCopies(); return true; }});

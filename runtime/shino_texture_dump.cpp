@@ -5,7 +5,7 @@
 // Each file is <identity as 16 hex digits>.png (bozo::render::textureIdentity): the texture exactly as the renderer gets
 // it, alpha included as the GS's (128 is opaque), so the PNG read back has the same identity. Tools that want straight
 // alpha double it (and keep the values over 128). index.tsv gets one line per new file: identity, width, height, PSM,
-// TEX0, TEXA and the largest alpha.
+// TEX0, TEXA, the largest alpha and the name PCSX2 gives the texture (bozo/render/pcsx2_names.h).
 #include "shino_texture_dump.h"
 
 #include "bozo/render/texture_replace.h"
@@ -78,7 +78,7 @@ namespace shino::texdump
             if (!std::filesystem::exists(index, ec))
             {
                 std::ofstream out(index, std::ios::binary);
-                out << "identity\twidth\theight\tpsm\ttex0\ttexa\tmax_alpha\n";
+                out << "identity\twidth\theight\tpsm\ttex0\ttexa\tmax_alpha\tpcsx2\n";
             }
         }
 
@@ -182,7 +182,7 @@ namespace shino::texdump
         return s.files;
     }
 
-    void note(const bozo::render::Texture &texture, uint64_t tex0, uint64_t texa)
+    void note(const bozo::render::Texture &texture, uint64_t tex0, uint64_t texa, const std::string &pcsx2)
     {
         State &s = state();
         std::lock_guard<std::mutex> lock(s.mutex);
@@ -218,10 +218,10 @@ namespace shino::texdump
             return;
         }
         std::ofstream index(s.folder / "index.tsv", std::ios::binary | std::ios::app);
-        char line[256];
-        std::snprintf(line, sizeof(line), "%s\t%u\t%u\t%#x\t%#llx\t%#llx\t%u\n", name, texture.width, texture.height,
+        char line[384];
+        std::snprintf(line, sizeof(line), "%s\t%u\t%u\t%#x\t%#llx\t%#llx\t%u\t%s\n", name, texture.width, texture.height,
                       static_cast<unsigned>((tex0 >> 20) & 0x3Fu), static_cast<unsigned long long>(tex0),
-                      static_cast<unsigned long long>(texa), maxAlpha);
+                      static_cast<unsigned long long>(texa), maxAlpha, pcsx2.c_str());
         index << line;
         ++s.files;
     }
