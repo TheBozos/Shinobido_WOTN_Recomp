@@ -9,6 +9,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
   game's code under a launcher that says it is up to date.
 - In wide pictures, the fog hides what is far away at the sides as it does in the middle (issue #68).
 
+### Changed
+- The launcher's page stays in the middle of a wide window, and "Where files are kept" has shorter names (System, Portable,
+  Custom) with each folder on a line of its own (issue #70).
+
 ## [0.1.20] - 2026-12-31
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

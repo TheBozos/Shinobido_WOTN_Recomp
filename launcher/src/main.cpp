@@ -1703,11 +1703,12 @@ static void drawDataFolder(App &app, float inner)
         app.dataPage = false;
     ImGui::SetCursorPos(top);
     heading(L("Where files are kept", "Où sont les fichiers"));
-    ui::textWrapped(L("Memory cards, save states, settings, logs and texture packs. When you change the folder, your files are copied "
-                      "to the new one. If it has older ones, they are set aside in \"replaced\"; nothing is deleted.",
-                      "Cartes mémoire, sauvegardes rapides, réglages, journaux et packs de textures. Si vous changez de dossier, vos "
-                      "fichiers sont copiés dans le nouveau. S'il en a de plus anciens, ils sont mis de côté dans « replaced » ; rien n'est "
-                      "supprimé."),
+    ui::textWrapped(L("Memory cards, save states, settings, logs and texture packs.\n"
+                      "When you change the folder, your files are copied to the new one.\n"
+                      "If it has older ones, they are set aside in \"replaced\"; nothing is deleted.",
+                      "Cartes mémoire, sauvegardes rapides, réglages, journaux et packs de textures.\n"
+                      "Si vous changez de dossier, vos fichiers sont copiés dans le nouveau.\n"
+                      "S'il en a de plus anciens, ils sont mis de côté dans « replaced » ; rien n'est supprimé."),
                     18, ui::color::inkDim);
     gap(6);
     const std::string now = std::string(L("Now: ", "Actuellement : ")) + app.p.user;
@@ -1716,14 +1717,14 @@ static void drawDataFolder(App &app, float inner)
     const std::string portable = data_folder::portable(app.p.release), standard = plat::standardUserDirectory();
     const bool can = app.canMoveData();
     const auto row = [&](const char *label, const char *what, bool enabled) { return actionRow(inner, label, what, enabled, ui::Kind::Normal); };
-    std::string what = std::string(L("Portable: everything stays together, to move or back up in one go. ",
-                                     "Portable : tout reste ensemble, à déplacer ou sauvegarder d'un coup. ")) + portable;
-    if (row(L("System", "Système"), (std::string(L("The system's folder for programs' files. ", "Le dossier du système pour les fichiers des programmes. ")) + standard).c_str(),
+    const std::string what = std::string(L("Beside the game: everything together, to move or back up in one go.\n",
+                                           "À côté du jeu : tout ensemble, à déplacer ou sauvegarder d'un coup.\n")) + portable;
+    if (row(L("System", "Système"), (std::string(L("The system's folder for programs' files.\n", "Le dossier du système pour les fichiers des programmes.\n")) + standard).c_str(),
             can && app.p.user != standard))
         app.startMove(standard);
-    if (row(L("Recomp (beside the game)", "Recomp (à côté du jeu)"), what.c_str(), can && app.p.user != portable))
+    if (row(L("Portable", "Portable"), what.c_str(), can && app.p.user != portable))
         app.startMove(portable);
-    if (row(L("Other (another folder\xE2\x80\xA6)", "Autre (un autre dossier\xE2\x80\xA6)"),
+    if (row(L("Custom\xE2\x80\xA6", "Personnalisé\xE2\x80\xA6"),
             L("Any folder you can write in. If it holds other files, a folder named Shinobido is made in it.",
               "N'importe quel dossier où vous pouvez écrire. S'il contient d'autres fichiers, un dossier Shinobido y est créé."),
             can))
@@ -1852,12 +1853,13 @@ static void drawFrame(App &app)
                      ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
     drawHeader(app, W);
     const float gutter = S(44);
-    drawTitle(gutter, S(100));
+    // The card no wider than it reads well, in the middle of a wider window, the title over its left edge.
+    const float cardW = std::min(W - 2 * gutter, S(1040)), left = std::floor((W - cardW) * 0.5f);
+    drawTitle(left, S(100));
 
-    const float cardW = std::min(W - 2 * gutter, S(1040));
     const float pad = 30;
     const float inner = cardW - 2 * S(pad);
-    ImGui::SetCursorScreenPos(ImVec2(gutter, S(208)));
+    ImGui::SetCursorScreenPos(ImVec2(left, S(208)));
     ui::beginCard(cardW, pad);
     switch (app.phase)
     {
