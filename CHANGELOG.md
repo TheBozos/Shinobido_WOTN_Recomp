@@ -4,6 +4,15 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+- Blood on the ground and the walls, and the torches of the dead, can stay longer: a minute, or the whole mission. The two
+  choices are in the Camera settings (F2, and the pause menu's Camera page); unless you change them, all is as in the game
+  (issue #71).
+
+### Fixed
+- At 60 FPS, the torches of the dead stay as long as on the PlayStation 2 (about 12 seconds, it was 5), and so does
+  everything the game takes away after a while (issue #71).
+
 ## [0.1.21] - 2026-12-31
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

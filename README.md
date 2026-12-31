@@ -62,7 +62,7 @@ What the PC adds:
   (infinite health, one-hit kills, guards that never spot the ninja, teleports, the mission's goal).
 - **The camera** (F2, the Camera tab): the field of view by tenths of a percent, for the missions, the Hideout and the
   cutscenes; its turning with the ninja, its tilting with the ground and its framing of a locked-on enemy each switched
-  off; and the game's blur, in the Hideout and in the cutscenes.
+  off; the game's blur, in the Hideout and in the cutscenes; and how long blood and the torches of the dead stay.
 - **Saves to and from PCSX2** (F2, the Memory cards tab): the saves of a PS2 memory card file (`.ps2`, such as PCSX2's
   `Mcd001.ps2`) imported, or the port's exported to one. Importing closes the game first; a save it replaces is kept
   in a backup folder.

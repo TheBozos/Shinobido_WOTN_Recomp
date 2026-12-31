@@ -69,6 +69,18 @@ namespace shino::camera
             changed |= ui::toggleRow("In the Hideout", "The game's soft glow: the picture blended over itself, a little to each side.", &o.blur);
             changed |= ui::toggleRow("In cutscenes", "Each frame leaves a trail on the next.", &o.blurCutscenes);
 
+            ui::heading("What stays");
+            static const char *const kStayNames[kStays] = {"As in the game", "A minute", "The whole mission"};
+            const auto stay = [&](const char *label, const char *description, Stay &value) {
+                int index = int(value);
+                if (!ui::choiceRow(label, description, &index, kStayNames, kStays))
+                    return;
+                value = static_cast<Stay>(index);
+                changed = true;
+            };
+            stay("Blood", "On the ground and the walls. The game keeps four marks of each kind, for 5 seconds. Its own Show Blood still turns all of it off.", o.blood);
+            stay("Dropped torches", "The torches of the dead burn on where they fell. The game takes them away after 12 seconds.", o.torches);
+
             if (changed)
             {
                 setOptions(o, false);

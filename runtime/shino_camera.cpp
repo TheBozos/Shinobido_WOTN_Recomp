@@ -20,6 +20,14 @@ namespace shino::camera
         constexpr const char *kFovNames[kScenes] = {"fov", "fov_hideout", "fov_cutscenes"};
         constexpr const char *kFovVariables[kScenes] = {"SHINO_FOV", "SHINO_FOV_HIDEOUT", "SHINO_FOV_CUTSCENES"};
 
+        constexpr const char *kStayNames[kStays] = {"game", "minute", "mission"};
+
+        void parseStay(std::string_view text, Stay &stay)
+        {
+            for (int i = 0; i < kStays; ++i)
+                if (text == kStayNames[i])
+                    stay = static_cast<Stay>(i);
+        }
         bool parseFov(const char *text, float &fov)
         {
             char *end = nullptr;
@@ -47,6 +55,10 @@ namespace shino::camera
             o.kill = !off("SHINO_CAMERA_KILL");
             o.blur = !off("SHINO_BLUR");
             o.blurCutscenes = !off("SHINO_BLUR_CUTSCENES");
+            if (const char *e = std::getenv("SHINO_BLOOD"))
+                parseStay(e, o.blood);
+            if (const char *e = std::getenv("SHINO_TORCHES"))
+                parseStay(e, o.torches);
             return o;
         }
 
@@ -55,6 +67,7 @@ namespace shino::camera
         // What the game's thread reads each frame.
         std::atomic<float> g_fov[kScenes];
         std::atomic<bool> g_follow, g_close, g_tilt, g_ledge, g_lockOn, g_kill, g_blur, g_blurCutscenes;
+        std::atomic<Stay> g_blood, g_torches;
         void store(const Options &o)
         {
             for (int i = 0; i < kScenes; ++i)
@@ -67,6 +80,8 @@ namespace shino::camera
             g_kill.store(o.kill, std::memory_order_relaxed);
             g_blur.store(o.blur, std::memory_order_relaxed);
             g_blurCutscenes.store(o.blurCutscenes, std::memory_order_relaxed);
+            g_blood.store(o.blood, std::memory_order_relaxed);
+            g_torches.store(o.torches, std::memory_order_relaxed);
         }
         const bool g_started = (store(fromEnvironment()), true);
 
@@ -90,7 +105,8 @@ namespace shino::camera
                      "# follow: the camera turns towards where the ninja goes; close: held close to him by a wall, it moves off;\n"
                      "# tilt: it tilts with the ground's slope; ledge: it looks down on him as he hangs from a ledge;\n"
                      "# lock: it keeps the enemy locked on in view; kill: it stays tilted after a finishing move from above\n"
-                     "# blur: the Hideout's soft glow; blur_cutscenes: each frame's trail on the next in cutscenes (on, off)\n";
+                     "# blur: the Hideout's soft glow; blur_cutscenes: each frame's trail on the next in cutscenes (on, off)\n"
+                     "# blood, torches: how long blood and the torches of the dead stay (game, minute, mission)\n";
                 char line[64];
                 for (int i = 0; i < kScenes; ++i)
                 {
@@ -99,6 +115,8 @@ namespace shino::camera
                 }
                 for (const Switch &s : kSwitches)
                     f << s.name << " = " << (o.*s.option ? "on" : "off") << "\n";
+                f << "blood = " << kStayNames[int(o.blood)] << "\n";
+                f << "torches = " << kStayNames[int(o.torches)] << "\n";
                 f.flush();
                 if (!f)
                 {
@@ -126,6 +144,8 @@ namespace shino::camera
         o.kill = g_kill.load(std::memory_order_relaxed);
         o.blur = g_blur.load(std::memory_order_relaxed);
         o.blurCutscenes = g_blurCutscenes.load(std::memory_order_relaxed);
+        o.blood = g_blood.load(std::memory_order_relaxed);
+        o.torches = g_torches.load(std::memory_order_relaxed);
         return o;
     }
     void setOptions(const Options &o, bool save)
@@ -152,6 +172,10 @@ namespace shino::camera
             for (int i = 0; i < kScenes; ++i)
                 if (name == kFovNames[i])
                     parseFov(value.c_str(), o.fov[i]);
+            if (name == "blood")
+                parseStay(value, o.blood);
+            if (name == "torches")
+                parseStay(value, o.torches);
             for (const Switch &s : kSwitches)
                 if (name == s.name && (value == "on" || value == "off"))
                 {
@@ -218,6 +242,7 @@ namespace shino::camera
                         at[5], at[6], number, pitch[0], pitch[2]);
         }
     }
+    Stay torches() { return g_torches.load(std::memory_order_relaxed); }
     bool blurs() { return (g_inCutscene ? g_blurCutscenes : g_blur).load(std::memory_order_relaxed); }
 
     namespace

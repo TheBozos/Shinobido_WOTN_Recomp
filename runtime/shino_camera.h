@@ -3,7 +3,8 @@
 // (and hidden ones, which leave the player's file alone) from the environment: SHINO_FOV, SHINO_FOV_HIDEOUT and
 // SHINO_FOV_CUTSCENES=<percent>, SHINO_CAMERA_FOLLOW=0, SHINO_CAMERA_CLOSE=0, SHINO_CAMERA_TILT=0, SHINO_CAMERA_LEDGE=0,
 // SHINO_CAMERA_LOCK=0, SHINO_CAMERA_KILL=0,
-// SHINO_BLUR=0, SHINO_BLUR_CUTSCENES=0. Read on the game's thread by the camera's
+// SHINO_BLUR=0, SHINO_BLUR_CUTSCENES=0, SHINO_BLOOD and SHINO_TORCHES=minute or
+// mission. Read on the game's thread by the camera's
 // native sites (shino_port.cpp). docs/RECOMP_NOTES.md, "The camera's options".
 #pragma once
 
@@ -22,6 +23,16 @@ namespace shino::camera
     constexpr int kScenes = 3;
     constexpr float kMinFov = 50.0f, kMaxFov = 150.0f; // percent of the game's own (its tangent)
 
+    // How long the blood on the ground and the walls (shino_marks.h) and the torches dropped by the dead stay (issue
+    // #71): as the game has them (5 seconds, four marks of a kind; 12 seconds), a minute, or until the mission ends.
+    enum class Stay
+    {
+        Game,
+        Minute,
+        Mission,
+    };
+    constexpr int kStays = 3;
+
     struct Options
     {
         float fov[kScenes] = {100.0f, 100.0f, 100.0f}; // by Scene
@@ -33,6 +44,7 @@ namespace shino::camera
         bool kill = true;                              // after a finishing move it is left tilted as the lock-on had it
         bool blur = true;                              // the game's soft blur: the Hideout's glow
         bool blurCutscenes = true;                     // the cutscenes': each frame's trail on the next
+        Stay blood = Stay::Game, torches = Stay::Game;
     };
     Options options(); // any thread
     // Any thread: takes effect at the next frame; written to the file when `save` (and one was loaded).
@@ -56,6 +68,7 @@ namespace shino::camera
     void frame(const uint8_t *rdram);
     // The picture blended onto itself (or the frame before onto it) over the whole screen is drawn.
     bool blurs();
+    Stay torches(); // how long a dropped one stays
     // With the following off, the heading the camera keeps: `x`, `z` (the way it looks along the ground, of length 1)
     // are replaced by the one kept last frame, unless it is not of last frame or far from where the camera looks.
     void keptHeading(uint64_t vblank, float &x, float &z);

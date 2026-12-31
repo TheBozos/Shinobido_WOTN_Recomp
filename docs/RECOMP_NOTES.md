@@ -1540,8 +1540,23 @@ chieftain's, the final fight, the castle grounds, the reconnaissance):
     running down a wall (`0x625ac0`, 0x70 each: alpha +0x68, run +0x6c, life +0x70; `0x1dbce0`, `0x1dc9e0`): 64 by 1.0, then
     116 by 4, the run + 0.03 a frame. A mark asked for while its slot is still in use is not made. A mark planted with
     `SHINO_POKE_AT` was gone after 128 frames at both rates: 5.1 s at 25, 2.1 s at 60. By console frames now
-    (`0x1d9e24`, `0x1d9e3c`, `0x1dca44`, `0x1dca50`, `0x1dca68`). A torch has no such timer: its flame (above) is told to
-    go out (state +0x254 = 3).
+    (`0x1d9e24`, `0x1d9e3c`, `0x1dca44`, `0x1dca50`, `0x1dca68`).
+  - **What an object is taken away by** (2026-12-31, issue #71). `0x194de0(object, delay, fade)` and `0x194e50` give an
+    object a delay in frames (+0x64, counted by `0x193c00`) and then a fade (+0x68 frames, +0x6c of alpha a frame,
+    `0x194f60`), after which it is destroyed. Its users all pass frames: a dead guard's torch 300 and 10 (`0x1de808`),
+    pieces 90 and 30 (`0x35f7e8`), 450 (`0x35fb30`), a blast's chain 7 apart (`0x23aca8`). Traced in mission 1: a torch
+    went 12.4 s after the kill at 25, 5.2 s at 60. By console frames now (`0x193c70`, `0x194fa8`, `0x194fc4`): 12.4 s.
+    A torch's flame also goes out and comes back by itself: only the two torches nearest to the camera are lit
+    (`0x1d7dd0`: +0x254 = 3 fades one out, 1 lights it).
+  - **Blood that stays** (issue #71; `runtime/shino_marks.*`; the Camera tab and page, `camera.ini`'s `blood`, `SHINO_BLOOD`).
+    The port takes a mark as the game is about to fade it (a still one at its first step, a running one after its run),
+    sets its alpha below 0 so that the game frees the slot, and keeps it for a minute or until the pools are made again
+    (a mission loaded). It has room for 128 and 64; the oldest fade past seven eighths of that. They are drawn by the
+    game's draw functions (`0x1d9a20`, `0x1dbff0`) run on a pool of the port's on the stack, four at a time, before the
+    game's own. A running mark can hang from an object (+0): it goes with it (`0x1dbeb0`). Kept in save states, after
+    the player's section. A full list cost nothing measurable (3,900 frames: 21.5 s either way).
+  - **Torches that stay** (`camera.ini`'s `torches`, `SHINO_TORCHES`): the delay `0x194de0` is given, longer when the object
+    holds a torch (function table `0x619338`, three lists down). Only those dropped after the option is set.
   - **A 2D sprite's part** (`0x3e4170`, from the sprites' update `0x1510a0`; not seen running): a delay by -5 a frame
     (`0x3e41d8`, console frames) and a fade by 0.2 a frame (`0x3e41b8`).
 - `incscan3.py`: the +-1 updates through a second register (`addiu rB, rA, 1`, which `incscan.py` missed; the particle's

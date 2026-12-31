@@ -4,6 +4,7 @@
 // modelled. From Onimusha_Recomp's runtime/oni_audio.cpp.
 #include "shino_audio_modules.h"
 #include "shino_gs.h"
+#include "shino_marks.h"
 #include "shino_play_as.h"
 #include "shino_port.h"
 #include "bozo/audio/mixer.h"
@@ -157,6 +158,11 @@ namespace shino
                               play_as::serialize(a);
                           else
                               play_as::forget();
+                          // The blood kept: states saved before end here.
+                          if (!a.loading() || a.sectionLeft() > 0)
+                              marks::serialize(a);
+                          else
+                              marks::forget();
                       },
                       [] { return sound ? sound->unsaveable() : std::string(); }});
     }
