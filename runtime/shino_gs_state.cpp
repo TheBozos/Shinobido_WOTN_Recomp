@@ -13,6 +13,8 @@
 #include "shino_menu.h"
 #include "bozo/render/renderer.h"
 #include "bozo/hash.h"
+#include "bozo/xxh3.h"
+#include "bozo/render/pcsx2_names.h"
 #include "bozo/render/texture.h"
 #include "shino_texture_dump.h"
 #include <algorithm>
@@ -436,6 +438,54 @@ namespace shino::gs
             noteDrawn(r.texture);
             return r.texture;
         }
+        // The name PCSX2 gives the texture (bozo/render/pcsx2_names.h), so that a texture pack made for PCSX2 is found
+        // (docs/TEXTURE_PACKS.md): of its blocks or its texels in the local memory, and of the palette's colours it uses.
+        // The game draws with no REGION_CLAMP or REGION_REPEAT and no mip levels, so a name is of the whole texture.
+        bozo::render::Pcsx2Name pcsx2Name(uint64_t tex0, const std::array<uint32_t, 256> &palette, uint32_t entries)
+        {
+            const uint32_t tbp = tex0 & 0x3FFFu, buffer = std::max<uint32_t>((tex0 >> 14) & 0x3Fu, 1u), psm = (tex0 >> 20) & 0x3Fu;
+            const uint32_t tw = std::min<uint32_t>(1u << ((tex0 >> 26) & 0xFu), 1024u);
+            const uint32_t th = std::min<uint32_t>(1u << ((tex0 >> 30) & 0xFu), 1024u);
+            static std::vector<uint8_t> bytes; // what is hashed, in one piece
+            bytes.clear();
+            if (bozo::render::Pcsx2Name::hashedByBlocks(tex0))
+            {
+                const uint32_t bw = psm == 0x14 ? 32u : psm == 0x13 ? 16u : 8u, bh = bw == 8u ? 8u : 16u;
+                for (uint32_t y = 0; y < th; y += bh)
+                    for (uint32_t x = 0; x < tw; x += bw)
+                    {
+                        const uint32_t at = psm == 0x14   ? addr4(tbp, buffer, x, y) / 2u
+                                            : psm == 0x13 ? addr8(tbp, buffer, x, y)
+                                                          : addr32(tbp, buffer, x, y) * 4u;
+                        const uint8_t *block = memBytes() + (at & 0x3FFF00u);
+                        bytes.insert(bytes.end(), block, block + 256);
+                    }
+            }
+            else
+                for (uint32_t y = 0; y < th; ++y)
+                    for (uint32_t x = 0; x < tw; ++x)
+                    {
+                        const uint32_t p = readPixel(psm, tbp, buffer, x, y);
+                        if (entries)
+                        {
+                            bytes.push_back(static_cast<uint8_t>(p));
+                            continue;
+                        }
+                        uint32_t c = p;
+                        if (psm == 0x01 || psm == 0x31)
+                            c = (p & 0xFFFFFFu) | (((g_s.texa >> 15) & 1u) && (p & 0xFFFFFFu) == 0 ? 0u : uint32_t(g_s.texa & 0xFFu) << 24);
+                        else if (psm != 0x00 && psm != 0x30)
+                            c = expand16(p, g_s.texa);
+                        const auto *raw = reinterpret_cast<const uint8_t *>(&c);
+                        bytes.insert(bytes.end(), raw, raw + 4);
+                    }
+            bozo::render::Pcsx2Name name;
+            name.texture = bozo::hash::xxh3_64(bytes.data(), bytes.size());
+            name.palette = entries ? bozo::hash::xxh3_64(palette.data(), entries * 4u) : 0u;
+            name.format = bozo::render::Pcsx2Name::formatOf(tex0, g_s.texa);
+            return name;
+        }
+
         std::shared_ptr<Texture> lookUpTexture(uint64_t tex0)
         {
             ++g_lookups;
@@ -547,9 +597,11 @@ namespace shino::gs
             if (g_byContent.size() >= 4096)
                 g_byContent.clear();
             g_byContent.emplace(content, t);
+            if (t->asset)
+                t->pcsx2 = pcsx2Name(tex0, palette, entries).key();
             // SHINO_TEXTURE_DUMP: the art as PNGs named for a texture pack (shino_texture_dump.h)
             if (static const bool s_dump = texdump::enabled(); s_dump && t->asset)
-                texdump::note(*t, tex0, g_s.texa);
+                texdump::note(*t, tex0, g_s.texa, pcsx2Name(tex0, palette, entries).text());
             // SHINO_DUMP_TEXTURES=<flip>: each texture decoded from that flip on, raw RGBA as build/tex/<tex0>_<w>x<h>.rgba
             if (static const char *d = std::getenv("SHINO_DUMP_TEXTURES"); d && gs::flips() >= static_cast<uint64_t>(std::atoll(d)))
             {

@@ -8,6 +8,7 @@
 #include "bozo/port.h"
 #include "bozo/audio/mixer.h"
 #include "bozo/render/renderer.h"
+#include "bozo/render/texture_replace.h"
 #include "shino_camera.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
@@ -312,6 +313,9 @@ int main(int argc, char **argv)
     // A hidden run's frame rate (the tests of the frames between the game's): PS2X_FRAME_RATE, n a second or "monitor"
     else if (const char *rate = std::getenv("PS2X_FRAME_RATE"); rate && *rate)
         bozo::render::Renderer::instance().setFrameRate(std::strcmp(rate, "monitor") == 0 ? -1 : std::clamp(std::atoi(rate), 0, 1000));
+    // A hidden run's texture pack (its tests): PS2X_TEXTURE_PACK, a folder
+    if (const char *pack = std::getenv("PS2X_TEXTURE_PACK"); windowOptions.hidden && pack && *pack && std::string(pack) != "off")
+        bozo::render::TextureReplacements::instance().setFolder(pack);
     // A hidden run's texture smoothing (its tests): PS2X_TEXTURE_SMOOTHING, trilinear or 2 to 16 (anisotropic)
     if (const char *smooth = std::getenv("PS2X_TEXTURE_SMOOTHING"); windowOptions.hidden && smooth && *smooth)
         bozo::render::Renderer::instance().setTextureSmoothing(std::strcmp(smooth, "trilinear") == 0 ? 1 : std::clamp(std::atoi(smooth), 0, 16));
