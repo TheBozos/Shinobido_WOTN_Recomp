@@ -4,9 +4,18 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-31
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - Texture packs made for PCSX2 work as they are: copy one into `texture_pack` (the launcher's Textures tab opens it), with
   nothing to rename or convert. DDS files in PCSX2's usual formats are read, and so are the pack's subfolders (issue #18).
+
+### Changed
+- The question asked before a save state is deleted (F2) is centred, its text and its buttons.
+- After a break in the sound, it is back in time with the game at once.
 
 ## [0.1.19] - 2026-12-30
 
