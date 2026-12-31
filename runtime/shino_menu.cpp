@@ -88,6 +88,8 @@ namespace shino::menu
             KillTilt,
             Blur,
             BlurCutscenes,
+            BloodStays,
+            TorchesStay,
             CameraRows
         };
         enum CheatRow
@@ -279,6 +281,10 @@ namespace shino::menu
                 o.blur = !o.blur;
             else if (g.row == BlurCutscenes)
                 o.blurCutscenes = !o.blurCutscenes;
+            else if (g.row == BloodStays)
+                o.blood = static_cast<camera::Stay>((int(o.blood) + camera::kStays + way) % camera::kStays);
+            else if (g.row == TorchesStay)
+                o.torches = static_cast<camera::Stay>((int(o.torches) + camera::kStays + way) % camera::kStays);
             camera::setOptions(o, true);
         }
 
@@ -625,6 +631,9 @@ namespace shino::menu
                 row(KillTilt, "Stays tilted after a kill", o.kill ? "On" : "Off");
                 row(Blur, "Blur in the Hideout", o.blur ? "On" : "Off");
                 row(BlurCutscenes, "Blur in cutscenes", o.blurCutscenes ? "On" : "Off");
+                static const char *const kTimes[] = {"A minute", "The whole mission"};
+                row(BloodStays, "Blood stays", o.blood == camera::Stay::Game ? "5 seconds" : kTimes[int(o.blood) - 1]);
+                row(TorchesStay, "Dropped torches stay", o.torches == camera::Stay::Game ? "12 seconds" : kTimes[int(o.torches) - 1]);
                 break;
             }
             case Page::Cheats:

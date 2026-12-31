@@ -7,6 +7,7 @@
 #include "shino_camera.h"
 #include "shino_cheats.h"
 #include "shino_gs.h"
+#include "shino_marks.h"
 #include "shino_menu.h"
 #include "shino_play_as.h"
 #include "shino_port.h"
@@ -192,6 +193,34 @@ namespace shino
             float weight;
             std::memcpy(&weight, rdram + ninja + 0x58cu, 4);
             return weight >= 1.0f;
+        }
+
+        // An object of the game's (0x193c00's) that holds a torch (told by its function table), on the lists of what hangs
+        // from what: the object's (+0x20), then each one's (+0x14). A guard's torch hangs from the third.
+        bool torchOn(const uint8_t *rdram, uint32_t list, int depth)
+        {
+            const auto word = [rdram](uint32_t a) {
+                uint32_t v;
+                std::memcpy(&v, rdram + (a & 0x1FFFFFCu), 4);
+                return v;
+            };
+            uint32_t node = word(list + 4u); // a ring: the next one at +4, what it holds at +8
+            for (int i = 0; i < 16 && node != list && node >= 0x100000u && node < 0x2000000u; ++i, node = word(node + 4u))
+                if (const uint32_t thing = word(node + 8u); word(thing) == 0x619338u || (depth > 1 && torchOn(rdram, thing + 0x14u, depth - 1)))
+                    return true;
+            return false;
+        }
+        bool isTorch(const uint8_t *rdram, uint32_t object) { return torchOn(rdram, object + 0x20u, 3); }
+        // How long a torch dropped by the dead stays, in the console's frames: the game's own, or what the player chose.
+        constexpr int32_t kTorchStays = 300;
+        int32_t torchStays()
+        {
+            switch (camera::torches())
+            {
+            case camera::Stay::Minute: return 60 * 25;
+            case camera::Stay::Mission: return 0x3FFFFFFF;
+            default: return kTorchStays;
+            }
         }
 
         // The game's ray against the world (0x11f510(world gp-0x6d2c, from, to, kind)): its hit's address, or 0. Run on a
@@ -1236,7 +1265,15 @@ namespace shino
             // The marks blood leaves (issue #71): four on the ground or a wall (0x1d9dd0 steps them: a life of 96 by 1.0 a
             // frame, then the alpha, 96, by 3) and four that run down a wall (0x1dc9e0: the run's length by 0.03, a life of
             // 64 by 1.0, then the alpha, 116, by 4). Untouched, the first kind was gone in 2.1 s at 60 instead of 5.1.
+            // Kept longer ("Blood stays"): the port takes each as it would fade (the first kind at once: a new one is not
+            // made while its place is taken), its alpha below 0 so that the game drops it.
             case 0x001d9e24u: // native site: sub.s f0,f0,f2: a mark's life - 1.0
+                if (marks::keeping())
+                {
+                    ctx->f[0] = -1.0f;
+                    return true;
+                }
+                [[fallthrough]];
             case 0x001dca50u: // native site: sub.s f0,f0,f2: a running mark's life - 1.0
                 if (!otherRate())
                     return false;
@@ -1244,6 +1281,12 @@ namespace shino
                 return true;
             case 0x001d9e3cu: // native site: sub.s f0,f0,f1: a mark's alpha - 3
             case 0x001dca68u: // native site: sub.s f0,f0,f1: a running mark's alpha - 4
+                if (marks::keeping())
+                {
+                    marks::take(rdram, ctx->r[2].uw[0], pc == 0x001d9e3cu ? marks::Still : marks::Running);
+                    ctx->f[0] = -1.0f;
+                    return true;
+                }
                 if (!otherRate())
                     return false;
                 ctx->f[0] = ctx->f[0] - ctx->f[1] * consoleFrames(rdram);
@@ -1253,6 +1296,49 @@ namespace shino
                     return false;
                 ctx->f[0] = ctx->f[0] + ctx->f[3] * consoleFrames(rdram);
                 return true;
+            // What an object is taken away by (0x194de0 and 0x194e50 set it): a delay in frames (+0x64, 0x193c00), then its
+            // fade (+0x68 frames, +0x6c a frame, 0x194f60). A torch dropped by the dead has 300 and 10: 12 seconds on the
+            // console, 5 at 60. By console frames; a torch's delay longer when the player wants it (issue #71).
+            case 0x00194de0u: // native site: lbu t1,0x60(a0): an object goes in a1 frames, fading for a2
+                if (ctx->r[5].sw[0] == kTorchStays && isTorch(rdram, ctx->r[4].uw[0]))
+                    ctx->r[5].sd[0] = torchStays();
+                return false;
+            case 0x00193c70u: // native site: addiu v0,v0,-1: the delay before an object goes
+            {
+                int32_t delay = ctx->r[2].sw[0];
+                if (delay > kTorchStays && isTorch(rdram, ctx->r[17].uw[0])) // (the option shortened since)
+                    delay = std::min(delay, torchStays());
+                ctx->r[2].sd[0] = delay - (otherRate() ? consoleTicks(rdram) : 1);
+                return true;
+            }
+            case 0x00194fa8u: // native site: swc1 f0,0x20(sp): the fade of an object that goes
+            {
+                const float by = ctx->f[0] * (otherRate() ? float(consoleTicks(rdram)) : 1.0f);
+                std::memcpy(rdram + ((ctx->r[29].uw[0] + 0x20u) & 0x1FFFFFFu), &by, 4);
+                return true;
+            }
+            case 0x00194fc4u: // native site: addiu v1,v1,-1: its frames
+                ctx->r[3].sd[0] = ctx->r[3].sw[0] - (otherRate() ? consoleTicks(rdram) : 1);
+                return true;
+            case 0x001d9dd0u: // native site: lw v0,(a0): the marks stepped
+            case 0x001dc9e0u: // native site: lw v0,(a0): the running marks stepped
+                marks::step(pc == 0x001d9dd0u ? marks::Still : marks::Running, consoleFrames(rdram));
+                return false;
+            case 0x001d9a34u: // native site: lw v1,(a0): the marks drawn, the port's first
+            case 0x001dc00cu: // native site: lw v1,(a0): the running marks drawn, the port's first
+                marks::draw(rdram, ctx, rt, ctx->r[4].uw[0], pc == 0x001d9a34u ? marks::Still : marks::Running);
+                return false;
+            case 0x001d96b0u: // native site: addiu sp,sp,-0x20: the marks' pool made (a mission loaded)
+            case 0x001d98d0u: // native site: sw zero,(a0): the marks' pool emptied
+                marks::clear(marks::Still);
+                return false;
+            case 0x001dbc40u: // native site: addiu sp,sp,-0x20: the running marks' pool made
+            case 0x001dbe90u: // native site: sw zero,(a0): the running marks' pool emptied
+                marks::clear(marks::Running);
+                return false;
+            case 0x001dbeb0u: // native site: move a3,zero: an object goes (a1): its running marks with it
+                marks::detach(ctx->r[5].uw[0]);
+                return false;
             // A thrown piece (0x1d9440, from 0x1d9600): while its life (+0x18) is under 128 it moves by its velocity (+0 by
             // +0x20, sceVu0AddVector) with a ray test from where it was, its impact through 0x1554d0; each frame two values
             // (+0x10, +0x14) by their rates (+0x30, +0x34), +0x24 by -0.024 and the life by -4 or -1. By console frames.
