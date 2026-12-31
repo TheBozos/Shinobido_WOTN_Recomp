@@ -655,6 +655,16 @@ and bar at 32:9 as before.
 5. **2D, particles and effects**: the HUD, menus, text, the afterimage and the screen effects, natively.
 6. **What it opens**: resolution and anti-aliasing (the engine's video settings), widescreen from the camera (done: "Widescreen"), 60 frames a second from the game's own timer (RECOMP_NOTES.md), texture packs.
 
+## The fog at a wide picture's sides (2026-12-31, issue #68)
+
+The variants' fog goes by w, the depth straight ahead: `F = 1014.z x (w - 1014.w)`. A wall far off to a side is little
+deep and has none. The 4:3 view sees next to nothing of it; at 21:9 and wider the castle's walls and the mountain's cliffs
+stood clear at the sides and faded towards the middle. `sideFogOf` (runtime/shino_native3d.cpp): past the 4:3 view's sides
+(`consoleShare`) the depth is the distance's across and ahead, over sqrt(1 + side^2): equal to w on that side, so without
+a seam. Within the 4:3 view, and in a 4:3 picture, nothing changes. The view's tangent comes from the lengths of the matrix's
+x and w rows, so the field of view's setting is in it. `SHINO_SIDE_FOG=0`: as before. Not done: the particles (their fog is
+the VU's), 290's and 520's fog.
+
 ## The near plane's cut (2026-12-29, issue #24)
 
 A player's six save states, the camera close to a wall or the ground, showed the nearest part of both missing, at 4:3 as

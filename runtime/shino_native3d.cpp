@@ -976,6 +976,45 @@ namespace shino::native3d
         return true;
     }
 
+    namespace
+    {
+        // The game's fog goes by the depth straight ahead, not by the distance: a wall far to a side, but little deep, has
+        // none. A 4:3 view sees next to nothing of it; a wider one showed at its sides, clear, what the fog hides in the
+        // middle (issue #68). Past the 4:3 view's sides the depth is the distance's (across and ahead) over what it is on
+        // that side: the same there, so without a seam, and nothing changes within the 4:3 view.
+        struct SideFog
+        {
+            float across = 0.0f;     // clip x to the view's own (as w is); 0: the depth as it is
+            float side = 0.0f;       // the 4:3 view's side: x over w
+            float scale = 1.0f;      // 1 / sqrt(1 + side^2)
+            float depth(float x, float w) const
+            {
+                const float sideways = std::fabs(x) * across;
+                return sideways <= side * w || across == 0.0f ? w : std::sqrt(sideways * sideways + w * w) * scale;
+            }
+        };
+        SideFog sideFogOf(const float row[4][4], float sx)
+        {
+            static const bool off = [] { const char *v = std::getenv("SHINO_SIDE_FOG"); return v && *v == '0'; }();
+            const float share = gs::consoleShare();
+            if (off || share >= 1.0f || sx == 0.0f)
+                return {};
+            // The picture's side is at x = w sx / 2: the view's horizontal tangent from the two rows' lengths (the object's
+            // own scale is in both).
+            const float half = 0.5f * sx;
+            const float x2 = row[0][0] * row[0][0] + row[1][0] * row[1][0] + row[2][0] * row[2][0];
+            const float w2 = row[0][3] * row[0][3] + row[1][3] * row[1][3] + row[2][3] * row[2][3];
+            const float tangent = std::sqrt(w2 / x2) * std::fabs(half);
+            if (!(tangent > 0.0f && tangent < 100.0f)) // (a flat or empty matrix)
+                return {};
+            SideFog f;
+            f.across = tangent / std::fabs(half);
+            f.side = tangent * share;
+            f.scale = 1.0f / std::sqrt(1.0f + f.side * f.side);
+            return f;
+        }
+    }
+
     void batch(vu::Unit &v, uint32_t pc, bool submit)
     {
         g_declined = false;
@@ -1049,6 +1088,7 @@ namespace shino::native3d
         }
         // Fog (1014.zw): F = scale x (w - far), from 0 to 255.
         const float fogScale = lane(v, 1014, 2), fogFar = lane(v, 1014, 3);
+        const SideFog sideFog = submit && !kind.ortho ? sideFogOf(row, sx) : SideFog{};
         // Set 0x59d290's 520 (its setup at 0, the variant at 0x1040): vf24-vf26 the rows 1008-1010 times the screen
         // scale (1015) in x y z, their w times 1014.z; vf27 row 3: x and y less 0.5 times the scale, plus 1016 + 1017
         // (x y) or 1016 (z), its w (1011.w kz) - 1014.w kz. A vertex's x y z are the GS's (no divide), its w the fog.
@@ -1141,7 +1181,7 @@ namespace shino::native3d
             __m128i n = _mm_and_si128(_mm_or_si128(_mm_cvttps_epi32(cv), ge), lowByte);
             n = _mm_packs_epi32(n, n);
             out.rgba = static_cast<uint32_t>(_mm_cvtsi128_si32(_mm_packus_epi16(n, n)));
-            float f = kind.ortho ? r[3] : fogScale * (r[3] - fogFar); // (520's w is the fog already)
+            float f = kind.ortho ? r[3] : fogScale * (sideFog.depth(r[0], r[3]) - fogFar); // (520's w is the fog already)
             f = kind.ortho ? std::max(std::min(f, 255.0f), 0.0f) : std::min(std::max(f, 0.0f), 255.0f);
             const int32_t level = static_cast<int32_t>(f);
             out.fog = static_cast<uint32_t>(level) < 256u ? kFogLevel[level] : static_cast<float>(level) / 255.0f;
