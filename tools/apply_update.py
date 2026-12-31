@@ -191,6 +191,9 @@ def main():
     # Everything is extracted and checked: only moves on the same disk from here.
     say('step install')
     old_files = []
+    # The launcher last: stopped before it (the PC shut down), the old one is still there and offers the update again;
+    # the new one would take itself for up to date over the old source.
+    files.sort(key=lambda f: f[3] in LAUNCHERS.values())
     for n, (_name, _size, _mode, rel) in enumerate(files):
         replace(os.path.join(staging, *rel.split('/')), os.path.join(install, *rel.split('/')), old_files)
         if n % 200 == 0:

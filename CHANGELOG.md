@@ -4,6 +4,10 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- An update stopped halfway (the PC shut down) is offered again at the launcher's next start, instead of leaving the old
+  game's code under a launcher that says it is up to date.
+
 ## [0.1.20] - 2026-12-31
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

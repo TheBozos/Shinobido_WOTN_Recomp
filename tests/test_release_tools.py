@@ -9,6 +9,7 @@ import io
 import subprocess
 import tarfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -334,6 +335,35 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual((install / 'game/keep.txt').read_bytes(), b'player')
             self.assertEqual((install / 'user/mc0/save').read_bytes(), b'saved')
             self.assertEqual((install / 'portable.txt').read_bytes(), b'user\n')
+
+    def test_stopped_update_keeps_the_old_launcher(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.linux_release(folder)
+            make_release.write_sha256(str(path))
+            install = Path(folder) / 'install'
+            install.mkdir()
+            (install / 'shinobido-launcher').write_bytes(b'old')
+            argv = ['apply_update.py', '--zip', str(path), '--sha256', str(path) + '.sha256', '--version', '0.1.1',
+                    '--install', str(install), '--keep-zip']
+            moved = []
+            move = apply_update.replace
+
+            def stops_at_the_last(src, dst, old_files):
+                if len(moved) == count - 1:
+                    raise KeyboardInterrupt
+                moved.append(dst)
+                move(src, dst, old_files)
+
+            archive = apply_update.Archive(str(path))
+            count = len(apply_update.checked_names(archive, '0.1.1'))
+            archive.close()
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(apply_update, 'say'):
+                with mock.patch.object(apply_update, 'replace', stops_at_the_last), self.assertRaises(KeyboardInterrupt):
+                    apply_update.main()
+                self.assertEqual((install / 'shinobido-launcher').read_bytes(), b'old')
+                self.assertTrue((install / 'source/release.ini').is_file())
+                apply_update.main()  # again: installed whole
+            self.assertNotEqual((install / 'shinobido-launcher').read_bytes(), b'old')
 
     def test_update_refuses_a_link_in_a_linux_release(self):
         with tempfile.TemporaryDirectory() as folder:
