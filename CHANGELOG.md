@@ -8,6 +8,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - An update stopped halfway (the PC shut down) is offered again at the launcher's next start, instead of leaving the old
   game's code under a launcher that says it is up to date.
 - In wide pictures, the fog hides what is far away at the sides as it does in the middle (issue #68).
+- At 60 FPS, the blood on the ground and the walls stays as long as on the PlayStation 2 (about 5 seconds, it was 2), and
+  runs down a wall at its speed (issue #71).
 
 ### Changed
 - The launcher's page stays in the middle of a wide window, and "Where files are kept" has shorter names (System, Portable,

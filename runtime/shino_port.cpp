@@ -1233,6 +1233,26 @@ namespace shino
                     return false;
                 ctx->f[0] = ctx->f[0] - ctx->f[1] * consoleFrames(rdram);
                 return true;
+            // The marks blood leaves (issue #71): four on the ground or a wall (0x1d9dd0 steps them: a life of 96 by 1.0 a
+            // frame, then the alpha, 96, by 3) and four that run down a wall (0x1dc9e0: the run's length by 0.03, a life of
+            // 64 by 1.0, then the alpha, 116, by 4). Untouched, the first kind was gone in 2.1 s at 60 instead of 5.1.
+            case 0x001d9e24u: // native site: sub.s f0,f0,f2: a mark's life - 1.0
+            case 0x001dca50u: // native site: sub.s f0,f0,f2: a running mark's life - 1.0
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] - ctx->f[2] * consoleFrames(rdram);
+                return true;
+            case 0x001d9e3cu: // native site: sub.s f0,f0,f1: a mark's alpha - 3
+            case 0x001dca68u: // native site: sub.s f0,f0,f1: a running mark's alpha - 4
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] - ctx->f[1] * consoleFrames(rdram);
+                return true;
+            case 0x001dca44u: // native site: add.s f0,f0,f3: how far a mark has run + 0.03
+                if (!otherRate())
+                    return false;
+                ctx->f[0] = ctx->f[0] + ctx->f[3] * consoleFrames(rdram);
+                return true;
             // A thrown piece (0x1d9440, from 0x1d9600): while its life (+0x18) is under 128 it moves by its velocity (+0 by
             // +0x20, sceVu0AddVector) with a ray test from where it was, its impact through 0x1554d0; each frame two values
             // (+0x10, +0x14) by their rates (+0x30, +0x34), +0x24 by -0.024 and the life by -4 or -1. By console frames.
