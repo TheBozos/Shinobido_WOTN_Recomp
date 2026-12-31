@@ -8,10 +8,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - An update stopped halfway (the PC shut down) is offered again at the launcher's next start, instead of leaving the old
   game's code under a launcher that says it is up to date.
 - In wide pictures, the fog hides what is far away at the sides as it does in the middle (issue #68).
+- With texture smoothing off, the same textures are no longer sent to the graphics card again and again: the frame rate
+  without a limit had dropped there (issue #62).
 - At 60 FPS, the blood on the ground and the walls stays as long as on the PlayStation 2 (about 5 seconds, it was 2), and
   runs down a wall at its speed (issue #71).
 
 ### Changed
+- In the game's settings (F2), a setting that cannot be used looks dimmed, and "Upscaling filter" says it needs texture
+  upscaling (issue #70).
 - The launcher's page stays in the middle of a wide window, and "Where files are kept" has shorter names (System, Portable,
   Custom) with each folder on a line of its own (issue #70).
 
