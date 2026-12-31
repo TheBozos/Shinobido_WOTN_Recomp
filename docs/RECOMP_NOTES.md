@@ -2,7 +2,7 @@
 
 How the port is brought up, every fix and how it was found, and what remains open. Built on
 [BozoEngine](https://github.com/TheBozos/BozoEngine) (a submodule at first, `fb8eff2` on 2026-11-23; since 2026-11-30 the
-release `cmake/bozo_engine.json` pins, 0.7.121 since 2026-12-30, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
+release `cmake/bozo_engine.json` pins, 0.7.126 since 2026-12-31, fetched into `BozoEngine/`), modelled on The Third Age's layout (a stripped ELF named by the symbol matcher) and Onimusha's bootstrap.
 
 ## The disc (SCES-53931, version 1.00)
 
@@ -2277,8 +2277,9 @@ to others), the XXH3-64 of the palette's colours, TEX0's PSM, TW, TH and TEXA fo
   without mip levels, DXT5 and 32-bit DDS, a third with older versions' names (bit 14 set): the Hideout's 97 all loaded, all
   drawn. At first the decoded ones showed only up close: the engine drew the game's own picture at the texture's own size.
   A PCSX2 pack's levels are now all its own.
-- **Without a pack**: the same pictures as 0.1.19's pixel for pixel (the Hideout, a mission), the same speed (131 decodes in
-  3000 frames of a fight).
+- **Without a pack**, on BozoEngine 0.7.126: seven players' states played for 800 frames (a hint box closed first: a state
+  opened on one stands still and proves nothing), 56 pictures, each the same pixel for pixel as one of 0.1.19's, at most a
+  frame away (0.1.19 against itself does as much); the same speed within the runs' spread.
 - A hidden run takes `PS2X_TEXTURE_PACK=<folder>`.
 
 ## Next
