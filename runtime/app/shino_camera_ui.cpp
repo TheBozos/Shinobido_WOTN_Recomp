@@ -81,6 +81,24 @@ namespace shino::camera
             stay("Blood", "On the ground and the walls. The game keeps four marks of each kind, for 5 seconds. Its own Show Blood still turns all of it off.", o.blood);
             stay("Dropped torches", "The torches of the dead burn on where they fell. The game takes them away after 12 seconds.", o.torches);
 
+            ui::heading("Distance");
+            const auto distance = [&](const char *label, const char *description, const char *noLimit, float &value) {
+                char names[kDistanceSteps][24];
+                const char *list[kDistanceSteps];
+                for (int i = 0; i < kDistanceSteps; ++i)
+                {
+                    std::snprintf(names[i], sizeof(names[i]), "%.0f%%", double(kDistances[i]));
+                    list[i] = i == 0 ? "As in the game" : kDistances[i] == kNoLimit ? noLimit : names[i];
+                }
+                int index = distanceStep(value);
+                if (!ui::choiceRow(label, description, &index, list, kDistanceSteps))
+                    return;
+                value = kDistances[index];
+                changed = true;
+            };
+            distance("Draw distance", "How far walls, houses and the ground are drawn. Farther ones no longer appear as you come closer. More to draw: in the open, the frame rate can drop by up to half.", "Everything", o.drawDistance);
+            distance("Fog distance", "How far the fog begins and hides everything. With less fog, draw farther too: the fog hides where the scenery ends.", "No fog", o.fog);
+
             if (changed)
             {
                 setOptions(o, false);

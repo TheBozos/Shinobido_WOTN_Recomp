@@ -4,12 +4,14 @@
 // SHINO_FOV_CUTSCENES=<percent>, SHINO_CAMERA_FOLLOW=0, SHINO_CAMERA_CLOSE=0, SHINO_CAMERA_TILT=0, SHINO_CAMERA_LEDGE=0,
 // SHINO_CAMERA_LOCK=0, SHINO_CAMERA_KILL=0,
 // SHINO_BLUR=0, SHINO_BLUR_CUTSCENES=0, SHINO_BLOOD and SHINO_TORCHES=minute or
-// mission. Read on the game's thread by the camera's
+// mission, SHINO_DRAW_DISTANCE=<percent> or all, SHINO_FOG=<percent> or off. Read on the game's thread by the camera's
 // native sites (shino_port.cpp). docs/RECOMP_NOTES.md, "The camera's options".
 #pragma once
 
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
+#include <limits>
 
 namespace shino::camera
 {
@@ -33,6 +35,14 @@ namespace shino::camera
     };
     constexpr int kStays = 3;
 
+    // How far the scenery is drawn, and where its fog begins and ends (issue #79), in percent of the stage's own; the last
+    // step: all of the stage, and no fog.
+    constexpr float kFarthest = 1000.0f; // the most in percent; more is kNoLimit
+    constexpr float kNoLimit = std::numeric_limits<float>::infinity();
+    constexpr float kDistances[] = {100.0f, 125.0f, 150.0f, 200.0f, 300.0f, 400.0f, kNoLimit}; // the menus' steps
+    constexpr int kDistanceSteps = int(std::size(kDistances));
+    int distanceStep(float percent); // the nearest one
+
     struct Options
     {
         float fov[kScenes] = {100.0f, 100.0f, 100.0f}; // by Scene
@@ -45,6 +55,7 @@ namespace shino::camera
         bool blur = true;                              // the game's soft blur: the Hideout's glow
         bool blurCutscenes = true;                     // the cutscenes': each frame's trail on the next
         Stay blood = Stay::Game, torches = Stay::Game;
+        float drawDistance = 100.0f, fog = 100.0f;
     };
     Options options(); // any thread
     // Any thread: takes effect at the next frame; written to the file when `save` (and one was loaded).
@@ -69,6 +80,9 @@ namespace shino::camera
     // The picture blended onto itself (or the frame before onto it) over the whole screen is drawn.
     bool blurs();
     Stay torches(); // how long a dropped one stays
+    // The draw distance and the fog's, as factors (1: the game's own; kNoLimit: everything, no fog).
+    float drawDistance();
+    float fogDistance();
     // With the following off, the heading the camera keeps: `x`, `z` (the way it looks along the ground, of length 1)
     // are replaced by the one kept last frame, unless it is not of last frame or far from where the camera looks.
     void keptHeading(uint64_t vblank, float &x, float &z);

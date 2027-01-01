@@ -90,6 +90,8 @@ namespace shino::menu
             BlurCutscenes,
             BloodStays,
             TorchesStay,
+            DrawDistance,
+            FogDistance,
             CameraRows
         };
         enum CheatRow
@@ -285,6 +287,8 @@ namespace shino::menu
                 o.blood = static_cast<camera::Stay>((int(o.blood) + camera::kStays + way) % camera::kStays);
             else if (g.row == TorchesStay)
                 o.torches = static_cast<camera::Stay>((int(o.torches) + camera::kStays + way) % camera::kStays);
+            else if (float &distance = g.row == DrawDistance ? o.drawDistance : o.fog; g.row == DrawDistance || g.row == FogDistance)
+                distance = camera::kDistances[(camera::distanceStep(distance) + camera::kDistanceSteps + way) % camera::kDistanceSteps];
             camera::setOptions(o, true);
         }
 
@@ -584,10 +588,11 @@ namespace shino::menu
             }
             // The rows.
             // (A long page's closer together, the last one still above the line of help.)
-            const float size = 18, top = 118, left = 110, right = 530;
+            const float top = 118, left = 110, right = 530;
             // (The Cheats' above its line of what was done.)
             const float bottom = g.page == Page::Cheats ? 328.0f : 370.0f;
             const float step = std::min(30.0f, std::floor((bottom - top) / float(std::max(rowCount(g.page) - 1, 1))));
+            const float size = std::min(18.0f, step - 2.0f);
             auto row = [&](int i, std::string_view label, const std::string &value, bool available = true) {
                 const float y = top + float(i) * step;
                 if (i == g.row)
@@ -634,6 +639,13 @@ namespace shino::menu
                 static const char *const kTimes[] = {"A minute", "The whole mission"};
                 row(BloodStays, "Blood stays", o.blood == camera::Stay::Game ? "5 seconds" : kTimes[int(o.blood) - 1]);
                 row(TorchesStay, "Dropped torches stay", o.torches == camera::Stay::Game ? "12 seconds" : kTimes[int(o.torches) - 1]);
+                const auto distance = [](float percent, const char *noLimit) {
+                    char value[16];
+                    std::snprintf(value, sizeof(value), "%.0f%%", double(percent));
+                    return std::string(percent == 100.0f ? "As in the game" : percent == camera::kNoLimit ? noLimit : value);
+                };
+                row(DrawDistance, "Draw distance", distance(o.drawDistance, "Everything"));
+                row(FogDistance, "Fog distance", distance(o.fog, "No fog"));
                 break;
             }
             case Page::Cheats:

@@ -621,6 +621,10 @@ sat on the paper as drawn. A band is a bar: only a primitive at most a quarter o
 Hideout's bottom bar: 460 x 48) is one now; the paper is a piece like the others, and `regroupHud` narrows the page
 whole. `SHINO_TRACE_WIDE_CHANGES=1` prints each frame the picture's shape changes (16:9 or 4:3), with the frame's marks.
 
+Fixed 2027-01-01 (issue #81). The title's Game Data page sets up the main view and draws nothing but 2D; that 2D counted
+as the view's 3D, so the page alone was shown wide, its left part moving each time the line of help changed (the pieces
+grouped anew). The HUD's primitives (`Place::Hud`) no longer count.
+
 Fixed 2026-12-29 (issue #47). Past 16:9 three things came apart:
 - **The mission scroll.** Its paper (x -2 to 395 of 512, opaque) starts at a side and covers most of the screen: a layer,
   stretched across, at 48:9 four times as wide as drawn. An opaque textured layer from one side is a page now
@@ -664,6 +668,30 @@ stood clear at the sides and faded towards the middle. `sideFogOf` (runtime/shin
 a seam. Within the 4:3 view, and in a 4:3 picture, nothing changes. The view's tangent comes from the lengths of the matrix's
 x and w rows, so the field of view's setting is in it. `SHINO_SIDE_FOG=0`: as before. Not done: the particles (their fog is
 the VU's), 290's and 520's fog.
+
+## The draw distance and the fog's (2027-01-01, issue #79)
+
+A view's far plane is `+0x84` (`0x438330` sets it, and by `0x436db0` its depth's mapping: z = `+0x8c` / w + `+0x90`), where its
+fog begins `+0x88`; the near plane is `+0x80`. Measured: 300 and 50 to 120 in the missions (280 in mission 4), 800 and 500 in
+the Hideout. Objects past the far plane are left out by the culling planes (`0x437940`), so walls and houses appear whole at
+300, in the fog's colour, over a sky that is not. `0x45d870` makes the renderer's constants of a view once it begins; the
+fog's are the scale -255 / (end - start) and the end (1014's z and w), the end being the far plane (or `gp-0x66a0`, with
+`gp-0x669c` at 0).
+
+- **Draw distance** (`camera.ini`'s `draw_distance`, `SHINO_DRAW_DISTANCE`): the main view's far plane times the setting, 10,000
+  at most, and the depth's mapping made again so that both planes keep their depths, from the scene's beginning (`0x10af90`) to
+  its end (`0x10b064`) only. The fog's transitions read the view's values back and go on from them (`0x154300`): a longer one
+  left there would be made longer again, and save states would hold it. The sky's drawing (`0x136240`) sets its own (2,500)
+  and then this one again by the setter, which rounds the mapping otherwise: the far plane alone tells whose it is.
+  The moon and two more pieces of the sky hang just inside the far plane (`0x1cc54c`, `0x1cc9e0`, `0x1ccd18`): their corners are
+  made larger by as much, or the moon shrank to a dot (the opening cutscene's castle).
+- **Fog distance** (`fog`, `SHINO_FOG`): at `0x45daa8`, the fog's beginning and end times the setting, its end the stage's own far
+  plane whatever the draw distance. No fog: it begins at 20,000 (the variants' w goes through the fog's scale, so neither a
+  huge end nor a scale of 0).
+
+Checked: with both as in the game, memory identical to the build before's 500 frames into missions 2 and 4, the courtyard
+and the Hideout (at 25). On a PC 88% busy, all of the stage took the courtyard from 105 frames a second to 55 and mission 2
+from 74 to 50-60; twice as far costs nearly as much.
 
 ## The near plane's cut (2026-12-29, issue #24)
 

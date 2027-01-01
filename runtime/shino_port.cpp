@@ -174,6 +174,75 @@ namespace shino
             return camera;
         }
         bool g_mainWidened = false;
+
+        // The draw distance and the fog's (issue #79). The main view's far plane (+0x84) and its depth's mapping (+0x8c and
+        // +0x90: z = the first / w + the second) are the longer ones only while the scene is drawn: the game's fog
+        // transitions read them back and go on from them (0x154300), and a save state keeps the stage's own.
+        constexpr float kAllOfTheStage = 10000.0f;
+        struct DrawnFar
+        {
+            uint32_t view = 0; // 0: none
+            float own[4] = {}, drawn[4] = {}; // +0x84-0x90
+        } g_far;
+        void drawFarther(uint8_t *rdram, uint32_t camera)
+        {
+            const float factor = camera::drawDistance();
+            uint32_t view = 0, perspective = 0;
+            std::memcpy(&view, rdram + ((camera + 0xf4u) & 0x1FFFFFFu), 4);
+            if (factor <= 1.0f || !view || camera != mainCamera(rdram))
+                return;
+            uint8_t *at = rdram + ((view + 0x84u) & 0x1FFFFFFu);
+            std::memcpy(&perspective, rdram + ((view + 0x14u) & 0x1FFFFFFu), 4);
+            float near, now[4];
+            std::memcpy(&near, at - 4, 4);
+            std::memcpy(now, at, sizeof(now));
+            if (perspective != 1u || !(near > 0.0f && now[0] > near) || (g_far.view == view && now[0] == g_far.drawn[0]))
+                return;
+            g_far.view = view;
+            std::copy(now, now + 4, g_far.own);
+            const float far = std::min(now[0] * factor, std::max(now[0], kAllOfTheStage));
+            const float nearest = now[2] / near + now[3], farthest = now[2] / now[0] + now[3]; // their depths, kept
+            now[2] = (nearest - farthest) / (1.0f / near - 1.0f / far);
+            now[3] = farthest - now[2] / far;
+            if (now[1] >= now[0]) // no fog there: none still (0x10afb8)
+                now[1] = far;
+            now[0] = far;
+            std::copy(now, now + 4, g_far.drawn);
+            std::memcpy(at, now, sizeof(now));
+        }
+        // A piece of the sky (the moon, ...): a square `inside` the far plane, its four corners (x y z w) at `corners` made as
+        // much larger as it hangs farther, so that it looks the same.
+        void skyPiece(uint8_t *rdram, uint32_t view, uint32_t corners, float inside)
+        {
+            if (!view || g_far.view != view || !(g_far.own[0] > inside))
+                return;
+            const float larger = (g_far.drawn[0] - inside) / (g_far.own[0] - inside);
+            for (uint32_t i = 0; i < 4; ++i)
+            {
+                uint8_t *at = rdram + ((corners + i * 16u) & 0x1FFFFFFu);
+                float xy[2];
+                std::memcpy(xy, at, sizeof(xy));
+                xy[0] *= larger, xy[1] *= larger;
+                std::memcpy(at, xy, sizeof(xy));
+            }
+        }
+        void drawnFarther(uint8_t *rdram)
+        {
+            if (!g_far.view)
+                return;
+            uint8_t *at = rdram + ((g_far.view + 0x84u) & 0x1FFFFFFu);
+            float now[4];
+            std::memcpy(now, at, sizeof(now));
+            // Not where the game set its own since. The far plane alone tells: the sky's drawing (0x136240) sets its own and
+            // then this one again, by the game's setter, whose mapping is rounded otherwise.
+            if (now[0] == g_far.drawn[0])
+            {
+                if (now[1] != g_far.drawn[1])
+                    g_far.own[1] = now[1];
+                std::memcpy(at, g_far.own, sizeof(g_far.own));
+            }
+            g_far.view = 0;
+        }
         constexpr uint32_t kAspectSetting = 0x64fec9; // the game's Aspect Ratio (Settings): 0 4:3, else 16:9
 
         constexpr float kPhysicsStep = 0.04f; // the console's frame, the physics world's step while the ninja's body is the physics'
@@ -1480,6 +1549,54 @@ namespace shino
                 if (ctx->f[13] > 0.0f && ctx->f[12] / ctx->f[13] > 1.5f)
                     ctx->f[12] = ctx->f[13] * (4.0f / 3.0f);
                 return false;
+            case 0x0010af90u: // native site: lw a0,0x108(s0): a camera's (s0) scene begins to be drawn
+                drawFarther(rdram, ctx->r[16].uw[0]);
+                return false;
+            case 0x0010b064u: // native site: lw a0,0x108(s0): ... and is drawn
+                if (ctx->r[16].uw[0] == mainCamera(rdram))
+                    drawnFarther(rdram);
+                return false;
+            case 0x001cc54cu: // native site: lwc1 f1,0x84(v0): the moon's distance, the far plane's (of the view v0) less f0
+            case 0x001ccd18u: // native site: lwc1 f1,0x84(v0): ... another piece of the sky's
+                skyPiece(rdram, ctx->r[2].uw[0], ctx->r[29].uw[0] + 0xd0u, ctx->f[0]);
+                return false;
+            case 0x001cc9e0u: // native site: lwc1 f1,0x84(v0): ... and a third's
+                skyPiece(rdram, ctx->r[2].uw[0], ctx->r[29].uw[0] + 0xb0u, ctx->f[0]);
+                return false;
+            case 0x002b78c0u: // native site: lwc1 f2,0x84(v1): an object's event when the camera is nearer than the far plane: the stage's
+                if (g_far.view != 0u && ctx->r[3].uw[0] == g_far.view)
+                {
+                    ctx->f[2] = g_far.own[0];
+                    return true;
+                }
+                return false;
+            case 0x0045daa8u: // native site: lui a1,0x3f80: a view's (a0) fog (a1: +8 -255 / (its end - its start), +12 its end)
+            {
+                const uint32_t view = ctx->r[4].uw[0], camera = mainCamera(rdram);
+                uint32_t mainView = 0;
+                if (camera)
+                    std::memcpy(&mainView, rdram + ((camera + 0xf4u) & 0x1FFFFFFu), 4);
+                const float factor = camera::fogDistance();
+                if (view != mainView || (g_far.view != view && factor == 1.0f))
+                    return false;
+                uint8_t *fog = rdram + ((ctx->r[5].uw[0] + 8u) & 0x1FFFFFFu);
+                float start, values[2];
+                std::memcpy(&start, rdram + ((view + 0x88u) & 0x1FFFFFFu), 4);
+                std::memcpy(values, fog, sizeof(values));
+                float end = values[1];
+                if (g_far.view == view && end == g_far.drawn[0]) // it ends at the far plane: at the stage's own
+                    end = g_far.own[0];
+                if (!(end > start)) // none
+                    return false;
+                if (factor == camera::kNoLimit) // all before it (and no 1 / 0: the variants' w goes through its scale)
+                    start = 2.0f * kAllOfTheStage, end = start + 100.0f;
+                else
+                    start *= factor, end *= factor;
+                values[0] = -255.0f / (end - start);
+                values[1] = end;
+                std::memcpy(fog, values, sizeof(values));
+                return false;
+            }
             case 0x0010b1f0u: // native site: mul.s f0,f1,f0: a camera's (a0) horizontal tangent, its vertical x the aspect 4/3
             {
                 const uint32_t camera = ctx->r[4].uw[0];
