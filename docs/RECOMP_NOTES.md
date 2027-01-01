@@ -1705,6 +1705,18 @@ characters' table's first) every frame at both rates.
   (its rate +0x84 = +0x31c x the step x +0x320, `0x177200`: data at 60 frames a second, one frame of it a frame at 60,
   2.4 at 25; its root moves 0.945 a data frame, 57 units/s at both). So nothing here is counted in frames; his random
   draws put him in a place he does not reach at 25, and this back-and-forth may be the game's own there. Left as is.
+- **Rotation keys taken raw** (big grey spikes beside the bodies of hooded guards in mission 2, in 0.1.21 too). A motion's
+  rotation keys (`0x181cb0`) are 12-bit, and some are up to 0.5% off unit length. Between two keys the game blends
+  (`0x1628c0`, `0x162780`) and normalises; exactly on a key it takes it as it is. Motions have 60 data frames a second: at
+  25 a frame is 2.4 of them, nearly always between two keys; at 60 every frame is on one. The root's turn of the frame
+  (`0x18252c`, the new rotation x the last one's transpose) then is off too, and `0x110e94` multiplies it into the
+  character's matrix (+0x10) each frame: 9% too large after a fast turn (motion at `0x9880f0`, keys 12 to 16), until
+  something sets the matrix again. The joints up the spine come out larger still, each more than the one under it:
+  4 times at the head, 5 to 8 at the hood's flap (not followed; likely `0x174e80`, which inverts the matrix of a joint's
+  parent with `sceVu0InversMatrix`, a transpose). `0x181e98`, where all the paths of the key reader meet, gives the
+  rotation unit length when not at 25. Every pose node in RAM over a run of kills (missions 2, 3, 4, 6): up to 173 more
+  than 1% off before, growing with the kills; after, only the game's own few stretched objects. At 25 the RAM is the same
+  to the byte.
 - **The bosses.** `states60.py` on Kabuto's fight, the final fight, the chief and Kabuto's start (30 s; the final fight
   90 s): the final boss's attack (`cb`, `cc`, `ce`, `d0`, `d3`) takes 0.56, 0.60, 0.56, 0.60, 1.92 s at 25 and 0.52, 0.55,
   0.52, 0.55, 1.90 s at 60 (longer ones at 25 were cut short by the ninja's hits); Kabuto steps left and right in turn
