@@ -16,6 +16,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - In wide pictures, the title screen's Game Data page is shown in 4:3 like the other pages there, and no longer jumps
   sideways each time the line of help changes (issue #81).
 - The "NEW" badges on the Hideout's menus no longer have a dark box around them (issue #82).
+- Turning anti-aliasing off should no longer let walls show what is behind them in small tiles, seen on one player's PC
+  (issue #80). We could not reproduce it: if you still see it, please tell us.
 - At 60 FPS, the torches of the dead stay as long as on the PlayStation 2 (about 12 seconds, it was 5), and so does
   everything the game takes away after a while (issue #71).
 - At 60 FPS, the hood or the hair of a guard no longer stretches into big grey spikes when he falls or turns fast.
