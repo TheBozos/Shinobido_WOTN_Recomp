@@ -31,23 +31,42 @@ namespace shino::between
             Matrix matrix{};
             uint64_t key = 0;
             std::vector<uint64_t> kinds; // its parts', one each
-            double place[3] = {};        // its origin in the world, or in the camera's space without the scenery
+            double place[3] = {};        // its origin in the world, or in the camera's space when the camera is not known
+            const float *toObject = nullptr; // (this frame's only)
         };
         std::vector<Body> g_before;
+        struct View // the camera: the world to window pixels (column-major)
+        {
+            bool known = false;
+            double matrix[16] = {};
+        };
+        View g_viewBefore;
+        uint64_t g_viewKey = 0;
         uint64_t g_keys = 0;
 
         // A character runs about 34 units a second and falls at under 200: 8 in the longest frame (0.04 s).
         constexpr double kJump = 10.0;
-        constexpr uint32_t kSceneryParts = 8u; // fewer drawn with one matrix: no scenery to tell the camera's move by
+
+        template <typename A, typename B, typename Out> void multiply(const A *a, const B *b, Out *out) // column-major: a x b
+        {
+            for (int c = 0; c < 4; ++c)
+                for (int r = 0; r < 4; ++r)
+                {
+                    double sum = 0.0;
+                    for (int k = 0; k < 4; ++k)
+                        sum += double(a[4 * k + r]) * double(b[4 * c + k]);
+                    out[4 * c + r] = static_cast<Out>(sum);
+                }
+        }
 
         // m's inverse (column-major); false when it has none.
-        bool invert(const Matrix &m, double out[16])
+        bool invert(const double *m, double out[16])
         {
             double a[4][8];
             for (int r = 0; r < 4; ++r)
                 for (int c = 0; c < 4; ++c)
                 {
-                    a[r][c] = m[static_cast<size_t>(4 * c + r)];
+                    a[r][c] = m[4 * c + r];
                     a[r][4 + c] = r == c ? 1.0 : 0.0;
                 }
             for (int c = 0; c < 4; ++c)
@@ -73,12 +92,67 @@ namespace shino::between
             return true;
         }
 
-        // The bodies' places: their origins taken back through the scenery's matrix (the camera's), so the camera's own
-        // move does not show in them.
-        void place(std::vector<Body> &bodies, const Body *scenery)
+        // The camera, from the bodies: each one's matrix times the game's own from the world to its space. All give the
+        // same one but a few (the radar's needle has a camera of its own): the one most agree on. Until 2027-01-01 it was
+        // the matrix with the most parts, the scenery's in most missions; in the challenges, whose ground and hedges are
+        // objects placed one by one, that was the ninja's, and all was told from where he stood and looked (issue #23).
+        View viewOf(const std::vector<Body> &bodies)
+        {
+            struct Found
+            {
+                double matrix[16];
+                double from = 0.0; // how far the body it came from is from the world's origin: the nearest gives it best
+                uint32_t agree = 0;
+            };
+            std::vector<Found> found;
+            uint32_t told = 0;
+            for (const Body &b : bodies)
+            {
+                if (!b.toObject)
+                    continue;
+                ++told;
+                Found f;
+                multiply(b.matrix.data(), b.toObject, f.matrix);
+                f.from = std::hypot(double(b.toObject[12]), double(b.toObject[13]), double(b.toObject[14]));
+                f.agree = 1;
+                bool known = false;
+                for (Found &o : found)
+                {
+                    bool same = true;
+                    for (const int r : {0, 1, 3}) // (x, y and w: the depth is w's)
+                    {
+                        const double length = std::hypot(o.matrix[r], o.matrix[4 + r], o.matrix[8 + r]);
+                        for (int c = 0; c < 4; ++c)
+                            same = same && std::fabs(o.matrix[4 * c + r] - f.matrix[4 * c + r]) <=
+                                               length * (c < 3 ? 1e-3 : 2e-4 * (50.0 + std::max(o.from, f.from)));
+                    }
+                    if (!same)
+                        continue;
+                    ++o.agree;
+                    if (f.from < o.from)
+                        std::copy(f.matrix, f.matrix + 16, o.matrix), o.from = f.from;
+                    known = true;
+                    break;
+                }
+                if (!known)
+                    found.push_back(f);
+            }
+            View view;
+            const auto most = std::max_element(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.agree < b.agree; });
+            if (most != found.end() && most->agree * 2u > told)
+            {
+                view.known = true;
+                std::copy(most->matrix, most->matrix + 16, view.matrix);
+            }
+            return view;
+        }
+
+        // The bodies' places: their origins taken back through the camera's matrix, so the camera's own move does not show
+        // in them.
+        void place(std::vector<Body> &bodies, const View *view)
         {
             double back[16];
-            const bool world = scenery && invert(scenery->matrix, back);
+            const bool world = view && invert(view->matrix, back);
             for (Body &b : bodies)
             {
                 const float *m = b.matrix.data();
@@ -247,11 +321,12 @@ namespace shino::between
     void forget()
     {
         g_before.clear();
+        g_viewBefore = {};
         g_lists.clear();
         g_listsBefore.clear();
     }
 
-    void pair(std::vector<Part> &parts, float width, float height)
+    Camera pair(std::vector<Part> &parts, float width, float height)
     {
         // This frame's bodies.
         std::vector<Body> now;
@@ -263,7 +338,9 @@ namespace shino::between
             std::copy(parts[i].matrix, parts[i].matrix + 16, m.begin());
             const auto [at, fresh] = byMatrix.try_emplace(m, static_cast<uint32_t>(now.size()));
             if (fresh)
-                now.push_back({m, 0, {}, {}});
+                now.push_back({m, 0, {}, {}, nullptr});
+            if (!now[at->second].toObject)
+                now[at->second].toObject = parts[i].toObject;
             now[at->second].kinds.push_back(parts[i].kind);
             bodyOf[i] = at->second;
         }
@@ -279,8 +356,6 @@ namespace shino::between
             double far;
         };
         std::vector<Choice> choices;
-        const Body *scenery = nullptr, *sceneryBefore = nullptr;
-        uint32_t sceneryShared = kSceneryParts - 1u;
         std::unordered_map<uint32_t, uint32_t> shared;
         for (uint32_t n = 0; n < now.size(); ++n)
         {
@@ -291,16 +366,14 @@ namespace shino::between
                     for (const uint32_t o : it->second)
                         most = std::max(most, ++shared[o]);
             for (const auto &[o, count] : shared)
-            {
                 // (half the most: a guard's parts out of the view are not drawn, so another guard may share more)
                 if (count * 2u >= most)
                     choices.push_back({n, o, count, 0.0});
-                if (count > sceneryShared)
-                    sceneryShared = count, scenery = &now[n], sceneryBefore = &g_before[o];
-            }
         }
-        place(now, scenery);
-        place(g_before, sceneryBefore);
+        const View view = viewOf(now);
+        const bool world = view.known && g_viewBefore.known;
+        place(now, world ? &view : nullptr);
+        place(g_before, world ? &g_viewBefore : nullptr);
         for (Choice &c : choices)
             c.far = std::hypot(now[c.body].place[0] - g_before[c.before].place[0], now[c.body].place[1] - g_before[c.before].place[1],
                                now[c.body].place[2] - g_before[c.before].place[2]);
@@ -315,7 +388,7 @@ namespace shino::between
             if (decided[c.body])
                 continue;
             decided[c.body] = true;
-            if (taken[c.before] || (scenery && c.far > kJump))
+            if (taken[c.before] || (world && c.far > kJump))
                 continue;
             taken[c.before] = true;
             from[c.body] = static_cast<int32_t>(c.before);
@@ -347,14 +420,38 @@ namespace shino::between
         const bool cut = seen >= 6u && moved * 10u >= seen * 6u;
         for (size_t n = 0; n < now.size(); ++n)
             now[n].key = !cut && from[n] >= 0 ? g_before[static_cast<size_t>(from[n])].key : ++g_keys;
+        if (cut || !world)
+            g_viewKey = ++g_keys;
+        // What came into view: its place in the world, and where the frame before's camera would have seen it.
+        double back[16];
+        std::vector<Matrix> toWorld(now.size()), entering(now.size());
+        const bool enters = world && !cut && invert(view.matrix, back);
+        for (size_t n = 0; enters && n < now.size(); ++n)
+            if (from[n] < 0)
+            {
+                multiply(back, now[n].matrix.data(), toWorld[n].data());
+                multiply(g_viewBefore.matrix, toWorld[n].data(), entering[n].data());
+            }
         for (size_t i = 0; i < parts.size(); ++i)
         {
             const int32_t o = cut ? -1 : from[bodyOf[i]];
+            parts[i].entered = enters && o < 0;
+            if (parts[i].entered)
+            {
+                std::copy(toWorld[bodyOf[i]].begin(), toWorld[bodyOf[i]].end(), parts[i].toWorld);
+                std::copy(entering[bodyOf[i]].begin(), entering[bodyOf[i]].end(), parts[i].before);
+            }
             parts[i].key = now[bodyOf[i]].key;
-            parts[i].hasBefore = o >= 0;
+            parts[i].hasBefore = o >= 0 || parts[i].entered;
             if (o >= 0)
                 std::copy(g_before[static_cast<size_t>(o)].matrix.begin(), g_before[static_cast<size_t>(o)].matrix.end(), parts[i].before);
         }
         g_before = std::move(now);
+        g_viewBefore = view;
+        Camera camera;
+        camera.known = view.known;
+        camera.key = g_viewKey;
+        std::copy(view.matrix, view.matrix + 16, camera.matrix);
+        return camera;
     }
 }

@@ -1575,17 +1575,17 @@ namespace shino::native3d
             gs::path1(v.data, 959);
             if (!triangles.empty() || !behind.empty())
                 gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), kind.clipper, behind.data(),
-                                    static_cast<uint32_t>(behind.size()), keepPoses ? numbers.data() : nullptr);
+                                    static_cast<uint32_t>(behind.size()), keepPoses ? numbers.data() : nullptr, skin);
             gs::path1(v.data, 956);
             if (!second.empty() || !behind2.empty())
                 gs::nativeTriangles(primOf(962), matrix, second.data(), static_cast<uint32_t>(second.size()), kind.clipper, behind2.data(),
-                                    static_cast<uint32_t>(behind2.size()), keepPoses ? numbers.data() : nullptr);
+                                    static_cast<uint32_t>(behind2.size()), keepPoses ? numbers.data() : nullptr, skin);
             return;
         }
         if (triangles.empty() && behind.empty())
             return;
         gs::nativeTriangles(primOf(1018), matrix, triangles.data(), static_cast<uint32_t>(triangles.size()), kind.clipper, behind.data(),
-                            static_cast<uint32_t>(behind.size()), keepPoses ? numbers.data() : nullptr);
+                            static_cast<uint32_t>(behind.size()), keepPoses ? numbers.data() : nullptr, skin);
     }
 
     void compare(const vu::Unit &v)
@@ -2272,7 +2272,13 @@ namespace shino::native3d
         for (uint32_t q = 0; q < stride * vertices; ++q)
             if (r->characters ? (q % stride) != 2u : (q % stride) < 2u) // (not the colours: lit, or a fade)
                 mix(v.data + 16u * ((top + q) & v.qwMask), 16);
-        gs::nativeObject(h ? h : 1u, r->characters);
+        // The world to the object's space (976-979: what takes the lights there), its columns.
+        float toObject[16] = {};
+        for (uint32_t c = 0; c < 4; ++c)
+            for (int i = 0; i < 3; ++i)
+                toObject[4 * c + i] = lane(v, 976 + c, i);
+        toObject[15] = 1.0f;
+        gs::nativeObject(h ? h : 1u, r->characters, toObject);
     }
 
     void programStart(const vu::Unit &v, uint32_t top, uint32_t itop)

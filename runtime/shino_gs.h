@@ -19,9 +19,11 @@ namespace shino::gs
     // (column c is matrix[4c..4c+3]: GS pixels times w, GS Z times w, w), drawn with PRIM `prim`'s attributes (~0: the
     // PRIM set) and its context's registers and texture, in the frame's order with the GS packets' draws. `nearCut`: the caller cut them at the
     // camera's near plane; `behind`: those it cut or left out there, whole (keepsBehind). `numbers`: with keepsPoses, each
-    // triangle's in its object (the same from one frame to the next; 0: none, a cut one).
+    // triangle's in its object (the same from one frame to the next; 0: none, a cut one). `character`: a character's, the
+    // soft edges of its hair and clothes hide nothing behind them (issue #69).
     void nativeTriangles(uint64_t prim, const float matrix[16], const bozo::render::Vertex *vertices, uint32_t count, bool nearCut = false,
-                         const bozo::render::Vertex *behind = nullptr, uint32_t behindCount = 0, const uint32_t *numbers = nullptr);
+                         const bozo::render::Vertex *behind = nullptr, uint32_t behindCount = 0, const uint32_t *numbers = nullptr,
+                         bool character = false);
     // The object's triangles that are not drawn (facing away, off the picture, cut), whole, with their numbers: where they are
     // now, for the frames towards the next one if it draws them.
     void hiddenTriangles(const bozo::render::Vertex *vertices, uint32_t count, const uint32_t *numbers);
@@ -34,7 +36,8 @@ namespace shino::gs
     // The object the next native draws belong to (frames between the game's: Renderer::setKey): `kind` what it is
     // (its mesh: the same from one frame to the next), 0 none (drawn as the newer frame has it). Its key is the kind and
     // how many of that kind the frame drew before it.
-    void nativeObject(uint64_t kind, bool posed = false);
+    // toObject: the world to its space (column-major, 16), when the game gave it.
+    void nativeObject(uint64_t kind, bool posed = false, const float *toObject = nullptr);
     // A native 2D draw: primitives of PRIM `prim` whose vertices are already the GS's (XY 12.4 as XYZ2 takes it, Z, F,
     // RGBA, S T Q), drawn as the GS translator draws its own (the same vertices, sprites, Q), the last vertex of each
     // with ADC set not drawn; the GS's registers left as the packets would leave them (PRIM, RGBAQ, ST, Q).

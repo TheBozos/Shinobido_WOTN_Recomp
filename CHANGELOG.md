@@ -4,6 +4,13 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+- Above 60 FPS, the ground, the hedges, the fences and the props of the challenge maps and of the Mission Editor's camp no
+  longer jump when the camera turns, and nothing flickers any more at the picture's edges as it comes into view (issues
+  #13 and #23).
+- The hair, the cords and the fringes of the characters blend with what is behind them: no more light lines in the hair,
+  nor a dark rim where a sword passes behind a fringe. The PlayStation 2 showed those too (issue #69).
+
 ## [0.1.22] - 2027-01-01
 
 The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and

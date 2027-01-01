@@ -32,6 +32,7 @@
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace shino::gs
@@ -671,12 +672,18 @@ namespace shino::gs
             uint32_t cornerCount = 0;
             std::vector<Vertex> behind; // its triangles cut or left out at the camera's near plane, whole (keepsBehind)
             std::vector<uint32_t> numbers; // a posed object's: each triangle's in it (keepsPoses)
+            // The characters' soft edges (softEdges): a character's draw; a draw they wait through, a character's or a
+            // solid one (his sword comes between his parts); the faint pixels of one, which wait; the draw whose soft
+            // edges are left for then, by the game's own alpha reference (0: none left).
+            bool character = false, waited = false, soft = false;
+            uint8_t softFrom = 0;
         };
         std::unordered_map<uint32_t, std::vector<Batch>> g_frameDraws; // FRAME.FBP -> draws in order
         // The object the native draws belong to (nativeObject): its number this frame (0: none) and its kind.
         uint32_t g_object = 0, g_objects = 0;
         uint64_t g_objectKind = 0;
         bool g_objectPosed = false;
+        std::vector<std::array<float, 16>> g_toObject; // by the object's number less one: the world to its space (0s: not given)
         // The posed objects' triangles not drawn this frame (hiddenTriangles), by object: their ids are its body's.
         struct Hidden
         {
@@ -862,8 +869,58 @@ namespace shino::gs
             uint64_t in[9] = {~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull};
             Material pass, fail;
             bool drawPass = true, twoPass = false;
+            uint8_t softFrom = 0; // a character's soft edges: the game's alpha reference (softEdges)
             uint64_t serial = 0; // even: the pass, odd: the failing pixels
         } g_made;
+
+        // A character's hair, fringes and ties: textures with soft edges, drawn in the order of the model's parts. Their
+        // pixels from half opaque on write their depth (TEST: GEQUAL 0x40, those under it their colour alone), so what is
+        // behind a soft edge and drawn after it, another lock of hair, the blade, is hidden there, and the ground drawn
+        // before shows through instead: thin light lines in the hair, a dark rim around what hangs before the blade, as on
+        // the PlayStation 2 (issue #69). Here only the pixels as good as opaque are drawn in the parts' order. The others
+        // blend over the characters once their parts are all drawn (softLast: at the next draw that may be seen through),
+        // and then only is the depth of those from half opaque on written: they hide what is drawn after as before, but
+        // not one another. SHINO_SOFT_EDGES=0: as the game.
+        constexpr uint32_t kHiding = 0x78u;
+        bool g_character = false; // the draw being placed is a character's
+        bool softEdges(const Context &c, const Material &m, uint32_t alphaLo, uint32_t alphaHi)
+        {
+            static const bool off = [] { const char *v = std::getenv("SHINO_SOFT_EDGES"); return v && *v == '0'; }();
+            return !off && m.alphaTest && m.alphaFunc == Material::AlphaFunc::GreaterEqual && m.alphaRef < kHiding && ((c.test >> 12) & 3u) == 1u &&
+                   m.alphaBlend && m.depthWrite && m.depthTest && alphaLo < kHiding && alphaHi >= 0x80u; // (not one that fades as a whole)
+        }
+        void softLast(std::vector<Batch> &list) // the soft edges moved behind the draws they wait through
+        {
+            static std::vector<Batch> ordered, held, depths;
+            if (std::none_of(list.begin(), list.end(), [](const Batch &b) { return b.soft; }))
+                return;
+            ordered.clear();
+            held.clear();
+            depths.clear();
+            const auto release = [&] {
+                std::move(held.begin(), held.end(), std::back_inserter(ordered));
+                std::move(depths.begin(), depths.end(), std::back_inserter(ordered));
+                held.clear();
+                depths.clear();
+            };
+            // (a see-through one of the scene's between two of the characters' draws isn't the next: a part may come yet)
+            const size_t last = static_cast<size_t>(std::find_if(list.rbegin(), list.rend(), [](const Batch &b) { return b.character; }).base() - list.begin());
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                Batch &b = list[i];
+                if (!b.waited && (!b.native || i >= last))
+                    release();
+                if (b.softFrom)
+                {
+                    depths.push_back(b);
+                    depths.back().material.alphaRef = b.softFrom;
+                    depths.back().material.colourMask = 0;
+                }
+                (b.soft ? held : ordered).push_back(std::move(b));
+            }
+            release();
+            list.swap(ordered);
+        }
 
         // Where a primitive's triangles go: its frame buffer's last batch (or last two: a two-pass draw), a new one when
         // the texture or the materials changed. False for ZTST NEVER (not drawn). The vectors stay good while no other
@@ -915,7 +972,8 @@ namespace shino::gs
                 return false; // ZTST NEVER
             const uint32_t fbp = c.frame & 0x1FFu;
             Made &made = g_made;
-            const uint64_t in[9] = {c.tex0, c.tex1, c.clamp, c.alpha, c.test, c.zbuf, m.attrs & 0x170u, c.frame,
+            const uint64_t soft = g_character && alphaLo < kHiding && alphaHi >= 0x80u ? 1u : 0u;
+            const uint64_t in[9] = {c.tex0, c.tex1, c.clamp, c.alpha, c.test, c.zbuf, (m.attrs & 0x170u) | soft << 32, c.frame,
                                     (m.attrs & 0x20u) ? g_s.fogcol : 0u}; // (PRIM's TME, FGE, ABE, FST; FOGCOL when fogged)
             bool changed = false;
             for (int k = 0; k < 9; ++k)
@@ -925,6 +983,9 @@ namespace shino::gs
                 std::memcpy(made.in, in, sizeof(in));
                 made.serial += 2;
                 made.pass = material(c, m.attrs);
+                made.softFrom = soft && softEdges(c, made.pass, alphaLo, alphaHi) ? made.pass.alphaRef : 0u;
+                if (made.softFrom)
+                    made.pass.alphaRef = kHiding;
                 const uint32_t afail = (c.test >> 12) & 3u;
                 made.twoPass = made.pass.alphaTest && afail != 0u && made.pass.alphaFunc != Material::AlphaFunc::Always;
                 made.drawPass = true;
@@ -965,6 +1026,9 @@ namespace shino::gs
                 return !b.material.sampleTarget && b.made == serial && b.texture == tex && b.first + b.count == end && b.native == (matrix != nullptr) &&
                        (!matrix || (b.matrix == *matrix && b.object == g_object));
             };
+            // (solid: opaque, or cut out by the alpha test, its depth written)
+            const bool cutOut = made.pass.alphaTest && made.pass.alphaFunc == Material::AlphaFunc::GreaterEqual && made.pass.alphaRef >= 0x40u && alphaHi >= 0x80u;
+            const bool waited = matrix && (g_character || ((alphaLo >= kHiding || cutOut) && made.pass.depthTest && made.pass.depthWrite));
             auto fresh = [&](const Material &material, uint64_t serial) {
                 Batch b;
                 b.material = material;
@@ -976,6 +1040,10 @@ namespace shino::gs
                     b.kind = g_objectKind;
                     b.material.useQ = false; // the matrix gives the perspective
                 }
+                b.character = matrix && g_character;
+                b.waited = waited;
+                b.soft = made.softFrom && serial == made.serial + 1u;
+                b.softFrom = b.soft ? 0u : made.softFrom;
                 b.texture = tex;
                 b.made = serial;
                 b.first = end;
@@ -1022,6 +1090,8 @@ namespace shino::gs
                 if (!(n && same(list[n - 1], serial)))
                     fresh(fail ? made.fail : made.pass, serial);
                 into = &list.back();
+                into->waited = into->waited && waited;
+                into->character = into->character || (matrix && g_character);
             }
             else
             {
@@ -1814,7 +1884,7 @@ namespace shino::gs
         }
     }
 
-    void nativeObject(uint64_t kind, bool posed)
+    void nativeObject(uint64_t kind, bool posed, const float *toObject)
     {
         static const bool poses = [] {
             const char *v = std::getenv("SHINO_BETWEEN_POSES");
@@ -1825,6 +1895,12 @@ namespace shino::gs
         g_object = between ? ++g_objects : 0u;
         g_objectKind = between ? kind : 0u;
         g_objectPosed = between && posed && poses;
+        if (between)
+        {
+            g_toObject.resize(g_objects); // (0s for those with none)
+            if (toObject)
+                std::copy(toObject, toObject + 16, g_toObject.back().begin());
+        }
     }
 
     namespace
@@ -1988,7 +2064,7 @@ namespace shino::gs
     }
 
     void nativeTriangles(uint64_t prim, const float matrix[16], const Vertex *vertices, uint32_t count, bool nearCut,
-                         const Vertex *behind, uint32_t behindCount, const uint32_t *numbers)
+                         const Vertex *behind, uint32_t behindCount, const uint32_t *numbers, bool character)
     {
         if (prim != ~0ull)
             writeRegister(0x00, prim);
@@ -2059,7 +2135,10 @@ namespace shino::gs
             hi = std::max(hi, behind[i].rgba >> 24);
         }
         const auto [alo, ahi] = count || behindCount ? sourceAlpha(make, lo, hi) : std::pair<uint32_t, uint32_t>{0u, 255u};
-        if (!targetFor(make, into, alsoInto, &m, alo, ahi))
+        g_character = character;
+        const bool placed = targetFor(make, into, alsoInto, &m, alo, ahi);
+        g_character = false;
+        if (!placed)
             return;
         if (g_object != 0u)
             for (Batch *b : {into, alsoInto})
@@ -2597,18 +2676,41 @@ namespace shino::gs
         static const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         if (auto it = g_frameDraws.find(fbp); it != g_frameDraws.end())
         {
+            softLast(it->second);
             // Frames between the game's (the Video tab's frame rate over 60): the native objects' batches keyed by the
             // body they are of, drawn with its matrix between the two frames'; the rest as the newer frame has them.
             static std::vector<between::Part> parts;
             size_t part = 0;
             parts.clear();
             const bool interpolating = g_renderer.frameRate() != 0; // (the window's thread may set it meanwhile)
+            between::Camera camera;
+            // Drawn to nothing: a key's matrix in this frame, for the next one's batches with it to come from. Its triangle
+            // is a point behind the camera (w under 0), nothing on the screen to tell a jump by.
+            const auto drawNothing = [&](uint64_t key, const float *m) {
+                const float length = m[3] * m[3] + m[7] * m[7] + m[11] * m[11];
+                if (!(length > 0.0f))
+                    return;
+                Material nothing;
+                nothing.colourMask = 0;
+                nothing.depthTest = nothing.depthWrite = false;
+                Vertex point{};
+                const float along = -(m[15] + 10.0f) / length;
+                point.x = along * m[3], point.y = along * m[7], point.z = along * m[11];
+                const Vertex triangle[3] = {point, point, point};
+                renderer.setKey(key);
+                renderer.draw(nothing, m, triangle, 3, nullptr);
+            };
             if (interpolating)
             {
                 for (const Batch &b : it->second)
                     if (b.object != 0u)
-                        parts.push_back({b.matrix.data(), b.kind, b.corners, b.cornerCount, {}, false, 0});
-                between::pair(parts, screen.width, screen.height);
+                    {
+                        const float *toObject = b.object <= g_toObject.size() && g_toObject[b.object - 1u][15] != 0.0f ? g_toObject[b.object - 1u].data() : nullptr;
+                        parts.push_back({b.matrix.data(), b.kind, b.corners, b.cornerCount, toObject});
+                    }
+                camera = between::pair(parts, screen.width, screen.height);
+                if (camera.known)
+                    drawNothing(camera.key, camera.matrix);
             }
             else
                 between::forget();
@@ -2616,6 +2718,24 @@ namespace shino::gs
             static std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> alike; // body and kind -> the last object, its number
             static std::unordered_map<uint32_t, uint64_t> objects; // the posed ones drawn: their triangles' ids start from this
             static std::vector<uint64_t> ids;
+            static std::unordered_set<uint64_t> entered; // the bodies that came into view, their own matrices given
+            entered.clear();
+            // A piece that came into view (between::Part::entered): in the world, under the camera.
+            const auto drawEntered = [&](const Batch &b, const between::Part &of, const std::vector<Vertex> &vertices) {
+                static std::vector<Vertex> placed;
+                placed.assign(vertices.begin(), vertices.end());
+                const float *m = of.toWorld;
+                for (Vertex &v : placed)
+                {
+                    const float x = v.x, y = v.y, z = v.z;
+                    v.x = m[0] * x + m[4] * y + m[8] * z + m[12];
+                    v.y = m[1] * x + m[5] * y + m[9] * z + m[13];
+                    v.z = m[2] * x + m[6] * y + m[10] * z + m[14];
+                }
+                renderer.setKey(camera.key);
+                renderer.draw(b.material, camera.matrix, placed.data(), static_cast<uint32_t>(placed.size()), b.texture);
+                renderer.setKey(of.key);
+            };
             alike.clear();
             objects.clear();
             const auto mix = [](uint64_t h, uint64_t x) {
@@ -2625,15 +2745,22 @@ namespace shino::gs
             for (const Batch &b : it->second)
             {
                 const between::Part *of = interpolating && b.object != 0u ? &parts[part++] : nullptr;
+                if (of && of->entered && entered.insert(of->key).second)
+                    drawNothing(of->key, b.matrix.data());
                 renderer.setKey(of ? of->key : 0u);
                 const bool built = b.count != 0u && b.first + b.count <= renderer.builtVertices(); // (since the last flip only)
                 if (built && of && !b.numbers.empty() && b.numbers.size() * 3u == b.count)
                 {
                     const uint64_t object = mix(mix(0xCBF29CE484222325ull, of->key), b.kind);
-                    auto &[last, number] = alike[object];
-                    if (last != b.object)
-                        last = b.object, ++number;
-                    const uint64_t from = objects[b.object] = mix(object, number);
+                    const auto [known, first] = objects.try_emplace(b.object, 0u); // (its soft edges come after other objects)
+                    if (first)
+                    {
+                        auto &[last, number] = alike[object];
+                        if (last != b.object)
+                            last = b.object, ++number;
+                        known->second = mix(object, number);
+                    }
+                    const uint64_t from = known->second;
                     ids.clear();
                     for (const uint32_t t : b.numbers)
                         ids.push_back(t ? mix(from, t) | 1u : 0u);
@@ -2641,7 +2768,23 @@ namespace shino::gs
                     static std::vector<Vertex> posed;
                     const Vertex *made = renderer.appendVertices(0) - renderer.builtVertices();
                     posed.assign(made + b.first, made + b.first + b.count);
-                    renderer.drawTracked(b.material, b.matrix.data(), posed.data(), b.count, b.texture, ids.data());
+                    if (of->entered) // (where its triangles are, for the next frame's to come from)
+                    {
+                        Material nothing;
+                        nothing.colourMask = 0;
+                        nothing.depthTest = nothing.depthWrite = false;
+                        renderer.drawTracked(nothing, b.matrix.data(), posed.data(), b.count, nullptr, ids.data());
+                        drawEntered(b, *of, posed);
+                    }
+                    else
+                        renderer.drawTracked(b.material, b.matrix.data(), posed.data(), b.count, b.texture, ids.data());
+                }
+                else if (built && of && of->entered)
+                {
+                    static std::vector<Vertex> own;
+                    const Vertex *made = renderer.appendVertices(0) - renderer.builtVertices();
+                    own.assign(made + b.first, made + b.first + b.count);
+                    drawEntered(b, *of, own);
                 }
                 else if (built)
                     renderer.drawRange(b.material, b.native ? b.matrix.data() : kIdentity, b.first, b.count, b.texture);
@@ -2650,7 +2793,9 @@ namespace shino::gs
                     static std::vector<Vertex> left;
                     left.clear();
                     leftBehind(b.behind, of->before, b.matrix.data(), screen.width * 0.5f, left);
-                    if (!left.empty())
+                    if (!left.empty() && of->entered)
+                        drawEntered(b, *of, left);
+                    else if (!left.empty())
                     {
                         const uint32_t first = renderer.builtVertices(), count = static_cast<uint32_t>(left.size());
                         std::copy(left.begin(), left.end(), renderer.appendVertices(count));
@@ -2692,6 +2837,7 @@ namespace shino::gs
         g_hiddenNumbers.clear();
         renderer.setKey(0u);
         g_object = g_objects = g_spriteObject = 0;
+        g_toObject.clear();
         g_objectKind = 0;
         between::endSprites();
         if (static const bool onShinoTestQuad = std::getenv("SHINO_TEST_QUAD") != nullptr; onShinoTestQuad) // presentation check: a red quad over the frame
