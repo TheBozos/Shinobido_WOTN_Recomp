@@ -592,6 +592,15 @@ namespace shino::gs
             case 0x14: decode([&](uint32_t x, uint32_t y) { const uint32_t a = addr4(tbp, buffer, x, y); return (uint32_t(mem8[a >> 1]) >> ((a & 1) * 4)) & 15u; }); break;
             default: decode([&](uint32_t x, uint32_t y) { return readPixel(psm, tbp, buffer, x, y); }); break;
             }
+            // The Hideout menus' English "NEW" badge (issue #82): its picture on the disc is not clear around the pin (black
+            // at 18 of 128) and the word (cream at 21), so the board behind shows its two boxes; the other languages' are
+            // clear there. Known by its palette; its name for a texture pack stays the disc's.
+            constexpr uint32_t kBadgeBlack = 0x12040404u, kBadgeCream = 0x15BBD2E1u;
+            const auto has = [&](uint32_t colour) { return std::find(palette.begin(), palette.begin() + entries, colour) != palette.begin() + entries; };
+            if (indexed && tw == 64 && th == 64 && has(kBadgeBlack) && has(kBadgeCream))
+                for (uint32_t &texel : t->rgba)
+                    if (texel == toRgba8(kBadgeBlack) || texel == toRgba8(kBadgeCream))
+                        texel = 0u;
             c.texture = t;
             c.generation = generation;
             if (g_byContent.size() >= 4096)
@@ -1046,6 +1055,7 @@ namespace shino::gs
         // SHINO_TRACE_PACKET_DRAWS=<n>: every n flips, the primitives drawn from the game's packets (not by a native
         // path: the 3D's batches, the 2D programs, the clears), by GIF path, with a sample of each kind.
         Path g_path = Path::Gif;
+        bool g_hudDraw = false;    // ... 2D on the screen (the HUD's, a menu's): no 3D of the view set up last (noteDraw)
         bool g_nativeDraw = false; // a native path is drawing (screenPrimitives, a clear, a native strip's packets)
         struct PacketDraws
         {
@@ -1468,6 +1478,8 @@ namespace shino::gs
         bool narrowing() { return g_wideFrame; }
         void noteDraw()
         {
+            if (g_hudDraw)
+                return;
             if (g_view == ViewKind::MainWide || g_view == ViewKind::Main)
                 g_frameHad3D = true;
         }
@@ -1667,9 +1679,9 @@ namespace shino::gs
         struct Native
         {
             bool was = g_nativeDraw;
-            Native() { g_nativeDraw = true; }
-            ~Native() { g_nativeDraw = was; }
-        } native;
+            explicit Native(bool hud) { g_nativeDraw = true, g_hudDraw = hud; }
+            ~Native() { g_nativeDraw = was, g_hudDraw = false; }
+        } native(place == Place::Hud);
         writeRegister(0x00, prim);
         const uint64_t attrs = (g_s.prmodecont & 1u) ? g_s.prim : (g_s.prmode & ~7ull) | (g_s.prim & 7u);
         const Context &c = g_s.ctx[(attrs >> 9) & 1u];

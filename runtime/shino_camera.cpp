@@ -37,6 +37,16 @@ namespace shino::camera
             fov = std::clamp(value, kMinFov, kMaxFov);
             return true;
         }
+        // "100" to "1000", or the word for no limit
+        constexpr const char *kAll = "all", *kOff = "off";
+        void parseDistance(const char *text, const char *noLimit, float &distance)
+        {
+            char *end = nullptr;
+            if (std::string_view(text) == noLimit)
+                distance = kNoLimit;
+            else if (const float value = std::strtof(text, &end); end != text && std::isfinite(value))
+                distance = std::clamp(value, kDistances[0], kFarthest);
+        }
         Options fromEnvironment()
         {
             Options o;
@@ -59,6 +69,10 @@ namespace shino::camera
                 parseStay(e, o.blood);
             if (const char *e = std::getenv("SHINO_TORCHES"))
                 parseStay(e, o.torches);
+            if (const char *e = std::getenv("SHINO_DRAW_DISTANCE"))
+                parseDistance(e, kAll, o.drawDistance);
+            if (const char *e = std::getenv("SHINO_FOG"))
+                parseDistance(e, kOff, o.fog);
             return o;
         }
 
@@ -68,6 +82,7 @@ namespace shino::camera
         std::atomic<float> g_fov[kScenes];
         std::atomic<bool> g_follow, g_close, g_tilt, g_ledge, g_lockOn, g_kill, g_blur, g_blurCutscenes;
         std::atomic<Stay> g_blood, g_torches;
+        std::atomic<float> g_drawDistance, g_fogDistance;
         void store(const Options &o)
         {
             for (int i = 0; i < kScenes; ++i)
@@ -82,6 +97,8 @@ namespace shino::camera
             g_blurCutscenes.store(o.blurCutscenes, std::memory_order_relaxed);
             g_blood.store(o.blood, std::memory_order_relaxed);
             g_torches.store(o.torches, std::memory_order_relaxed);
+            g_drawDistance.store(o.drawDistance, std::memory_order_relaxed);
+            g_fogDistance.store(o.fog, std::memory_order_relaxed);
         }
         const bool g_started = (store(fromEnvironment()), true);
 
@@ -106,7 +123,9 @@ namespace shino::camera
                      "# tilt: it tilts with the ground's slope; ledge: it looks down on him as he hangs from a ledge;\n"
                      "# lock: it keeps the enemy locked on in view; kill: it stays tilted after a finishing move from above\n"
                      "# blur: the Hideout's soft glow; blur_cutscenes: each frame's trail on the next in cutscenes (on, off)\n"
-                     "# blood, torches: how long blood and the torches of the dead stay (game, minute, mission)\n";
+                     "# blood, torches: how long blood and the torches of the dead stay (game, minute, mission)\n"
+                     "# draw_distance: how far the scenery is drawn, in percent of the stage's own, 100 to 1000, or all\n"
+                     "# fog: how far its fog begins and ends, in percent of the stage's own, 100 to 1000, or off\n";
                 char line[64];
                 for (int i = 0; i < kScenes; ++i)
                 {
@@ -117,6 +136,12 @@ namespace shino::camera
                     f << s.name << " = " << (o.*s.option ? "on" : "off") << "\n";
                 f << "blood = " << kStayNames[int(o.blood)] << "\n";
                 f << "torches = " << kStayNames[int(o.torches)] << "\n";
+                const auto distance = [&](const char *name, float value, const char *noLimit) {
+                    std::snprintf(line, sizeof(line), "%.6g", double(value));
+                    f << name << " = " << (value == kNoLimit ? noLimit : line) << "\n";
+                };
+                distance("draw_distance", o.drawDistance, kAll);
+                distance("fog", o.fog, kOff);
                 f.flush();
                 if (!f)
                 {
@@ -146,6 +171,8 @@ namespace shino::camera
         o.blurCutscenes = g_blurCutscenes.load(std::memory_order_relaxed);
         o.blood = g_blood.load(std::memory_order_relaxed);
         o.torches = g_torches.load(std::memory_order_relaxed);
+        o.drawDistance = g_drawDistance.load(std::memory_order_relaxed);
+        o.fog = g_fogDistance.load(std::memory_order_relaxed);
         return o;
     }
     void setOptions(const Options &o, bool save)
@@ -176,6 +203,10 @@ namespace shino::camera
                 parseStay(value, o.blood);
             if (name == "torches")
                 parseStay(value, o.torches);
+            if (name == "draw_distance")
+                parseDistance(value.c_str(), kAll, o.drawDistance);
+            if (name == "fog")
+                parseDistance(value.c_str(), kOff, o.fog);
             for (const Switch &s : kSwitches)
                 if (name == s.name && (value == "on" || value == "off"))
                 {
@@ -241,6 +272,16 @@ namespace shino::camera
             std::printf("[camera] %u eye %.4f %.4f %.4f at %.4f %.4f %.4f mode %x pitch %.3f slope %.3f\n", clock, at[0], at[1], at[2], at[4],
                         at[5], at[6], number, pitch[0], pitch[2]);
         }
+    }
+    float drawDistance() { return g_drawDistance.load(std::memory_order_relaxed) / 100.0f; }
+    float fogDistance() { return g_fogDistance.load(std::memory_order_relaxed) / 100.0f; }
+    int distanceStep(float percent)
+    {
+        int nearest = 0;
+        for (int i = 1; i < kDistanceSteps; ++i)
+            if (percent == kDistances[i] || std::fabs(percent - kDistances[i]) < std::fabs(percent - kDistances[nearest]))
+                nearest = i;
+        return nearest;
     }
     Stay torches() { return g_torches.load(std::memory_order_relaxed); }
     bool blurs() { return (g_inCutscene ? g_blurCutscenes : g_blur).load(std::memory_order_relaxed); }

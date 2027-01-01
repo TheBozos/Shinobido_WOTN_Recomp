@@ -8,8 +8,14 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 - Blood on the ground and the walls, and the torches of the dead, can stay longer: a minute, or the whole mission. The two
   choices are in the Camera settings (F2, and the pause menu's Camera page); unless you change them, all is as in the game
   (issue #71).
+- The draw distance and the fog distance can be changed, each on its own: from the game's up to four times farther, then
+  everything and no fog. The two choices are in the Camera settings (F2, and the pause menu's Camera page); unless you
+  change them, all is as in the game (issue #79).
 
 ### Fixed
+- In wide pictures, the title screen's Game Data page is shown in 4:3 like the other pages there, and no longer jumps
+  sideways each time the line of help changes (issue #81).
+- The "NEW" badges on the Hideout's menus no longer have a dark box around them (issue #82).
 - At 60 FPS, the torches of the dead stay as long as on the PlayStation 2 (about 12 seconds, it was 5), and so does
   everything the game takes away after a while (issue #71).
 - At 60 FPS, the hood or the hair of a guard no longer stretches into big grey spikes when he falls or turns fast.
