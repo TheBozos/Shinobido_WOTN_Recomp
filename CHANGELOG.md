@@ -4,13 +4,18 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.22] - 2027-01-01
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Added
 - Blood on the ground and the walls, and the torches of the dead, can stay longer: a minute, or the whole mission. The two
   choices are in the Camera settings (F2, and the pause menu's Camera page); unless you change them, all is as in the game
   (issue #71).
 - The draw distance and the fog distance can be changed, each on its own: from the game's up to four times farther, then
   everything and no fog. The two choices are in the Camera settings (F2, and the pause menu's Camera page); unless you
-  change them, all is as in the game (issue #79).
+  change them, all is as in the game. Drawing farther can lower the frame rate in open places (issue #79).
 
 ### Fixed
 - In wide pictures, the title screen's Game Data page is shown in 4:3 like the other pages there, and no longer jumps
