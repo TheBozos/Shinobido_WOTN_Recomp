@@ -2051,6 +2051,44 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   then the least distance from where each one's last move takes it; 12 units at most). One without a pair is drawn at
   the newer frame's place. Colours and textures are the newer frame's. Only when frames are drawn between
   (`gs::drawsBetween`): at the game's rate the particles are drawn as before. `SHINO_BETWEEN_SPRITES=0` turns it off.
+- **The camera from the objects** (2027-01-01, issues #13 and #23: "in challenge maps"). Bodies were placed in the world
+  through the scenery's matrix, the scenery taken for the body with the most parts. In the challenge maps and the Mission
+  Editor's the ground, the hedges and the fences are placed objects, each with its own matrix, and the body with the most
+  parts was the ninja (92): everything was placed from him, so a turn of the camera moved the crates far enough to be
+  new ones, drawn at the newer frame's place. Each lit object comes with the world to object matrix W that takes the
+  lights into its space (VU1 976-979); its own matrix M times W is the camera's, the same for nearly every object of a
+  frame (41 of 43, 72 of 73): `between::viewOf` takes the one most agree on. (The RAM's camera at the flip is a frame
+  ahead already.) In the Hideout W holds something else for most: no camera is found, the bodies are paired in the
+  view's space, and come out as before (its view does not move).
+- **What comes into view** has no body before it, and was drawn at the newer frame's place while all about it was
+  between: a jump at the picture's edges. Its place in the world is now told from the camera's matrix, and it is drawn
+  there under the camera's key (`Part::entered`, `drawEntered`); a batch that draws nothing (`drawNothing`) gives its own
+  key a matrix for the next frame to come from.
+- **Checked** with a scratch measure: the pieces whose W stays the same from one frame to the next stand still, so half
+  way between two frames they belong under half way between the two cameras. Over 130 save states, 330 frames each, the
+  camera turning, 240 a second, 21:9: in the reporter's challenge 53 frames of 331 had pieces over a pixel off (71 at
+  worst), in the camp 324 of 327; now none in any state (1.1 pixels at most, far corners rounded). The skies follow the
+  camera and are left out of the count.
+
+## The characters' soft edges (2027-01-01)
+
+Issue #69: light lines in the ninja's hair, a dark rim around a fringe that hangs before the blade. The same on the GS path
+(`SHINO_NATIVE_3D=0`): it is the game's. The hair, the fringes, the cords (and the leaves, drawn by the same code) have
+textures with soft edges, drawn in the order of the model's parts with TEST 0x5140b: alpha 0x40 (half) and over passes and
+writes its depth, under it the colour alone (FB_ONLY). A pixel between half and opaque so hides what is behind it and drawn
+after it, another lock, the blade, and shows through it what was drawn before, the ground.
+
+`softEdges` (`shino_gs_state.cpp`) changes it for a character's textures with both soft and opaque texels (one that fades
+as a whole is left alone): in its turn only its pixels from 0x78 on are drawn; then, the character's other parts drawn
+(`softLast`, at the flip), the fainter ones are blended over, and after all of those the depth is written from 0x40 on,
+without colour, so that the soft edges don't hide one another.
+It waits through the characters' draws and any solid one (the sword, a rigid object, is drawn between the cords and the
+coat behind them), and comes before the next that may be seen through (a shadow, mist, the HUD), once the last character
+is drawn: a small see-through object of the scene comes between the ninja's own parts, and taken for the next it left the
+light lines along his cords.
+Two simpler ways were worse: raising the threshold alone let the parts drawn after cover the soft edges (thin cords), and
+not writing their depth at the end let the hills drawn after the trees cover their leaves. `SHINO_SOFT_EDGES=0`: as the
+game has it.
 
 ## Time kept when frames are slow (2026-12-30)
 
