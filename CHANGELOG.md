@@ -12,6 +12,7 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 ### Fixed
 - At 60 FPS, the torches of the dead stay as long as on the PlayStation 2 (about 12 seconds, it was 5), and so does
   everything the game takes away after a while (issue #71).
+- At 60 FPS, the hood or the hair of a guard no longer stretches into big grey spikes when he falls or turns fast.
 
 ## [0.1.21] - 2026-12-31
 

@@ -1059,6 +1059,22 @@ namespace shino
                     return false;
                 ctx->f[0] = ctx->f[0] + ctx->f[2] * consoleFrames(rdram);
                 return true;
+            // A rotation read from a motion's keys (0x181cb0; s3 the result). The keys are 12-bit, up to 0.5% off unit
+            // length. Between two keys the game blends and normalises; on a key it takes it as it is. At 25 it is nearly
+            // always between two (2.4 data frames a frame), at 60 always on one, and the root's turn (0x18252c) multiplies
+            // the error into the character's matrix each frame: 9% too large in a fast turn, 4 times that at the head.
+            case 0x00181e98u: // native site: addiu a0,sp,0x70: the rotation is in s3
+            {
+                if (!otherRate()) return false;
+                float q[4];
+                uint8_t *at = rdram + (ctx->r[19].uw[0] & 0x1FFFFF0u);
+                std::memcpy(q, at, sizeof q);
+                const float length = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+                if (!(length > 0.5f && length < 2.0f)) return false; // not a rotation: as the game has it
+                for (float &v : q) v /= length;
+                std::memcpy(at, q, sizeof q);
+                return false;
+            }
             // A positional sound's repeat (0x2b7d..., through 0x23a120): played again only when the stage's frame count
             // (0x1596b0's +0x74, read by 0x23a220) is past the last time + 10. The 10 console frames in this rate's.
             // A sound state's lock (0x1792d0 changes the state of the object 0x17d1... updates, with its sounds): no
