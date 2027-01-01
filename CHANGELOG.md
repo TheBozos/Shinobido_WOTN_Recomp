@@ -10,6 +10,8 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
   #13 and #23).
 - The hair, the cords and the fringes of the characters blend with what is behind them: no more light lines in the hair,
   nor a dark rim where a sword passes behind a fringe. The PlayStation 2 showed those too (issue #69).
+- With a hint box open, a frame takes about a fifth less work: the game worked the height of its letters out again for
+  every letter, every frame (issue #62).
 
 ## [0.1.22] - 2027-01-01
 

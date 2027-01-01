@@ -14,7 +14,9 @@
 #include "bozo/ee/dispatcher.h"
 #include "bozo/ee/kernel.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <thread>
@@ -392,10 +394,112 @@ namespace shino
             std::memcpy(rdram + ((view + 0x30u) & 0x1FFFFFFu), row, 12);
         }
 
+        // A font's height on the screen (0x18c970), asked twice for each character of a text laid out (0x18b040): the game
+        // pushes an identity matrix on its 2D stack, works the whole 2D transform out again for it (0x4c1730: matrix
+        // products and an inverse) and pops it. A hint box, laid out every frame, took a fifth of the frame so (issue #62).
+        // What the height comes from (the font's size, the 2D camera) hardly ever changes: with all of it as it was, the
+        // height found then, the three matrices the work leaves written as it left them. The game skips the work by its
+        // own branch for no font (0x18c994). SHINO_FONT_HEIGHT=0: always worked out; 2: worked out and compared.
+        struct FontHeight
+        {
+            static constexpr uint32_t kWords = 58;
+            std::array<uint32_t, kWords> from{};
+            std::array<uint8_t, 0xc0> left{}; // 0x67aad0 to 0x67ab90
+            uint32_t height = 0;
+            bool known = false;
+        };
+        std::array<FontHeight, 8> g_fontHeights;
+        uint32_t g_fontHeightNext = 0;
+        const FontHeight *g_fontHeight = nullptr; // the one to give
+        uint64_t g_fontHeightsSame = 0, g_fontHeightsOther = 0;
+        int fontHeightMode()
+        {
+            static const int mode = [] { const char *e = std::getenv("SHINO_FONT_HEIGHT"); return e ? std::atoi(e) : 1; }();
+            return mode;
+        }
+        bool fontHeightFrom(const uint8_t *rdram, const R5900Context *ctx, std::array<uint32_t, FontHeight::kWords> &from)
+        {
+            const auto at = [&](uint32_t address) { return rdram + (address & 0x1FFFFFFu); };
+            const auto word = [&](uint32_t address) { uint32_t v; std::memcpy(&v, at(address), 4); return v; };
+            const uint32_t font = word(ctx->r[16].uw[0]), camera = word(0x67abc4u);
+            if (!font || !camera)
+                return false;
+            const uint32_t frame = word(camera + 4u), stack = word(0x67aab0u);
+            if (!frame || stack > 31u || (*at(word(frame + 0xa0u) + 3u) & 1u)) // (the frame's matrix to be worked out again)
+                return false;
+            from[0] = word(font + 4u);
+            from[1] = word(camera + 0x14u);
+            from[2] = word(0x67ab98u);
+            std::memcpy(&from[3], at(0x67aab4u), 16); // the window's size and place
+            std::memcpy(&from[7], at(word(0x67aa30u + stack * 4u)), 64); // the identity, its flags its parent's too
+            std::memcpy(&from[23], at(0x67a9f0u), 64);
+            std::memcpy(&from[39], at(frame + 0x50u), 64);
+            for (const int matrix : {7, 23, 39}) // (their fourth column isn't used: a product leaves there what VU0's registers held)
+                from[matrix + 7] = from[matrix + 11] = from[matrix + 15] = 0;
+            from[55] = word(0x672df0u + word(ctx->r[28].uw[0] - 0x68d8u) + 4u); // the matrices' rules
+            from[56] = font;
+            from[57] = frame;
+            return true;
+        }
+        bool fontHeightKnown(const uint8_t *rdram, R5900Context *ctx) // 0x18c990: lw a0,0(s0)
+        {
+            g_fontHeight = nullptr;
+            std::array<uint32_t, FontHeight::kWords> from;
+            if (fontHeightMode() == 0 || !fontHeightFrom(rdram, ctx, from))
+                return false;
+            for (const FontHeight &h : g_fontHeights)
+                if (h.known && h.from == from)
+                    g_fontHeight = &h;
+            if (!g_fontHeight || fontHeightMode() == 2)
+                return false;
+            ctx->r[4].ud[0] = 0; // as with no font
+            return true;
+        }
+        bool fontHeightGiven(uint8_t *rdram, R5900Context *ctx) // 0x18c9ac: mtc1 zero,f20
+        {
+            if (!g_fontHeight)
+                return false;
+            std::memcpy(rdram + 0x67aad0u, g_fontHeight->left.data(), g_fontHeight->left.size());
+            ctx->f[20] = std::bit_cast<float>(g_fontHeight->height);
+            g_fontHeight = nullptr;
+            return true;
+        }
+        void fontHeightFound(const uint8_t *rdram, const R5900Context *ctx) // 0x18c9a8: mov.s f20,f0
+        {
+            if (fontHeightMode() == 0)
+                return;
+            const uint32_t height = std::bit_cast<uint32_t>(ctx->f[0]);
+            if (g_fontHeight)
+            {
+                bool same = g_fontHeight->height == height;
+                for (uint32_t k = 0; k < 48; ++k) // (the fourth columns aside)
+                    same = same && ((k & 15u) == 7u || (k & 15u) == 11u || (k & 15u) == 15u || std::memcmp(rdram + 0x67aad0u + k * 4u, &g_fontHeight->left[k * 4u], 4) == 0);
+                ++(same ? g_fontHeightsSame : g_fontHeightsOther);
+                if (((g_fontHeightsSame + g_fontHeightsOther) & 0x3FFFu) == 0 || !same)
+                    std::printf("[font] heights the same %llu, not %llu\n", static_cast<unsigned long long>(g_fontHeightsSame), static_cast<unsigned long long>(g_fontHeightsOther));
+                g_fontHeight = nullptr;
+                return;
+            }
+            FontHeight h;
+            if (!fontHeightFrom(rdram, ctx, h.from))
+                return;
+            std::memcpy(h.left.data(), rdram + 0x67aad0u, h.left.size());
+            h.height = height;
+            h.known = true;
+            g_fontHeights[g_fontHeightNext++ % g_fontHeights.size()] = h;
+        }
+
         bool nativeInstruction(uint8_t *rdram, R5900Context *ctx, Runtime *rt, uint32_t pc)
         {
             switch (pc)
             {
+            case 0x0018c990u: // native site: lw a0,0(s0): a font's height known (fontHeightKnown)
+                return fontHeightKnown(rdram, ctx);
+            case 0x0018c9acu: // native site: mtc1 zero,f20: and given
+                return fontHeightGiven(rdram, ctx);
+            case 0x0018c9a8u: // native site: mov.s f20,f0: a font's height worked out
+                fontHeightFound(rdram, ctx);
+                return false;
             case 0x00138f88u: // native site: lwc1 f26,0x18(sp): the camera out of the walls (0x1388e0's end)
                 keepOffWall(rdram, ctx->r[20].uw[0]);
                 return false;

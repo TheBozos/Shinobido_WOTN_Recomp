@@ -2070,6 +2070,25 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   worst), in the camp 324 of 327; now none in any state (1.1 pixels at most, far corners rounded). The skies follow the
   camera and are left out of the count.
 
+## A hint box's cost (2027-01-02)
+
+Issue #62: an almost empty scene slow while a hint box is open, and at once faster when it is closed. In the reporter's state
+(a roof, the box open) a frame took 12.8 ms uncapped in 16:9 and 17 in 48:9 (a 7800X3D, other programs running). Sampled with
+whole call stacks, a fifth of it was under `0x18c970`, a font's height on the screen: the text's layout (`0x18b040`) asks it
+twice for each character, every frame, some 1,200 times, and each time the game pushes an identity on its 2D stack
+(`0x4c2220`, `0x4c15c0`), works the 2D transform out (`0x4c1730`, `0x4c2400`: matrix products, an inverse) and pops it. In play
+too some states ask it over a thousand times a frame.
+
+The height comes from the font's size, the 2D camera (its projection, its window, two matrices) and the identity: with all of
+them as they were, `fontHeightKnown` (`runtime/shino_port.cpp`) gives the height found then, by the function's own branch for no
+font, and writes the matrices the work leaves (`0x67aad0` to `0x67ab90`). Their fourth columns are not compared: `0x431160`'s
+products leave there what VU0's registers held. `SHINO_FONT_HEIGHT=2` works every height out and compares it: over 58 states,
+900 frames each with menus opened, the heights were always the same. The box's frame: 18 to 23% less in 16:9 and 21:9, 13% in
+48:9. `SHINO_FONT_HEIGHT=0`: always worked out.
+
+(The spikes of 120 to 140 million cycles a frame measured in `kab_fight.state` on 2027-01-01 were the other programs on the
+machine: alone, the dearest frame is about 80.)
+
 ## The characters' soft edges (2027-01-01)
 
 Issue #69: light lines in the ninja's hair, a dark rim around a fringe that hangs before the blade. The same on the GS path
