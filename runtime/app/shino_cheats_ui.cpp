@@ -1,5 +1,6 @@
 // The window's Cheats tab (F2, beside Controls and Video): ImGui widgets for shino_cheats.h. Only in the window build.
 #include "shino_cheats.h"
+#include "shino_garden.h"
 #include "shino_play_as.h"
 
 #include "bozo/app/settings_tabs.h"
@@ -24,6 +25,15 @@ namespace shino::cheats
             if (ImGui::Checkbox("Guards never spot the ninja", &unseen))
                 setEnabled(Cheat::Unseen, unseen);
             ImGui::TextDisabled("Nothing of his reaches a guard as a target. They still hear his noises and go to look.");
+
+            ImGui::SetNextItemWidth(300);
+            if (int who = int(garden::invasions()); ImGui::Combo("Garden invasions", &who, garden::kInvasionNames, garden::kInvasions))
+                garden::setInvasions(garden::Invasions(who));
+            ImGui::TextDisabled("Who breaks into the Hideout's garden between missions.");
+            ImGui::SetNextItemWidth(300);
+            if (int where = int(garden::itemsLost()); ImGui::Combo("Items lost", &where, garden::kItemsLostNames, garden::kItemsLost))
+                garden::setItemsLost(garden::ItemsLost(where));
+            ImGui::TextDisabled("To the barbarians in the garden, and from what the ninja carries when a mission is failed.");
 
             ImGui::SeparatorText("Play as");
             play_as::Choice who = play_as::choice();

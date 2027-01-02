@@ -5,6 +5,7 @@
 #include "shino_menu.h"
 #include "shino_camera.h"
 #include "shino_cheats.h"
+#include "shino_garden.h"
 #include "shino_gs.h"
 #include "shino_play_as.h"
 #include "shino_ring.h"
@@ -99,6 +100,8 @@ namespace shino::menu
             Health,
             Kills,
             Unseen,
+            Invasions,
+            ItemsLost,
             PlayAs,
             Moves,
             ToGoal,
@@ -368,6 +371,10 @@ namespace shino::menu
                 const Cheat toggles[] = {Cheat::InfiniteHealth, Cheat::OneHitKills, Cheat::Unseen};
                 if (g.row <= Unseen && ((pressed & kCross) || way))
                     cheats::setEnabled(toggles[g.row], !cheats::enabled(toggles[g.row]));
+                else if (g.row == Invasions && ((pressed & kCross) || way))
+                    garden::setInvasions(garden::Invasions((int(garden::invasions()) + (way ? way : 1) + garden::kInvasions) % garden::kInvasions));
+                else if (g.row == ItemsLost && ((pressed & kCross) || way))
+                    garden::setItemsLost(garden::ItemsLost((int(garden::itemsLost()) + (way ? way : 1) + garden::kItemsLost) % garden::kItemsLost));
                 else if (g.row == PlayAs || g.row == Moves)
                 {
                     if (g.row == PlayAs && !way && (pressed & kCross)) // the ring of characters
@@ -655,6 +662,8 @@ namespace shino::menu
                 row(Health, "Infinite health", onOff(Cheat::InfiniteHealth));
                 row(Kills, "One-hit kills", onOff(Cheat::OneHitKills));
                 row(Unseen, "Guards never spot the ninja", onOff(Cheat::Unseen));
+                row(Invasions, "Garden invasions", garden::kInvasionNames[int(garden::invasions())]);
+                row(ItemsLost, "Items lost", garden::kItemsLostNames[int(garden::itemsLost())]);
                 const play_as::Choice who = play_as::choice();
                 row(PlayAs, "Play as", play_as::characters()[size_t(play_as::indexOf(who.character))].name);
                 row(Moves, "Moves", who.character > 0 && who.theirMoves ? "Theirs" : "The ninja's", who.character > 0);

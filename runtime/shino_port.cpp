@@ -6,6 +6,7 @@
 // handler, inline. docs/RECOMP_NOTES.md says why each one is there.
 #include "shino_camera.h"
 #include "shino_cheats.h"
+#include "shino_garden.h"
 #include "shino_gs.h"
 #include "shino_marks.h"
 #include "shino_menu.h"
@@ -69,6 +70,27 @@ namespace shino
                 put(0x3e8u, position);
                 put(0x3e0u, source);
             }
+            ctx->pc = ctx->r[31].uw[0];
+        }
+
+        // Who is in the Hideout's garden (shino_garden.h): a byte of the campaign's state (the pointer at a0+0x74, +0x2df5; 0: no
+        // one). 0x2f8b60 reads it (the Hideout's "I feel the presence of enemies in my garden...", its menus, and the
+        // mission made of it); 0x2f8b70 stores it (the end of a day, 0x32f5f0, and the end of that mission). Those kept
+        // away are not stored, and not read from a save made with them let in.
+        uint8_t &gardenByte(uint8_t *rdram, uint32_t campaign)
+        {
+            uint32_t state;
+            std::memcpy(&state, rdram + ((campaign + 0x74u) & 0x1FFFFFFu), 4);
+            return rdram[(state + 0x2df5u) & 0x1FFFFFFu];
+        }
+        void gardenIntruders(uint8_t *rdram, R5900Context *ctx, Runtime *)
+        {
+            ctx->r[2].ud[0] = garden::intruders(gardenByte(rdram, ctx->r[4].uw[0]));
+            ctx->pc = ctx->r[31].uw[0];
+        }
+        void setGardenIntruders(uint8_t *rdram, R5900Context *ctx, Runtime *)
+        {
+            gardenByte(rdram, ctx->r[4].uw[0]) = garden::intruders(uint8_t(ctx->r[5].uw[0]));
             ctx->pc = ctx->r[31].uw[0];
         }
 
@@ -702,6 +724,17 @@ namespace shino
             case 0x004112f4u: // native site: lw v1,0x18(v1): the title menu's Cross
             case 0x0041130cu: // native site: lw v1,0x18(v1): the title menu's Triangle
                 return menu::titleInput(rdram, ctx, pc);
+            // The items lost (shino_garden.h): how many the barbarians take (0x283230), and the share a failed mission takes (0x283720)
+            case 0x00283260u: // native site: move s1,a1: the items to take
+                ctx->r[17].sd[0] = static_cast<int32_t>(garden::itemsStolen(ctx->r[5].uw[0]));
+                return true;
+            case 0x00283868u: // native site: lwc1 f1,0x70(v1): the percentage, by the difficulty
+            {
+                float percent;
+                std::memcpy(&percent, rdram + ((ctx->r[3].uw[0] + 0x70u) & 0x1FFFFFFu), 4);
+                ctx->f[1] = garden::carriedLost(percent);
+                return true;
+            }
             case 0x003438a8u: // native site: nop: the puff's age step (f1, 1) and growth (f2, 0.7) are set
                 if (!otherRate())
                     return false;
@@ -2062,6 +2095,8 @@ namespace shino
         // sceDmaReset, both no-ops natively. There is no VIF, GIF or VU to reset.
         r.registerFunction(0x4454a0, returnZero);
         r.registerFunction(0x112d60, characterEvent);
+        r.registerFunction(0x2f8b60, gardenIntruders);
+        r.registerFunction(0x2f8b70, setGardenIntruders);
         installRender(r);
         r.nativeGraphics(&nativeInstruction);
     }
