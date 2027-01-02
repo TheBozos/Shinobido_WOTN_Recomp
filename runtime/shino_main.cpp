@@ -11,6 +11,7 @@
 #include "bozo/render/texture_replace.h"
 #include "shino_camera.h"
 #include "shino_cheats.h"
+#include "shino_garden.h"
 #include "shino_gs.h"
 #include "shino_menu.h"
 #include "shino_play_as.h"
@@ -720,6 +721,7 @@ int main(int argc, char **argv)
         {
             shino::camera::useFile(bozo::app::userDirectory() / "camera.ini");
             shino::play_as::useFile(bozo::app::userDirectory() / "play_as.ini"); // the Cheats tab's "Play as"
+            shino::garden::useFile(bozo::app::userDirectory() / "garden.ini");   // and its "Garden invasions"
         }
         shino::camera::registerMenu();
         // The pause menu's Video page edits the same settings as the Video tab (posted to the window's thread, saved).
