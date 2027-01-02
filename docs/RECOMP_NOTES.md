@@ -2070,6 +2070,24 @@ the newer frame with each keyed object's matrix between its two frames' (`Render
   worst), in the camp 324 of 327; now none in any state (1.1 pixels at most, far corners rounded). The skies follow the
   camera and are left out of the count.
 
+## Falling bodies and the EE's clock (2027-01-02)
+
+Issue #62's other half: the game below 40 updates a second with explosives, scrolls and mines, or when enemies trip over
+the dead, "perhaps the dust or the physics". Made to happen in throwaway builds:
+- **The explosion's picture** (`0x1d35f0(*(gp-0x6c04), position, kind)`, what the scripts' `SetBomb`, `0x322190`, ends in), four
+  every 20 frames beside the ninja in `kab_fight.state`: no cost to the PC's processor, nor to the graphics card (an RTX 5070
+  Ti, 720p against 4K with 8 samples and 200% render scale: the same frames a second).
+- **The bodies.** Every guard of `courtyard.state` put 12 up beside the ninja, 1 of life left: for as long as they lie
+  about, a frame takes the PC 25 to 27 ms instead of 12 (this PC busy with other builds), and the game makes 84, then 67
+  updates for 100 fields. It is the physics' joint solver (`0x1ebb30`, `0x1eadb8`, `0x1eb528`, under the world's step
+  `0x227da0`): 100,000 to 290,000 VU0 programs a frame, and the EE code between them 1.4 million cycles at the median, 3.9 at
+  the most, of the 4.9 of a field at 60. So the emulated clock ran out, on any PC.
+
+The clock now goes back, at each VU0 program, to where the program before left it (`physicsTime`, `runtime/shino_vu1.cpp`),
+when only plain code ran between: under 2,000 cycles, and the clock's limit the same (an event, a switch, a service that
+plans one moves it). 900 fields after the fall: 100 updates for 100 in the courtyard; `play5200` 89 before, 98; `mission2` and
+`mission4` never fell short. `SHINO_PHYSICS_TIME=1`: charged as before.
+
 ## A hint box's cost (2027-01-02)
 
 Issue #62: an almost empty scene slow while a hint box is open, and at once faster when it is closed. In the reporter's state
