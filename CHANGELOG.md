@@ -4,6 +4,11 @@ All notable changes for players. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.1.23] - 2027-01-02
+
+The launcher offers the update (on Windows and Linux); it then builds the game again before it starts (your saves and
+settings are kept).
+
 ### Fixed
 - Above 60 FPS, the ground, the hedges, the fences and the props of the challenge maps and of the Mission Editor's camp no
   longer jump when the camera turns, and nothing flickers any more at the picture's edges as it comes into view (issues
