@@ -1960,9 +1960,30 @@ namespace shino
         }
     }
 
+    // The physics' time, not charged to the EE's clock. VU0's programs are the physics engine's: its joint solver
+    // (0x1ebb30, 0x1eadb8, 0x1eb528) calls 100,000 to 290,000 a frame with a dozen bodies falling about, and the code
+    // between them alone took up to 4 of the 4.9 million cycles a field has: the game missed fields (42 updates a second
+    // of 60), as the console does, whatever the PC's speed (issue #62). The clock goes back to where the program before
+    // left it when only plain code ran since: close to it, and its limit the same (an event, a thread switch or a
+    // service that plans one moves the limit). SHINO_PHYSICS_TIME=1: charged, as on the console.
+    namespace
+    {
+        void physicsTime(R5900Context *ctx)
+        {
+            static const bool charged = [] { const char *e = std::getenv("SHINO_PHYSICS_TIME"); return e && *e == '1'; }();
+            static uint64_t last = 0, limit = 0;
+            constexpr uint64_t kNear = 2000;
+            if (!charged && ctx->cycleLimit == limit && ctx->cycles >= last && ctx->cycles - last < kNear)
+                ctx->cycles = last;
+            last = ctx->cycles;
+            limit = ctx->cycleLimit;
+        }
+    }
+
     void vu0::run(Runtime *rt, R5900Context *ctx, uint32_t pcBytes)
     {
         Vu1 &v = g_vu0;
+        physicsTime(ctx);
         static Runtime *memoryOf = nullptr; // (the runtime's VU0 memory: asked once)
         static uint8_t *memory = nullptr;
         if (rt != memoryOf)
